@@ -4,26 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\Queries;
 
-use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Modules\Forum\Application\Queries\ActivitySubjectRowDTO;
 use Modules\Forum\Application\Queries\ActivitySubjectsQueryInterface;
-use Modules\Forum\Infrastructure\Services\EloquentSystemAccount;
 
 /**
  * The posts and discussions that count as activity, in id order (keyset pages, so a new row never
- * shifts a walk). The system account is known by the id the settings keep, never created here.
+ * shifts a walk).
  */
 final readonly class EloquentActivitySubjectsQuery implements ActivitySubjectsQueryInterface
 {
     public function __construct(
         private TimezoneServiceInterface $timezone,
-        private SettingsServiceInterface $settings,
     ) {}
 
     public function posts(array $categoryIds, ?array $onlyIds, ?string $afterId, int $limit): array
@@ -89,14 +85,8 @@ final readonly class EloquentActivitySubjectsQuery implements ActivitySubjectsQu
 
     private function written(Builder $query, string $author): Builder
     {
-        $query->whereNotNull($author);
-
-        $system = $this->settings->get(EloquentSystemAccount::SETTING);
-        if (is_string($system) && Str::isUuid($system)) {
-            $query->where($author, '!=', strtolower($system));
-        }
-
-        return $query;
+        // A bot (the forum's own account included) is not a person: its posts count for nobody
+        return $query->whereNotNull($author)->whereNull('u.bot_key');
     }
 
     /**

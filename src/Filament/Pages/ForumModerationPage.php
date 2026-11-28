@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Filament\Pages;
 
+use App\Application\Bots\Services\BotsInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Concerns\ChecksPermissions;
@@ -480,7 +481,7 @@ final class ForumModerationPage extends Page implements HasTable
     private function historyTable(Table $table): Table
     {
         return $table
-            ->query(ModerationLogModel::query()->with(['moderator', 'subjectUser']))
+            ->query(ModerationLogModel::query()->with(['moderator', 'subjectUser' => static fn ($query) => $query->withBots()]))
             ->defaultSort(fn (Builder $query): Builder => $query->orderByDesc('created_at')->orderByDesc('id'))
             ->emptyStateHeading(__('forum::messages.moderation.panel.empty_history'))
             ->columns([
@@ -501,6 +502,7 @@ final class ForumModerationPage extends Page implements HasTable
                     ->visibleFrom('md'),
                 TextColumn::make('subjectUser.name')
                     ->label(__('forum::messages.moderation.fields.subject'))
+                    ->formatStateUsing(fn (?string $state, ModerationLogModel $record): ?string => $this->subjectName($record, $state))
                     ->placeholder(__('forum::messages.moderation.nobody'))
                     ->visibleFrom('xl'),
                 TextColumn::make('reason')
@@ -736,6 +738,19 @@ final class ForumModerationPage extends Page implements HasTable
         $label = $action instanceof ModerationAction ? __("forum::messages.moderation.actions.{$action->value}") : $value;
 
         return is_string($label) ? $label : $value;
+    }
+
+    /**
+     * A bot's row name is its label: the core says what to call it (the site's name by default).
+     */
+    private function subjectName(ModerationLogModel $record, ?string $state): ?string
+    {
+        $subject = $record->subjectUser;
+        if (! $subject instanceof UserModel || $subject->bot_key === null) {
+            return $state;
+        }
+
+        return app(BotsInterface::class)->describe([strtolower($subject->id)])[strtolower($subject->id)]->name ?? $state;
     }
 
     private function discussionTitle(ModerationLogModel $record): ?string

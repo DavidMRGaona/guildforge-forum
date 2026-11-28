@@ -87,8 +87,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutside));
                     class="flex min-h-[44px] w-full items-center px-4 text-left text-sm hover:bg-muted"
                     :class="
                         item.danger
-                            ? 'text-(--color-red-600) dark:text-(--color-red-400)'
-                            : 'text-(--color-text-primary)'
+                            ? 'text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]'
+                            : 'text-base-primary'
                     "
                     data-moderation-item
                     :data-testid="`moderation-${item.key}`"

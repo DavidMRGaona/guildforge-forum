@@ -33,7 +33,7 @@ const href = computed(() => props.discussion.resumeUrl ?? props.discussion.url);
                 />
                 <Link
                     :href="href"
-                    class="min-w-0 rounded-sm break-words text-base hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    class="min-w-0 rounded-sm break-words text-base hover:text-(--color-primary-link) hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     :class="
                         unread
                             ? 'font-semibold text-base-primary'
@@ -116,7 +116,7 @@ const href = computed(() => props.discussion.resumeUrl ?? props.discussion.url);
                 <Link
                     v-if="discussion.lastPost.url"
                     :href="discussion.lastPost.url"
-                    class="hover:text-primary hover:underline"
+                    class="hover:text-(--color-primary-link) hover:underline"
                     :aria-label="t('forum.discussions.lastPostOf', { title: discussion.title })"
                 >
                     <time :datetime="discussion.lastPost.at ?? undefined">{{

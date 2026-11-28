@@ -324,7 +324,7 @@ onMounted(() => {
                         <button
                             v-if="!character.hasPosts"
                             type="button"
-                            class="ml-auto inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-(--color-red-700) hover:bg-(--color-red-50) dark:text-(--color-red-400) dark:hover:bg-(--color-red-950)/40"
+                            class="ml-auto inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-[--theme(--color-red-700)] hover:bg-red-50 dark:text-[--theme(--color-red-400)] dark:hover:bg-red-950/40"
                             :aria-label="
                                 t('forum.characters.profile.deleteLabel', { name: character.name })
                             "

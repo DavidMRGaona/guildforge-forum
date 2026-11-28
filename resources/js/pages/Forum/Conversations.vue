@@ -105,7 +105,7 @@ function peopleOf(row: ForumConversationRow): string {
                         <p class="min-w-0">
                             <Link
                                 :href="row.url"
-                                class="break-words rounded-sm text-base hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                                class="break-words rounded-sm text-base hover:text-(--color-primary-link) hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                                 :class="
                                     row.unread > 0
                                         ? 'font-semibold text-base-primary'

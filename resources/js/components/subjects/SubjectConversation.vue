@@ -225,7 +225,7 @@ watch(() => [props.subjectType, props.subjectId], load);
             <p
                 v-if="olderError"
                 role="alert"
-                class="text-sm text-(--color-red-600) dark:text-(--color-red-400)"
+                class="text-sm text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]"
             >
                 {{ t('forum.subjects.olderError') }}
             </p>

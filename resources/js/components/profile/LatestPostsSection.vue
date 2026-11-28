@@ -29,7 +29,7 @@ defineProps<{
             <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-base-muted">
                 <Link
                     :href="post.categoryUrl"
-                    class="rounded-sm hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    class="rounded-sm hover:text-(--color-primary-link) hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                     >{{ post.category }}</Link
                 >
                 <span aria-hidden="true">·</span>

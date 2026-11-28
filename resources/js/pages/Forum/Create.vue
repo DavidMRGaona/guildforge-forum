@@ -239,7 +239,7 @@ async function submit(document: JSONContent): Promise<void> {
                         <FormCheckbox
                             v-for="topic in topics"
                             :key="topic.key"
-                            class="min-h-[44px] rounded-full border border-default px-3 py-2.5 has-[:checked]:border-primary has-[:checked]:bg-primary-light"
+                            class="min-h-[44px] rounded-full border border-(--color-border) px-3 py-2.5 has-[:checked]:border-(--color-primary) has-[:checked]:bg-(--color-primary-light)"
                             :model-value="chosenTopics.includes(topic.key)"
                             :label="topic.label"
                             :disabled="topicsFull && !chosenTopics.includes(topic.key)"

@@ -88,6 +88,20 @@ final class AccountDirectoryBotsTest extends ModuleTestCase
 
         $this->assertSame('Club de ejemplo', $versions[0]->authorName);
 
+        // A version replaced by the bot's edit names it as editor
+        DB::table('forum_post_revisions')->insert([
+            'id' => (string) Str::uuid7(),
+            'post_id' => $post->id()->value,
+            'number' => 1,
+            'body' => json_encode(['type' => 'doc', 'content' => []], JSON_THROW_ON_ERROR),
+            'plain_text' => 'Antes',
+            'editor_id' => $this->botId(),
+            'created_at' => now(),
+        ]);
+        $versions = app(PostingService::class)->versions($moderator, $post->id());
+        $this->assertCount(2, $versions);
+        $this->assertSame('Club de ejemplo', $versions[1]->authorName);
+
         $url = '/foro/t/'.(int) $discussion->number().'-'.str($discussion->title()->value)->slug();
         $this->actingAs($moderator)->get($url)->assertOk()
             ->assertInertia(fn (Assert $page) => $page->where('posts.0.authorName', 'Club de ejemplo')->etc());

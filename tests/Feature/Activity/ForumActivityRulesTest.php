@@ -366,6 +366,27 @@ final class ForumActivityRulesTest extends ModuleTestCase
         $this->assertSame([], $this->discussionFacts($byNobody));
     }
 
+    public function test_what_any_other_bot_wrote_never_counts_either(): void
+    {
+        $other = (string) Str::uuid();
+        UserModel::query()->create([
+            'id' => $other,
+            'name' => 'Ayudante',
+            'email' => "helper-{$other}@system.invalid",
+            'password' => Str::random(64),
+        ]);
+        $this->assertSame(1, DB::table('users')->where('id', $other)->update(['bot_key' => 'other.helper']));
+        $this->assertNotNull(DB::table('users')->where('id', app(SystemAccountInterface::class)->id())->value('bot_key'));
+
+        [$byTheBot, $botOpening] = $this->aDiscussion($this->general, authorId: $other);
+        [$byAna, $anaOpening] = $this->aDiscussion($this->general, authorId: $this->anaId());
+
+        $this->assertSame([], $this->postFacts($botOpening));
+        $this->assertSame([], $this->discussionFacts($byTheBot));
+        $this->assertSame([$anaOpening->id()->value], $this->historyIds(app(PostActivitySource::class)));
+        $this->assertSame([$byAna->id()->value], $this->historyIds(app(DiscussionActivitySource::class)));
+    }
+
     public function test_the_history_holds_only_what_counts_and_is_the_same_for_anybody(): void
     {
         $members = $this->aCategoryFor(CategoryAudience::associationMembers(), 'socios');

@@ -362,7 +362,10 @@ const actionClass =
                     <button
                         v-if="canSuspend"
                         type="button"
-                        :class="[actionClass, 'text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]']"
+                        :class="[
+                            actionClass,
+                            'text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]',
+                        ]"
                         data-author-card-action
                         data-testid="author-card-suspend"
                         @click="moderate('suspend')"

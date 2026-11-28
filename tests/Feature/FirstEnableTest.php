@@ -53,7 +53,7 @@ final class FirstEnableTest extends ModuleTestCase
 
         $accountId = app(SettingsServiceInterface::class)->get(EloquentSystemAccount::SETTING);
         $this->assertIsString($accountId);
-        $this->assertTrue(UserModel::query()->whereKey($accountId)->exists());
+        $this->assertTrue(UserModel::query()->withBots()->whereKey($accountId)->exists());
 
         $this->assertSame('Foro', MenuItemModel::query()->where('route', ForumMenuLinkSeeder::ROUTE)->sole()->label);
     }

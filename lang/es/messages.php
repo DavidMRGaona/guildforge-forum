@@ -5,6 +5,11 @@ declare(strict_types=1);
 return [
     'title' => 'Foro',
 
+    'bots' => [
+        'publisher' => 'Publicador del foro',
+        'publisher_description' => 'Escribe en nombre del sitio los temas de las publicaciones (mesas, campañas, eventos) y sus avisos.',
+    ],
+
     'permissions' => [
         'forum' => [
             'moderate' => 'Moderar todo el foro',

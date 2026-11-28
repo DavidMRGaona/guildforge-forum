@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum;
 
 use App\Application\Activity\Contracts\ActivitySourceInterface;
+use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
@@ -117,6 +118,7 @@ use Modules\Forum\Filament\Widgets\ForumActivityWidget;
 use Modules\Forum\Infrastructure\Activity\DiscussionActivitySource;
 use Modules\Forum\Infrastructure\Activity\ForumActivityObserver;
 use Modules\Forum\Infrastructure\Activity\PostActivitySource;
+use Modules\Forum\Infrastructure\Bots\ForumPublisherBot;
 use Modules\Forum\Infrastructure\Dice\RandomIntNumbers;
 use Modules\Forum\Infrastructure\Fetching\DnsHostResolver;
 use Modules\Forum\Infrastructure\Fetching\GuardedRemoteFetcher;
@@ -435,6 +437,16 @@ final class ForumServiceProvider extends ModuleServiceProvider
         ForumSearchObserver::register();
         // And so does the activity contract (forum#151)
         ForumActivityObserver::register();
+    }
+
+    /**
+     * The bot the forum writes with when it speaks for the site.
+     *
+     * @return list<class-string<BotInterface>>
+     */
+    public function registerBots(): array
+    {
+        return [ForumPublisherBot::class];
     }
 
     /**

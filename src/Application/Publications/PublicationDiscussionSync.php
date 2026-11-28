@@ -93,11 +93,14 @@ final readonly class PublicationDiscussionSync
         // Read before locking anything; a failing source throws and the check is retried
         $publication = $source->find($key->id);
 
-        $checkAt = DB::transaction(function () use ($key, $category, $publication, $removed): ?DateTimeImmutable {
+        // The bot's account is created on first use: never inside the transaction below
+        $author = $this->systemAccount->id();
+
+        $checkAt = DB::transaction(function () use ($key, $category, $publication, $removed, $author): ?DateTimeImmutable {
             $record = $this->records->lockOrCreate($key);
 
             if (! $record->wasAnnounced()) {
-                return $this->open($record, $category, $publication);
+                return $this->open($record, $category, $publication, $author);
             }
 
             $discussionId = $record->discussionId();
@@ -113,7 +116,7 @@ final readonly class PublicationDiscussionSync
             }
 
             if ($discussion instanceof Discussion && $before instanceof PublicationFacts) {
-                $this->tell($record, $discussion, $before, $after, $publication);
+                $this->tell($record, $discussion, $before, $after, $publication, $author);
             }
 
             $record->record($after->toArray(), $after->isLive());
@@ -130,7 +133,7 @@ final readonly class PublicationDiscussionSync
     /**
      * Starts the discussion of a publication that never had one, if it is published and active.
      */
-    private function open(SubjectDiscussion $record, SystemCategory $categoryKey, ?PublicationDTO $publication): ?DateTimeImmutable
+    private function open(SubjectDiscussion $record, SystemCategory $categoryKey, ?PublicationDTO $publication, string $author): ?DateTimeImmutable
     {
         if (! $publication instanceof PublicationDTO || $publication->state !== PublicationState::Active) {
             return null;
@@ -145,7 +148,7 @@ final readonly class PublicationDiscussionSync
         }
 
         $now = now()->toImmutable();
-        $discussion = Discussion::start(DiscussionId::generate(), $category->id(), $this->systemAccount->id(), $this->posts->title($publication), $now);
+        $discussion = Discussion::start(DiscussionId::generate(), $category->id(), $author, $this->posts->title($publication), $now);
         $opening = $this->posts->opening($publication);
         $firstPost = $this->writer->startDiscussion($discussion, PostId::generate(), $opening, needsApproval: false);
         $this->discussions->replaceTopics($discussion->id(), $this->posts->topics($publication));
@@ -161,10 +164,9 @@ final readonly class PublicationDiscussionSync
      * Tells what changed since the facts were stored, keeps the title, first post and tags in
      * step, and closes or opens the discussion.
      */
-    private function tell(SubjectDiscussion $record, Discussion $discussion, PublicationFacts $before, PublicationFacts $after, ?PublicationDTO $publication): void
+    private function tell(SubjectDiscussion $record, Discussion $discussion, PublicationFacts $before, PublicationFacts $after, ?PublicationDTO $publication, string $author): void
     {
         $now = now()->toImmutable();
-        $author = $this->systemAccount->id();
 
         foreach ($this->notices($before, $after) as $notice) {
             $this->writer->reply($discussion->id(), PostId::generate(), $author, $this->posts->notice($notice, $publication), $now, needsApproval: false);

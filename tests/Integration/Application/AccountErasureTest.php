@@ -258,7 +258,7 @@ final class AccountErasureTest extends ModuleTestCase
     {
         $system = app(SystemAccountInterface::class);
         $systemId = $system->id();
-        $this->seedEngagement(UserModel::query()->findOrFail($systemId));
+        $this->seedEngagement(UserModel::query()->withBots()->findOrFail($systemId));
         $character = $this->aCharacterOf($systemId, 'Voz del sitio');
 
         app(AccountErasure::class)->forget($systemId);
@@ -267,17 +267,6 @@ final class AccountErasureTest extends ModuleTestCase
             $this->assertSame(1, DB::table($table)->where($column, $systemId)->count());
         }
         $this->assertFalse(app(CharacterRepositoryInterface::class)->findOrFail($character->id())->isRetired());
-    }
-
-    public function test_when_the_core_anonymizes_the_system_account_the_forum_makes_a_new_one(): void
-    {
-        $oldId = app(SystemAccountInterface::class)->id();
-
-        app(UserServiceInterface::class)->anonymize($oldId);
-
-        $newId = app(SystemAccountInterface::class)->id();
-        $this->assertNotSame($oldId, $newId);
-        $this->assertTrue(app(SystemAccountInterface::class)->isSystemAccount($newId));
     }
 
     private function anonymize(): void

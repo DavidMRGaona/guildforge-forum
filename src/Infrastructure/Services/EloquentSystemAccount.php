@@ -6,6 +6,7 @@ namespace Modules\Forum\Infrastructure\Services;
 
 use App\Application\Bots\Services\BotsInterface;
 use App\Application\Services\SettingsServiceInterface;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Infrastructure\Bots\ForumPublisherBot;
@@ -34,8 +35,10 @@ final readonly class EloquentSystemAccount implements SystemAccountInterface
         $stored = $this->settings->get(self::SETTING);
 
         if (is_string($stored) && Str::isUuid($stored) && ! $this->bots->isBot($stored)) {
-            // A refusal is warned about by the core; the bot is then created fresh below
-            $this->bots->adopt(ForumPublisherBot::KEY, $stored);
+            // On a refusal the bot is created fresh below and the account is left as it was
+            if (! $this->bots->adopt(ForumPublisherBot::KEY, $stored)) {
+                Log::warning('[Forum] The stored system account could not become the forum\'s bot; a new bot is used.', ['user_id' => $stored]);
+            }
         }
 
         $id = $this->bots->id(ForumPublisherBot::KEY);

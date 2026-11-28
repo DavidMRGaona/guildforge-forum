@@ -79,7 +79,7 @@ describe('ForumPreferences', () => {
 
         const box = wrapper.get('input[type="checkbox"]');
         expect((box.element as HTMLInputElement).checked).toBe(true);
-        expect(box.element.nextElementSibling?.className).toContain('bg-primary-600');
+        expect(box.element.nextElementSibling?.className).toContain('bg-(--color-primary-600)');
         expect(wrapper.get('[role="alert"]').text()).not.toBe('');
     });
 });

@@ -92,7 +92,7 @@ const heading = computed(() =>
                         </span>
                         <Link
                             :href="item.url"
-                            class="min-w-0 rounded-sm text-base font-semibold break-words text-base-primary hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            class="min-w-0 rounded-sm text-base font-semibold break-words text-(--color-text-primary) hover:text-(--color-primary-link) hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-(--color-primary-500)"
                         >
                             {{ item.title }}
                         </Link>
@@ -117,7 +117,7 @@ const heading = computed(() =>
                         <Link
                             v-if="item.categoryName && item.categoryUrl"
                             :href="item.categoryUrl"
-                            class="font-medium text-base-secondary hover:text-primary hover:underline"
+                            class="font-medium text-(--color-text-secondary) hover:text-(--color-primary-link) hover:underline"
                         >
                             {{ item.categoryName }}
                         </Link>
@@ -144,7 +144,7 @@ const heading = computed(() =>
                     v-if="results.prevUrl"
                     :href="results.prevUrl"
                     rel="prev"
-                    class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-muted px-4 text-sm font-medium text-base-primary hover:bg-neutral-200 dark:hover:bg-neutral-700"
+                    class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-(--color-bg-muted) px-4 text-sm font-medium text-(--color-text-primary) hover:bg-(--color-neutral-200) dark:hover:bg-(--color-neutral-700)"
                 >
                     {{ t('forum.search.previous') }}
                 </Link>
@@ -153,7 +153,7 @@ const heading = computed(() =>
                     v-if="results.nextUrl"
                     :href="results.nextUrl"
                     rel="next"
-                    class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-muted px-4 text-sm font-medium text-base-primary hover:bg-neutral-200 dark:hover:bg-neutral-700"
+                    class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-(--color-bg-muted) px-4 text-sm font-medium text-(--color-text-primary) hover:bg-(--color-neutral-200) dark:hover:bg-(--color-neutral-700)"
                 >
                     {{ t('forum.search.next') }}
                 </Link>

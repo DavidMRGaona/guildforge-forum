@@ -88,7 +88,7 @@ onMounted(() => {
                 </span>
                 <button
                     type="button"
-                    class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-base-secondary hover:bg-muted hover:text-base-primary"
+                    class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
                     :data-testid="`unblock-${block.id}`"
                     @click="unblock(block)"
                 >

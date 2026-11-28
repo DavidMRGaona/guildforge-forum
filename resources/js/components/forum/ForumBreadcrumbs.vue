@@ -22,7 +22,7 @@ const { t } = useI18n();
                 />
                 <Link
                     :href="item.url"
-                    class="inline-flex min-h-[44px] items-center rounded-sm hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                    class="inline-flex min-h-[44px] items-center rounded-sm hover:text-(--color-primary-link) hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                 >
                     {{ item.name }}
                 </Link>

@@ -29,7 +29,7 @@ const { t } = useI18n();
                     >
                         <Link
                             :href="category.url"
-                            class="rounded-sm hover:text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                            class="rounded-sm hover:text-(--color-primary-link) hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
                         >
                             {{ category.name }}
                         </Link>
@@ -87,7 +87,7 @@ const { t } = useI18n();
                 <template v-if="category.lastPost">
                     <Link
                         :href="category.lastPost.url"
-                        class="line-clamp-2 font-medium text-base-primary hover:text-primary hover:underline"
+                        class="line-clamp-2 font-medium text-(--color-text-primary) hover:text-(--color-primary-link) hover:underline"
                     >
                         {{ category.lastPost.discussionTitle }}
                     </Link>

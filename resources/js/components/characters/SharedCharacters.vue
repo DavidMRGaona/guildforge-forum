@@ -205,7 +205,7 @@ async function remove(): Promise<void> {
                     <button
                         v-if="canCreate"
                         type="button"
-                        class="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-white hover:bg-primary-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+                        class="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-(--color-primary) px-4 text-sm font-medium text-(--color-white) hover:bg-(--color-primary-600) focus:outline-none focus-visible:ring-2 focus-visible:ring-(--color-primary-500) focus-visible:ring-offset-2"
                         data-testid="shared-character-create"
                         @click="create"
                     >
@@ -272,7 +272,7 @@ async function remove(): Promise<void> {
                         >
                             <button
                                 type="button"
-                                class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-base-secondary hover:bg-muted hover:text-base-primary"
+                                class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
                                 :aria-label="
                                     t('forum.characters.profile.editLabel', {
                                         name: character.name,
@@ -286,7 +286,7 @@ async function remove(): Promise<void> {
                             <button
                                 v-if="character.actions.retireUrl"
                                 type="button"
-                                class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-base-secondary hover:bg-muted hover:text-base-primary"
+                                class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
                                 :aria-label="
                                     t('forum.characters.profile.retireLabel', {
                                         name: character.name,
@@ -308,7 +308,7 @@ async function remove(): Promise<void> {
                             <button
                                 v-if="character.actions.restoreUrl"
                                 type="button"
-                                class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-base-secondary hover:bg-muted hover:text-base-primary"
+                                class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
                                 :aria-label="
                                     t('forum.characters.profile.restoreLabel', {
                                         name: character.name,
@@ -330,7 +330,7 @@ async function remove(): Promise<void> {
                             <button
                                 v-if="character.actions.deleteUrl"
                                 type="button"
-                                class="ml-auto inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                                class="ml-auto inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-[--theme(--color-red-700)] hover:bg-red-50 dark:text-[--theme(--color-red-400)] dark:hover:bg-red-950/40"
                                 :aria-label="
                                     t('forum.characters.profile.deleteLabel', {
                                         name: character.name,

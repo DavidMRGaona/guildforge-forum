@@ -58,7 +58,7 @@ onMounted(() => void fetchPage(props.url));
         <button
             v-if="next"
             type="button"
-            class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-base-secondary hover:bg-muted hover:text-base-primary"
+            class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
             :disabled="busy"
             data-testid="post-replies-more"
             @click="fetchPage(next)"

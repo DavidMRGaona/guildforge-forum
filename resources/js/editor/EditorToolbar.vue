@@ -284,7 +284,7 @@ function move(event: KeyboardEvent): void {
             :title="button.shortcut ? `${button.label} (${button.shortcut})` : button.label"
             :disabled="disabled"
             :data-toolbar-item="button.id"
-            class="text-base-secondary hover:bg-muted hover:text-base-primary focus-visible:ring-primary-500 inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:bg-primary-light aria-pressed:text-primary"
+            class="text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary) focus-visible:ring-(--color-primary-500) inline-flex h-9 w-9 items-center justify-center rounded-md transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 aria-pressed:bg-(--color-primary-light) aria-pressed:text-(--color-primary-link)"
             @click="
                 current = index;
                 button.run();

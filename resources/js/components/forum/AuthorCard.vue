@@ -158,7 +158,7 @@ function moderate(action: AuthorCardModeration): void {
 onBeforeUnmount(() => document.removeEventListener('click', onOutside));
 
 const actionClass =
-    'flex min-h-[44px] w-full items-center gap-2 rounded-md px-3 text-left text-sm text-base-primary hover:bg-muted disabled:opacity-50';
+    'flex min-h-[44px] w-full items-center gap-2 rounded-md px-3 text-left text-sm hover:bg-muted disabled:opacity-50';
 </script>
 
 <template>
@@ -285,7 +285,7 @@ const actionClass =
                 <Link
                     v-if="profile"
                     :href="profile.url"
-                    :class="actionClass"
+                    :class="[actionClass, 'text-(--color-text-primary)']"
                     data-author-card-action
                     data-testid="author-card-profile"
                 >
@@ -295,7 +295,7 @@ const actionClass =
                 <Link
                     v-if="post.messageUrl"
                     :href="post.messageUrl"
-                    :class="actionClass"
+                    :class="[actionClass, 'text-(--color-text-primary)']"
                     data-author-card-action
                     data-testid="author-card-message"
                 >
@@ -305,7 +305,7 @@ const actionClass =
                 <Link
                     v-if="topicUrl && card"
                     :href="topicUrl"
-                    :class="actionClass"
+                    :class="[actionClass, 'text-(--color-text-primary)']"
                     data-author-card-action
                     data-testid="author-card-topic"
                 >
@@ -315,7 +315,7 @@ const actionClass =
                 <button
                     v-if="card?.block"
                     type="button"
-                    :class="actionClass"
+                    :class="[actionClass, 'text-(--color-text-primary)']"
                     :disabled="blockBusy"
                     :aria-describedby="card.block.blocked ? undefined : `${panelId}-ignore`"
                     data-author-card-action
@@ -352,7 +352,7 @@ const actionClass =
                     <button
                         v-if="canTitle"
                         type="button"
-                        :class="actionClass"
+                        :class="[actionClass, 'text-(--color-text-primary)']"
                         data-author-card-action
                         data-testid="author-card-title-action"
                         @click="moderate('title')"
@@ -362,7 +362,10 @@ const actionClass =
                     <button
                         v-if="canSuspend"
                         type="button"
-                        :class="[actionClass, 'text-red-600 dark:text-red-400']"
+                        :class="[
+                            actionClass,
+                            'text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]',
+                        ]"
                         data-author-card-action
                         data-testid="author-card-suspend"
                         @click="moderate('suspend')"

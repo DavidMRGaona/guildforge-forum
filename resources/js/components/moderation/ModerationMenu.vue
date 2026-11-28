@@ -65,7 +65,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutside));
         <button
             ref="toggle"
             type="button"
-            class="inline-flex min-h-[44px] items-center gap-1 rounded-md px-3 text-sm text-base-secondary hover:bg-muted hover:text-base-primary disabled:opacity-50"
+            class="inline-flex min-h-[44px] items-center gap-1 rounded-md px-3 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary) disabled:opacity-50"
             :aria-expanded="open"
             :aria-controls="listId"
             :disabled="busy"
@@ -85,7 +85,11 @@ onBeforeUnmount(() => document.removeEventListener('click', onOutside));
                 <button
                     type="button"
                     class="flex min-h-[44px] w-full items-center px-4 text-left text-sm hover:bg-muted"
-                    :class="item.danger ? 'text-red-600 dark:text-red-400' : 'text-base-primary'"
+                    :class="
+                        item.danger
+                            ? 'text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]'
+                            : 'text-base-primary'
+                    "
                     data-moderation-item
                     :data-testid="`moderation-${item.key}`"
                     @click="choose(item.key)"

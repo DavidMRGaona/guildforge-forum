@@ -226,7 +226,7 @@ async function send(document: JSONContent, characterId: string | null): Promise<
                 <div v-if="moderation" class="flex flex-wrap items-center gap-1">
                     <Link
                         :href="moderation.queueUrl"
-                        class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-base-secondary hover:bg-muted hover:text-base-primary"
+                        class="inline-flex min-h-[44px] items-center rounded-md px-3 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
                         >{{ t('forum.moderation.queueLink') }}</Link
                     >
                     <DiscussionModeration
@@ -361,7 +361,7 @@ async function send(document: JSONContent, characterId: string | null): Promise<
                     <div v-else-if="entry.post">
                         <FormCheckbox
                             v-if="choosing && choosable(entry.post)"
-                            class="w-full border-b border-default bg-muted px-4 py-3 hover:bg-muted"
+                            class="w-full border-b border-(--color-border) bg-(--color-bg-muted) px-4 py-3 hover:bg-(--color-bg-muted)"
                             :model-value="selection.has(entry.post.number ?? 0)"
                             data-testid="split-pick"
                             @update:model-value="selection.toggle(entry.post.number ?? 0)"

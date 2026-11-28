@@ -12,7 +12,7 @@ describe('ChoiceMark', () => {
 
         await wrapper.setProps({ checked: true });
 
-        expect(wrapper.classes()).toContain('bg-primary-600');
+        expect(wrapper.classes()).toContain('bg-(--color-primary-600)');
         expect(wrapper.find('[data-mark]').classes()).toContain('opacity-100');
     });
 

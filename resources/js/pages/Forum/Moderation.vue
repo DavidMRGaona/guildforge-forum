@@ -304,7 +304,7 @@ async function confirm(fields: ModerationDialogFields): Promise<void> {
                         <button
                             v-if="suspendUrl && item.authorId"
                             type="button"
-                            class="inline-flex min-h-[44px] items-center rounded-md border border-default px-3 text-sm text-red-600 dark:text-red-400 hover:bg-muted"
+                            class="inline-flex min-h-[44px] items-center rounded-md border border-(--color-border) px-3 text-sm text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)] hover:bg-(--color-bg-muted)"
                             @click="askSuspend(item)"
                         >
                             {{ t('forum.conversations.moderation.suspend') }}
@@ -355,7 +355,7 @@ async function confirm(fields: ModerationDialogFields): Promise<void> {
                         </button>
                         <button
                             type="button"
-                            class="inline-flex min-h-[44px] items-center rounded-md border border-default px-3 text-sm text-red-600 dark:text-red-400 hover:bg-muted disabled:opacity-50"
+                            class="inline-flex min-h-[44px] items-center rounded-md border border-(--color-border) px-3 text-sm text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)] hover:bg-(--color-bg-muted) disabled:opacity-50"
                             :disabled="busy === item.postId"
                             @click="ask({ kind: 'reject', item })"
                         >

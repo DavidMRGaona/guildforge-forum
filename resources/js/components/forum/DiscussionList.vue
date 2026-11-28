@@ -137,7 +137,7 @@ function reload(): void {
             <Link
                 v-if="discussions.firstUrl"
                 :href="discussions.firstUrl"
-                class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-muted px-4 text-sm font-medium text-base-primary hover:bg-neutral-200 dark:hover:bg-neutral-700"
+                class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-(--color-bg-muted) px-4 text-sm font-medium text-(--color-text-primary) hover:bg-(--color-neutral-200) dark:hover:bg-(--color-neutral-700)"
             >
                 {{ t('forum.discussions.newest') }}
             </Link>
@@ -145,7 +145,7 @@ function reload(): void {
             <Link
                 v-if="discussions.nextUrl"
                 :href="discussions.nextUrl"
-                class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-muted px-4 text-sm font-medium text-base-primary hover:bg-neutral-200 dark:hover:bg-neutral-700"
+                class="inline-flex min-h-[44px] items-center justify-center rounded-md bg-(--color-bg-muted) px-4 text-sm font-medium text-(--color-text-primary) hover:bg-(--color-neutral-200) dark:hover:bg-(--color-neutral-700)"
             >
                 {{ t('forum.discussions.older') }}
             </Link>

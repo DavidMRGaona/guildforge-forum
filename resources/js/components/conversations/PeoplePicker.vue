@@ -154,7 +154,7 @@ function remove(person: ForumPerson): void {
                     : t('forum.conversations.people.placeholder')
             "
             :disabled="disabled || full"
-            class="block min-h-[44px] w-full rounded-md border border-default bg-surface px-3 text-base-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-60"
+            class="block min-h-[44px] w-full rounded-md border border-(--color-border) bg-(--color-bg-surface) px-3 text-(--color-text-primary) focus:border-(--color-primary) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500) disabled:opacity-60"
             :aria-describedby="`people-status-${uid}`"
             :aria-invalid="error ? 'true' : 'false'"
             data-testid="people-search"

@@ -51,7 +51,7 @@ async function toggle(): Promise<void> {
             :class="
                 following
                     ? 'border-primary bg-primary-light text-primary'
-                    : 'border-default bg-surface text-base-secondary hover:bg-muted hover:text-base-primary'
+                    : 'border-(--color-border) bg-(--color-bg-surface) text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)'
             "
             :aria-pressed="following"
             :title="t('forum.follow.categoryHint')"

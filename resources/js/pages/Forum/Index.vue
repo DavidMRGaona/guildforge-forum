@@ -53,7 +53,7 @@ const { t } = useI18n();
                 <Link
                     v-if="conversations"
                     :href="conversations.url"
-                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-base-secondary hover:bg-muted hover:text-base-primary"
+                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
                     data-testid="forum-conversations-link"
                 >
                     <Mail class="h-4 w-4" aria-hidden="true" />
@@ -71,7 +71,7 @@ const { t } = useI18n();
                 <Link
                     v-if="moderationUrl"
                     :href="moderationUrl"
-                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-base-secondary hover:bg-muted hover:text-base-primary"
+                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
                     data-testid="forum-moderation-link"
                 >
                     <ShieldCheck class="h-4 w-4" aria-hidden="true" />
@@ -85,7 +85,7 @@ const { t } = useI18n();
                 <Link
                     v-if="canStart"
                     :href="newDiscussionUrl"
-                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2"
+                    class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-(--color-primary) px-4 py-2 text-sm font-medium text-(--color-white) hover:bg-(--color-primary-700) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500) focus:ring-offset-2"
                 >
                     <Plus class="h-4 w-4" aria-hidden="true" />
                     {{ t('forum.discussions.new') }}

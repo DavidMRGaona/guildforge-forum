@@ -295,7 +295,7 @@ async function remove(): Promise<void> {
                         <button
                             v-if="!person.isMe && !person.blocked"
                             type="button"
-                            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-base-muted hover:bg-muted hover:text-base-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+                            class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-(--color-text-muted) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
                             :aria-label="
                                 t('forum.conversations.blocks.block', { name: person.name })
                             "
@@ -322,7 +322,7 @@ async function remove(): Promise<void> {
                     <button
                         v-if="addUrl && !adding"
                         type="button"
-                        class="inline-flex min-h-[44px] items-center gap-2 rounded-md px-3 text-sm font-medium text-base-secondary hover:bg-muted hover:text-base-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+                        class="inline-flex min-h-[44px] items-center gap-2 rounded-md px-3 text-sm font-medium text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
                         data-testid="conversation-add"
                         @click="adding = true"
                     >
@@ -331,7 +331,7 @@ async function remove(): Promise<void> {
                     </button>
                     <button
                         type="button"
-                        class="inline-flex min-h-[44px] items-center gap-2 rounded-md px-3 text-sm font-medium text-base-secondary hover:bg-muted hover:text-base-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+                        class="inline-flex min-h-[44px] items-center gap-2 rounded-md px-3 text-sm font-medium text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
                         data-testid="conversation-leave"
                         @click="leaving = true"
                     >
@@ -441,7 +441,7 @@ async function remove(): Promise<void> {
                         <button
                             v-if="entry.deleteUrl"
                             type="button"
-                            class="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-medium text-base-muted hover:bg-muted hover:text-base-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+                            class="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-medium text-(--color-text-muted) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
                             :data-testid="`delete-${entry.number}`"
                             @click="askDelete(entry)"
                         >
@@ -457,7 +457,7 @@ async function remove(): Promise<void> {
                         <button
                             v-else-if="entry.reportUrl"
                             type="button"
-                            class="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-medium text-base-muted hover:bg-muted hover:text-base-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+                            class="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-medium text-(--color-text-muted) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
                             :data-testid="`report-${entry.number}`"
                             @click="askReport(entry)"
                         >

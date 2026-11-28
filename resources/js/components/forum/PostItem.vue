@@ -445,7 +445,7 @@ async function moderate(action: PostAction, fields: ModerationDialogFields): Pro
 
 /** Every action button: 44 px for a finger */
 const actionClass =
-    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md text-sm text-base-secondary hover:bg-muted hover:text-base-primary';
+    'inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)';
 /** Dimmed where a mouse can bring them back (hover or focus within the post); always full on touch */
 const secondaryClass =
     '[@media(hover:hover)]:opacity-60 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:group-focus-within:opacity-100';
@@ -683,7 +683,7 @@ async function remove(): Promise<void> {
                     <a
                         v-if="post.url && post.number"
                         :href="post.url"
-                        class="inline-flex items-center justify-center rounded-md px-1 font-medium text-base-muted hover:text-primary pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]"
+                        class="inline-flex items-center justify-center rounded-md px-1 font-medium text-(--color-text-muted) hover:text-(--color-primary-link) pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px]"
                         :aria-label="t('forum.posts.permalink', { number: post.number })"
                         >#{{ post.number }}</a
                     >
@@ -1070,7 +1070,7 @@ async function remove(): Promise<void> {
                     v-if="selectionVisible"
                     :ref="setSelectionButton"
                     type="button"
-                    class="fixed left-0 top-0 z-50 inline-flex min-h-[44px] items-center gap-1 rounded-md border border-default bg-surface px-3 text-sm font-medium text-base-primary shadow-lg hover:bg-muted"
+                    class="fixed left-0 top-0 z-50 inline-flex min-h-[44px] items-center gap-1 rounded-md border border-(--color-border) bg-(--color-bg-surface) px-3 text-sm font-medium text-(--color-text-primary) shadow-lg hover:bg-(--color-bg-muted)"
                     :aria-label="t('forum.posts.quoteSelection')"
                     data-testid="selection-quote"
                     @pointerdown.prevent

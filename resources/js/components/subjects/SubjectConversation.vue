@@ -222,7 +222,11 @@ watch(() => [props.subjectType, props.subjectId], load);
             >
                 {{ t('forum.subjects.older', { count: olderNext }, olderNext) }}
             </button>
-            <p v-if="olderError" role="alert" class="text-sm text-red-600 dark:text-red-400">
+            <p
+                v-if="olderError"
+                role="alert"
+                class="text-sm text-(--color-red-600) dark:text-(--color-red-400)"
+            >
                 {{ t('forum.subjects.olderError') }}
             </p>
         </div>

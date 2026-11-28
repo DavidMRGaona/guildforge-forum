@@ -87,7 +87,7 @@ const { t } = useI18n();
                 <template v-if="category.lastPost">
                     <Link
                         :href="category.lastPost.url"
-                        class="line-clamp-2 font-medium text-base-primary hover:text-primary hover:underline"
+                        class="line-clamp-2 font-medium text-(--color-text-primary) hover:text-(--color-primary-link) hover:underline"
                     >
                         {{ category.lastPost.discussionTitle }}
                     </Link>

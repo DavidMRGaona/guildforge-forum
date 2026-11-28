@@ -125,7 +125,7 @@ function save(): void {
                 type="text"
                 maxlength="255"
                 autocomplete="nickname"
-                class="mt-1 block min-h-[44px] w-full rounded-md border border-default bg-surface px-3 text-base-primary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-500"
+                class="mt-1 block min-h-[44px] w-full rounded-md border border-(--color-border) bg-(--color-bg-surface) px-3 text-(--color-text-primary) focus:border-(--color-primary) focus:outline-none focus:ring-2 focus:ring-(--color-primary-500)"
                 :aria-invalid="error ? 'true' : 'false'"
                 :aria-describedby="
                     error

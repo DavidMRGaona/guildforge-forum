@@ -79,7 +79,7 @@ function onKeydown(event: KeyboardEvent): void {
             :class="
                 current.liked
                     ? 'font-medium text-primary'
-                    : 'text-base-secondary hover:text-base-primary'
+                    : 'text-(--color-text-secondary) hover:text-(--color-text-primary)'
             "
             :aria-pressed="current.liked"
             :aria-label="
@@ -100,7 +100,7 @@ function onKeydown(event: KeyboardEvent): void {
         <button
             v-if="current.count > 0"
             type="button"
-            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md px-2 text-sm text-base-secondary hover:bg-muted hover:text-base-primary"
+            class="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md px-2 text-sm text-(--color-text-secondary) hover:bg-(--color-bg-muted) hover:text-(--color-text-primary)"
             :aria-expanded="open"
             :aria-controls="listId"
             :aria-label="t('forum.likes.whoLabel', { number })"

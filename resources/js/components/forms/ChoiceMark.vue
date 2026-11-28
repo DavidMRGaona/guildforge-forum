@@ -24,16 +24,16 @@ withDefaults(
         :class="[
             type === 'radio' ? 'rounded-full' : 'rounded-md',
             checked && type === 'checkbox'
-                ? 'border-primary-600 bg-primary-600 dark:border-primary-500 dark:bg-primary-500'
+                ? 'border-(--color-primary-600) bg-(--color-primary-600) dark:border-(--color-primary-500) dark:bg-(--color-primary-500)'
                 : checked
-                  ? 'border-primary-600 bg-surface dark:border-primary-500'
-                  : 'border-neutral-300 bg-surface dark:border-neutral-600',
+                  ? 'border-(--color-primary-600) bg-(--color-bg-surface) dark:border-(--color-primary-500)'
+                  : 'border-(--color-neutral-300) bg-(--color-bg-surface) dark:border-(--color-neutral-600)',
         ]"
     >
         <span
             v-if="type === 'radio'"
             data-mark
-            class="h-2.5 w-2.5 rounded-full bg-primary-600 transition-all duration-150 dark:bg-primary-500"
+            class="h-2.5 w-2.5 rounded-full bg-(--color-primary-600) transition-all duration-150 dark:bg-(--color-primary-500)"
             :class="checked ? 'scale-100 opacity-100' : 'scale-0 opacity-0'"
         />
         <Check

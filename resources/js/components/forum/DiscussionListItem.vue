@@ -89,7 +89,7 @@ const href = computed(() => props.discussion.resumeUrl ?? props.discussion.url);
                     <span aria-hidden="true">·</span>
                     <Link
                         :href="discussion.category.url"
-                        class="font-medium text-base-secondary hover:text-primary hover:underline"
+                        class="font-medium text-(--color-text-secondary) hover:text-(--color-primary-link) hover:underline"
                     >
                         {{ discussion.category.name }}
                     </Link>

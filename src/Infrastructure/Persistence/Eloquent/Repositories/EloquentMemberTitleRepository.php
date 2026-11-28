@@ -34,6 +34,7 @@ final class EloquentMemberTitleRepository implements MemberTitleRepositoryInterf
             ->whereIn('forum_member_titles.user_id', $ids)
             ->whereNull('users.deleted_at')
             ->whereNull('users.anonymized_at')
+            ->whereNull('users.bot_key')
             ->get(['forum_member_titles.user_id', 'forum_member_titles.title']);
         foreach ($rows as $row) {
             $titles[strtolower($row->user_id)] = $row->title;

@@ -318,7 +318,7 @@ final class ModerationNoticesTest extends ModuleTestCase
 
     public function test_the_system_account_is_never_told_its_suspension_was_lifted(): void
     {
-        $system = UserModel::query()->findOrFail(app(SystemAccountInterface::class)->id());
+        $system = UserModel::query()->withBots()->findOrFail(app(SystemAccountInterface::class)->id());
 
         $this->assertFalse((new SuspensionLiftedNotification((string) Str::uuid()))->shouldSend($system, 'mail'));
         $this->assertSame([], $this->mailsTo($system));
@@ -441,7 +441,7 @@ final class ModerationNoticesTest extends ModuleTestCase
 
     public function test_the_system_account_is_never_told_even_if_it_holds_the_moderation_permission(): void
     {
-        $system = UserModel::query()->findOrFail(app(SystemAccountInterface::class)->id());
+        $system = UserModel::query()->withBots()->findOrFail(app(SystemAccountInterface::class)->id());
         $role = RoleModel::query()->create(['name' => 'role-'.strtolower(uniqid()), 'display_name' => 'Role']);
         $role->permissions()->attach(PermissionModel::query()->firstOrCreate(['key' => self::MODERATE], ['label' => self::MODERATE, 'resource' => 'forum', 'action' => 'any', 'module' => 'forum'])->id);
         $system->roles()->attach($role->id);

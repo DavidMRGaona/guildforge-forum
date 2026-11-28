@@ -8,7 +8,6 @@ use App\Application\Authorization\Services\AuthorizationServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
-use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\Services\ApprovalRule;
 use Modules\Forum\Application\Services\ForumModeration;
@@ -95,8 +94,8 @@ final class ApprovalRuleTest extends ModuleTestCase
     public function test_the_system_account_never_waits(): void
     {
         $this->threshold(5);
-        $system = app(AccountDirectoryInterface::class)->active(app(SystemAccountInterface::class)->id());
-        $this->assertNotNull($system);
+        // A bot is hidden from the directory's lookups: the rule is asked with the model itself
+        $system = UserModel::query()->withBots()->findOrFail(app(SystemAccountInterface::class)->id());
 
         $this->assertFalse($this->rule()->needsApproval($system, $this->category));
     }

@@ -31,8 +31,8 @@ use Modules\Forum\Domain\Repositories\MemberTitleRepositoryInterface;
  *   blocks (made and received), their starts and the reports they made go.
  * - Their forum title goes: it only said something about them while they had an account.
  * - Kept as moderation history: the reports their posts received, their suspensions and the log.
- * - The forum's system account is never touched from here; if the core anonymizes it, the forum
- *   makes a new one when it next needs it.
+ * - The forum's system account is the core's bot `forum.publisher`: it is never touched from here
+ *   and the core never anonymizes a bot, so there is nothing to replace.
  */
 final readonly class AccountErasure
 {

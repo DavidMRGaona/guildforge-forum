@@ -218,7 +218,7 @@ final class AuthorBadgesTest extends ModuleTestCase
     {
         $this->registerSource();
         $system = app(SystemAccountInterface::class)->id();
-        $this->postAs(UserModel::query()->findOrFail($system), 'Aviso automático');
+        $this->postAs(UserModel::query()->withBots()->findOrFail($system), 'Aviso automático');
 
         $this->actingAs($this->reader)->get($this->discussionUrl())->assertOk()
             ->assertInertia(fn (Assert $page) => $page

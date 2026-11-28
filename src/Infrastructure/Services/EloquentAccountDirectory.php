@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\Services;
 
+use App\Application\Bots\Services\BotsInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
@@ -18,6 +19,7 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
 {
     public function __construct(
         private SystemAccountInterface $systemAccount,
+        private BotsInterface $bots,
     ) {}
 
     public function active(string $accountId): ?Authenticatable
@@ -36,8 +38,20 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
         }
 
         $names = [];
-        foreach (UserModel::query()->withTrashed()->whereKey($ids)->get(['id', 'name', 'display_name']) as $user) {
-            $names[strtolower($user->id)] = self::nameOf($user);
+        $bots = [];
+        foreach (UserModel::query()->withBots()->withTrashed()->whereKey($ids)->get(['id', 'name', 'display_name', 'bot_key']) as $user) {
+            $id = strtolower($user->id);
+            if ($user->bot_key !== null) {
+                // A bot's row name is its label: the core says what to call it
+                $bots[] = $id;
+
+                continue;
+            }
+            $names[$id] = self::nameOf($user);
+        }
+
+        foreach ($this->bots->describe($bots) as $id => $bot) {
+            $names[$id] = $bot->name;
         }
 
         return $names;
@@ -71,10 +85,22 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
         }
 
         $avatars = [];
-        foreach (UserModel::query()->whereKey($ids)->whereNull('anonymized_at')->get(['id', 'avatar_public_id']) as $user) {
+        $bots = [];
+        foreach (UserModel::query()->withBots()->whereKey($ids)->whereNull('anonymized_at')->get(['id', 'avatar_public_id', 'bot_key']) as $user) {
+            if ($user->bot_key !== null) {
+                $bots[] = strtolower($user->id);
+
+                continue;
+            }
             $avatar = $user->avatar_public_id;
             if (is_string($avatar) && $avatar !== '') {
                 $avatars[strtolower($user->id)] = $avatar;
+            }
+        }
+
+        foreach ($this->bots->describe($bots) as $id => $bot) {
+            if ($bot->avatarPublicId !== null && $bot->avatarPublicId !== '') {
+                $avatars[$id] = $bot->avatarPublicId;
             }
         }
 

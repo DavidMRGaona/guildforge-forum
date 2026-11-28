@@ -30,6 +30,15 @@ final class MemberTitleRepositoryTest extends ModuleTestCase
         $this->moderator = UserModel::factory()->create();
     }
 
+    public function test_a_bot_never_has_a_title_read(): void
+    {
+        $bot = UserModel::factory()->create();
+        $this->titles()->save($bot->id, $this->title('Bardo'), $this->moderator->id, new DateTimeImmutable('2026-11-14 12:00:00'));
+        DB::table('users')->where('id', $bot->id)->update(['bot_key' => 'other.helper']);
+
+        $this->assertSame([], $this->titles()->titlesOf([$bot->id]));
+    }
+
     public function test_a_title_is_saved_and_read(): void
     {
         $person = UserModel::factory()->create();

@@ -10,14 +10,13 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Modules\Forum\Application\Queries\ActivitySubjectRowDTO;
 use Modules\Forum\Application\Queries\ActivitySubjectsQueryInterface;
 use Modules\Forum\Infrastructure\Services\EloquentSystemAccount;
 
 /**
  * The posts and discussions that count as activity, in id order (keyset pages, so a new row never
- * shifts a walk). The system account is known by the id the settings keep, never created here.
+ * shifts a walk).
  */
 final readonly class EloquentActivitySubjectsQuery implements ActivitySubjectsQueryInterface
 {
@@ -89,11 +88,13 @@ final readonly class EloquentActivitySubjectsQuery implements ActivitySubjectsQu
 
     private function written(Builder $query, string $author): Builder
     {
-        $query->whereNotNull($author);
+        // A bot (the forum's own account included) is not a person: its posts count for nobody
+        $query->whereNotNull($author)->whereNull('u.bot_key');
 
-        $system = $this->settings->get(EloquentSystemAccount::SETTING);
-        if (is_string($system) && Str::isUuid($system)) {
-            $query->where($author, '!=', strtolower($system));
+        // Until the stored system account is adopted as the bot it is still an ordinary row
+        $stored = $this->settings->get(EloquentSystemAccount::SETTING);
+        if (is_string($stored) && $stored !== '') {
+            $query->where($author, '!=', strtolower($stored));
         }
 
         return $query;

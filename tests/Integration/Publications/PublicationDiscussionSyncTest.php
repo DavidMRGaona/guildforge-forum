@@ -4,18 +4,19 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Tests\Integration\Publications;
 
+use App\Application\Bots\Services\BotsInterface;
 use App\Application\Publications\DTOs\PublicationDTO;
 use App\Application\Publications\DTOs\PublicationTopicDTO;
 use App\Application\Publications\Enums\PublicationState;
 use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Application\Services\UserServiceInterface;
+use App\Domain\Exceptions\UserNotFoundException;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
-use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
-use Modules\Forum\Application\Contracts\MentionCandidatesInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\Publications\PublicationDiscussionSync;
 use Modules\Forum\Application\Services\DefaultCategoriesInstaller;
@@ -369,60 +370,69 @@ final class PublicationDiscussionSyncTest extends ModuleTestCase
         $this->assertSame(0, DiscussionModel::query()->count());
     }
 
-    public function test_the_system_account_holds_no_role_and_carries_the_site_name(): void
+    public function test_the_system_account_is_a_bot_that_carries_the_site_name(): void
     {
         $this->publish();
         $this->sync();
 
-        $account = UserModel::query()->findOrFail(app(SystemAccountInterface::class)->id());
+        $id = app(SystemAccountInterface::class)->id();
+        $account = UserModel::query()->withBots()->findOrFail($id);
         $this->assertSame([], $account->roles()->pluck('name')->all());
         $this->assertNull($account->email_verified_at);
-        $this->assertStringEndsWith('@system.invalid', $account->email);
-        $this->assertSame(1, UserModel::query()->count());
+        $this->assertTrue($account->isBot());
+        $this->assertSame(0, UserModel::query()->count());
         $this->assertTrue(app(SystemAccountInterface::class)->isSystemAccount(strtoupper($account->id)));
 
         app(SettingsServiceInterface::class)->set('guild_name', 'Club de ejemplo');
         $this->assertSame($account->id, app(SystemAccountInterface::class)->id());
-        $this->assertSame('Club de ejemplo', $account->fresh()?->name);
+        $this->assertSame('Club de ejemplo', app(BotsInterface::class)->describe([$id])[$id]->name);
     }
 
-    public function test_an_account_deleted_or_anonymized_from_the_panel_is_replaced_on_next_use(): void
+    public function test_the_bot_cannot_be_anonymized_so_it_is_never_replaced(): void
     {
-        $first = app(SystemAccountInterface::class)->id();
-        UserModel::query()->findOrFail($first)->delete();
+        $id = app(SystemAccountInterface::class)->id();
 
-        $second = app(SystemAccountInterface::class)->id();
-        $this->assertNotSame($first, $second);
-        $this->assertSame($second, app(SettingsServiceInterface::class)->get(EloquentSystemAccount::SETTING));
+        try {
+            app(UserServiceInterface::class)->anonymize($id);
+            $this->fail('A bot must not be anonymized.');
+        } catch (UserNotFoundException) {
+            $this->assertNull(UserModel::query()->withBots()->findOrFail($id)->anonymized_at);
+        }
 
-        UserModel::query()->findOrFail($second)->forceFill(['anonymized_at' => now()])->save();
-
-        $third = app(SystemAccountInterface::class)->id();
-        $this->assertNotSame($second, $third);
-        $this->assertFalse(app(SystemAccountInterface::class)->isSystemAccount($second));
+        $this->assertSame($id, app(SystemAccountInterface::class)->id());
     }
 
-    public function test_an_account_somebody_registered_is_never_taken_for_the_system_account(): void
+    public function test_the_bot_account_is_asked_for_outside_the_transaction(): void
     {
-        $someone = UserModel::factory()->create(['email' => 'forum-system@system.invalid']);
-
-        $this->assertNotSame($someone->id, app(SystemAccountInterface::class)->id());
-        $this->assertFalse(app(SystemAccountInterface::class)->isSystemAccount($someone->id));
-    }
-
-    public function test_the_system_account_is_never_mentionable(): void
-    {
-        $system = app(SystemAccountInterface::class)->id();
-        UserModel::query()->findOrFail($system)->forceFill(['name' => 'Asociación', 'display_name' => 'Asociación'])->saveQuietly();
-        $someone = UserModel::factory()->create(['name' => 'Asunción', 'display_name' => 'Asunción']);
-
-        $this->assertSame([strtolower($someone->id)], app(AccountDirectoryInterface::class)->mentionable([$system, $someone->id]));
-
         $this->publish();
+        $spy = new class(app(SystemAccountInterface::class)) implements SystemAccountInterface
+        {
+            /** @var list<int> */
+            public array $levels = [];
+
+            public function __construct(private readonly SystemAccountInterface $inner) {}
+
+            public function id(): string
+            {
+                $this->levels[] = DB::transactionLevel();
+
+                return $this->inner->id();
+            }
+
+            public function isSystemAccount(?string $accountId): bool
+            {
+                return $this->inner->isSystemAccount($accountId);
+            }
+        };
+        $this->app->instance(SystemAccountInterface::class, $spy);
+
+        $baseline = DB::transactionLevel();
         $this->sync();
-        $names = array_map(static fn ($candidate): string => $candidate->id, app(MentionCandidatesInterface::class)->search($this->discussion(), 'As', 10));
-        $this->assertNotContains($system, $names);
-        $this->assertContains(strtolower($someone->id), $names);
+
+        $this->assertNotSame([], $spy->levels);
+        foreach ($spy->levels as $level) {
+            $this->assertSame($baseline, $level);
+        }
     }
 
     public function test_a_moderator_who_reopens_and_closes_again_keeps_it_closed(): void

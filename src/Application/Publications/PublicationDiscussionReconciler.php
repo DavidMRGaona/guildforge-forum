@@ -8,6 +8,7 @@ use App\Application\Publications\Contracts\PublicationSourceInterface;
 use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use InvalidArgumentException;
 use Modules\Forum\Application\Contracts\PublicationSyncQueueInterface;
+use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\Services\DefaultCategoriesInstaller;
 use Modules\Forum\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Forum\Domain\Repositories\SubjectDiscussionRepositoryInterface;
@@ -32,6 +33,7 @@ final readonly class PublicationDiscussionReconciler
         private CategoryRepositoryInterface $categories,
         private PublicationSyncQueueInterface $queue,
         private DefaultCategoriesInstaller $installer,
+        private SystemAccountInterface $systemAccount,
     ) {}
 
     /**
@@ -39,6 +41,10 @@ final readonly class PublicationDiscussionReconciler
      */
     public function reconcile(): int
     {
+        // Runs outside any transaction (the command, the job): the stored account becomes the bot here
+        // even when nothing is published, and never inside the per-publication transactions
+        $this->systemAccount->id();
+
         $this->installer->installSystemCategories();
 
         $queued = 0;

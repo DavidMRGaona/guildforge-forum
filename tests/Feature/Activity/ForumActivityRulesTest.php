@@ -366,6 +366,24 @@ final class ForumActivityRulesTest extends ModuleTestCase
         $this->assertSame([], $this->discussionFacts($byNobody));
     }
 
+    public function test_the_not_yet_adopted_system_account_counts_for_nobody(): void
+    {
+        $old = (string) Str::uuid();
+        UserModel::query()->create([
+            'id' => $old,
+            'name' => 'Club',
+            'email' => "forum-system-{$old}@system.invalid",
+            'password' => Str::random(64),
+        ]);
+        app(SettingsServiceInterface::class)->set('forum_system_account_id', $old);
+        $this->assertNull(DB::table('users')->where('id', $old)->value('bot_key'));
+
+        [$byOld, $oldOpening] = $this->aDiscussion($this->general, authorId: $old);
+
+        $this->assertSame([], $this->postFacts($oldOpening));
+        $this->assertSame([], $this->discussionFacts($byOld));
+    }
+
     public function test_what_any_other_bot_wrote_never_counts_either(): void
     {
         $other = (string) Str::uuid();

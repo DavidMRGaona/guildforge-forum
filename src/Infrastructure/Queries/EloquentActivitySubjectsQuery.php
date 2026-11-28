@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\Queries;
 
+use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
@@ -11,6 +12,7 @@ use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Queries\ActivitySubjectRowDTO;
 use Modules\Forum\Application\Queries\ActivitySubjectsQueryInterface;
+use Modules\Forum\Infrastructure\Services\EloquentSystemAccount;
 
 /**
  * The posts and discussions that count as activity, in id order (keyset pages, so a new row never
@@ -20,6 +22,7 @@ final readonly class EloquentActivitySubjectsQuery implements ActivitySubjectsQu
 {
     public function __construct(
         private TimezoneServiceInterface $timezone,
+        private SettingsServiceInterface $settings,
     ) {}
 
     public function posts(array $categoryIds, ?array $onlyIds, ?string $afterId, int $limit): array
@@ -86,7 +89,15 @@ final readonly class EloquentActivitySubjectsQuery implements ActivitySubjectsQu
     private function written(Builder $query, string $author): Builder
     {
         // A bot (the forum's own account included) is not a person: its posts count for nobody
-        return $query->whereNotNull($author)->whereNull('u.bot_key');
+        $query->whereNotNull($author)->whereNull('u.bot_key');
+
+        // Until the stored system account is adopted as the bot it is still an ordinary row
+        $stored = $this->settings->get(EloquentSystemAccount::SETTING);
+        if (is_string($stored) && $stored !== '') {
+            $query->where($author, '!=', strtolower($stored));
+        }
+
+        return $query;
     }
 
     /**

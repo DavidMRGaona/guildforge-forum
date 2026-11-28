@@ -33,6 +33,7 @@ final class ForumPublisherBotTest extends ModuleTestCase
         app(SettingsServiceInterface::class)->set(EloquentSystemAccount::SETTING, $id);
 
         $this->assertSame($id, app(SystemAccountInterface::class)->id());
+        $this->assertSame($id, app(SettingsServiceInterface::class)->get(EloquentSystemAccount::SETTING));
 
         $this->assertSame(ForumPublisherBot::KEY, DB::table('users')->where('id', $id)->value('bot_key'));
         $this->assertSame(0, DB::table('user_profiles')->where('user_id', $id)->count());
@@ -78,5 +79,24 @@ final class ForumPublisherBotTest extends ModuleTestCase
         app(SettingsServiceInterface::class)->set('guild_name', 'Club de ejemplo');
 
         $this->assertSame('Club de ejemplo', app(BotsInterface::class)->describe([$id])[$id]->name);
+    }
+
+    public function test_asking_whether_an_account_is_the_system_account_runs_no_queries(): void
+    {
+        $system = app(SystemAccountInterface::class);
+        $id = $system->id();
+        $person = UserModel::factory()->create()->id;
+        $system->isSystemAccount($id);
+
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertTrue($system->isSystemAccount($id));
+            $this->assertFalse($system->isSystemAccount($person));
+        }
+        $queries = DB::getQueryLog();
+        DB::disableQueryLog();
+
+        $this->assertSame([], $queries);
     }
 }

@@ -49,12 +49,10 @@ final readonly class EloquentSystemAccount implements SystemAccountInterface
 
     public function isSystemAccount(?string $accountId): bool
     {
-        if ($accountId === null || ! $this->bots->isBot($accountId)) {
-            return false;
-        }
+        // Read from the (cached) setting, never the database: callers ask once per author on every page.
+        // id() keeps it equal to the bot's id; before the first id() it is still the forum's own account.
+        $stored = $this->settings->get(self::SETTING);
 
-        $bot = $this->bots->describe([$accountId])[strtolower($accountId)] ?? null;
-
-        return $bot !== null && $bot->key === ForumPublisherBot::KEY;
+        return $accountId !== null && is_string($stored) && $stored !== '' && strtolower($accountId) === strtolower($stored);
     }
 }

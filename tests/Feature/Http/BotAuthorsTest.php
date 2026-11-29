@@ -92,6 +92,23 @@ final class BotAuthorsTest extends ModuleTestCase
                 ->etc());
     }
 
+    public function test_the_category_card_marks_a_last_post_the_bot_wrote(): void
+    {
+        $this->actingAs($this->ana)->get('/foro')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('categories.0.lastPost.discussionTitle', 'Nueva mesa publicada')
+                ->where('categories.0.lastPost.authorIsBot', true)
+                ->etc());
+
+        app(ForumWriter::class)->reply($this->botDiscussion->id(), PostId::generate(), strtolower($this->ana->id), self::aBody('Me apunto'), new DateTimeImmutable('2026-11-12 10:00:00'), false);
+
+        $this->actingAs($this->ana)->get('/foro')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('categories.0.lastPost.authorName', 'Ana')
+                ->where('categories.0.lastPost.authorIsBot', false)
+                ->etc());
+    }
+
     private function url(Discussion $discussion): string
     {
         return '/foro/t/'.(int) $discussion->number().'-'.str($discussion->title()->value)->slug();

@@ -95,7 +95,10 @@ final readonly class ForumPresenter
     public function categoryTree(array $readable, ?CategoryId $under = null, ?Authenticatable $reader = null): array
     {
         $stats = $this->stats->statsOf(array_map(static fn (CategoryAccessDTO $access): string => $access->category->id()->value, $readable));
-        $names = $this->names(array_values(array_filter(array_map(static fn (CategoryStatsDTO $stat): ?string => $stat->lastPostAuthorId, $stats))));
+        $lastAuthors = array_values(array_unique(array_filter(array_map(static fn (CategoryStatsDTO $stat): ?string => $stat->lastPostAuthorId, $stats))));
+        $names = $this->names($lastAuthors);
+        // The bots among them, in one query: the card marks a last post a bot wrote (forum#170)
+        $bots = $lastAuthors === [] ? [] : $this->bots->describe($lastAuthors);
         $names = [...$names, ...$this->characterWriterNames(array_map(
             static fn (CategoryStatsDTO $stat): PostWriterDTO => new PostWriterDTO($stat->lastPostAuthorId, $stat->lastPostCharacterId, $stat->lastPostCharacterRemoved),
             $this->keyed($stats, 'last'),
@@ -112,14 +115,14 @@ final readonly class ForumPresenter
                 continue;
             }
 
-            $card = $this->categoryCard($access->category, $stats, $names);
+            $card = $this->categoryCard($access->category, $stats, $names, $bots);
             $card['children'] = [];
 
             if (! $under instanceof CategoryId) {
                 foreach ($readable as $child) {
                     $childParent = $child->category->parentId();
                     if ($childParent instanceof CategoryId && $childParent->equals($access->category->id())) {
-                        $card['children'][] = $this->categoryCard($child->category, $stats, $names);
+                        $card['children'][] = $this->categoryCard($child->category, $stats, $names, $bots);
                     }
                 }
             }
@@ -492,9 +495,10 @@ final readonly class ForumPresenter
     /**
      * @param  array<string, CategoryStatsDTO>  $stats
      * @param  array<string, string>  $names
+     * @param  array<string, BotDTO>  $bots  by account id in lower case
      * @return array<string, mixed>
      */
-    private function categoryCard(Category $category, array $stats, array $names): array
+    private function categoryCard(Category $category, array $stats, array $names, array $bots): array
     {
         $stat = $stats[$category->id()->value] ?? new CategoryStatsDTO(0, 0);
 
@@ -504,6 +508,9 @@ final readonly class ForumPresenter
                 'discussionTitle' => $stat->lastDiscussionTitle,
                 'url' => $this->urls->discussionFrom($stat->lastDiscussionNumber, $stat->lastDiscussionTitle, $stat->lastPostNumber),
                 'authorName' => $stat->lastPostSharedName ?? $names['last:'.$category->id()->value] ?? ($stat->lastPostAuthorId === null ? null : ($names[$stat->lastPostAuthorId] ?? null)),
+                // Only where the card names the account itself, never a character it played
+                'authorIsBot' => $stat->lastPostSharedName === null && ! isset($names['last:'.$category->id()->value])
+                    && $stat->lastPostAuthorId !== null && isset($bots[strtolower($stat->lastPostAuthorId)]),
                 'at' => $this->timezone->iso($stat->lastActivityAt),
                 'atLabel' => $this->timezone->format($stat->lastActivityAt),
             ];

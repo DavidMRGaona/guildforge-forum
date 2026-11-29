@@ -13,6 +13,8 @@ export interface ForumLastPost {
     discussionTitle: string;
     url: string;
     authorName: string | null;
+    /** Whoever wrote it is a bot (forum#170): drawn with the «Bot» label */
+    authorIsBot?: boolean;
     at: string | null;
     atLabel: string;
 }

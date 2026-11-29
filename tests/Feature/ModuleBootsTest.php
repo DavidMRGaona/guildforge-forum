@@ -48,9 +48,9 @@ final class ModuleBootsTest extends ModuleTestCase
         // the profile card (ProfileCardServiceInterface, ThrottleWhereListed) in 3.81, and the
         // activity contract (ActivitySourceInterface, ActivityPublisherInterface) in 3.86, and the
         // media library's hidden usages and ShowsMediaPreviews in 3.90, and the unused files a
-        // source conceals (ConcealsUnusedMediaFiles) in 3.91, and the bots
-        // (BotInterface, BotsInterface) in 3.94
-        $this->assertSame('^3.94.0', $manifest['requires']['core']);
+        // source conceals (ConcealsUnusedMediaFiles) in 3.91, the bots
+        // (BotInterface, BotsInterface) in 3.94, and the «Bot» label (BotBadge) in 3.96
+        $this->assertSame('^3.96.0', $manifest['requires']['core']);
         $this->assertTrue($manifest['storesUtc']);
     }
 

@@ -66,9 +66,9 @@ final class CharacterWriterNamesTest extends ModuleTestCase
         $this->useUtcStorage();
         $this->player = UserModel::factory()->create(['name' => self::ACCOUNT_NAME, 'display_name' => null]);
         $this->player->forceFill(['avatar_public_id' => 'avatars/laura'])->save();
-        $this->reader = UserModel::factory()->create();
+        $this->reader = $this->aNamedAccount('Lector Fijo');
         $this->category = $this->aCategory();
-        [$this->discussion] = $this->aDiscussion($this->category, authorId: UserModel::factory()->create()->id);
+        [$this->discussion] = $this->aDiscussion($this->category, authorId: $this->aNamedAccount('Autor Fijo')->id);
         $this->arwen = $this->aCharacterOf($this->player->id);
         $this->arwenPost = PostId::generate();
         app(ForumWriter::class)->reply($this->discussion->id(), $this->arwenPost, strtolower($this->player->id), self::aBody('En personaje'), new DateTimeImmutable('2026-11-12 12:00:00'), false, $this->arwen->id());
@@ -145,7 +145,7 @@ final class CharacterWriterNamesTest extends ModuleTestCase
     {
         $this->deleteArwen();
 
-        foreach ([$this->anAccount(CategoryAccessPolicy::MODERATE_FORUM), $this->player] as $viewer) {
+        foreach ([$this->aModerator(), $this->player] as $viewer) {
             $this->actingAs($viewer)->get($this->discussionUrl())
                 ->assertInertia(fn (AssertableInertia $page) => $page
                     ->where('posts.1.authorId', strtolower($this->player->id))
@@ -276,13 +276,13 @@ final class CharacterWriterNamesTest extends ModuleTestCase
         $response->assertInertia(fn (AssertableInertia $page) => $page->where('posts.2.html', fn (string $html): bool => str_contains($html, 'revelada por Personaje eliminado el'))->etc());
         $this->assertNameNowhere($response);
         // Moderation still reads who did it
-        $this->actingAs($this->anAccount(CategoryAccessPolicy::MODERATE_FORUM))->get($this->discussionUrl())
+        $this->actingAs($this->aModerator())->get($this->discussionUrl())
             ->assertInertia(fn (AssertableInertia $page) => $page->where('posts.2.html', fn (string $html): bool => str_contains($html, 'revelada por '.self::ACCOUNT_NAME))->etc());
     }
 
     private function deleteArwen(): void
     {
-        $this->actingAs($this->anAccount(CategoryAccessPolicy::MODERATE_FORUM))
+        $this->actingAs($this->aModerator())
             ->deleteJson("/foro/personajes/{$this->arwen->id()->value}")
             ->assertNoContent();
     }
@@ -295,6 +295,21 @@ final class CharacterWriterNamesTest extends ModuleTestCase
         $page = json_encode($response->viewData('page'), JSON_UNESCAPED_UNICODE);
         $this->assertIsString($page);
         $this->assertStringNotContainsString('Laura', $page);
+        $this->assertStringNotContainsString(self::ACCOUNT_NAME, $page);
+    }
+
+    /** The factory gives every account a random public name, which could contain the player's first name */
+    private function aNamedAccount(string $name): UserModel
+    {
+        return UserModel::factory()->create(['name' => $name, 'display_name' => $name]);
+    }
+
+    private function aModerator(): UserModel
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        $moderator->forceFill(['name' => 'Moderador Fijo', 'display_name' => 'Moderador Fijo'])->save();
+
+        return $moderator;
     }
 
     /**

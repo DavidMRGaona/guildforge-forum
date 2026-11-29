@@ -71,4 +71,30 @@ describe('DiscussionListItem', () => {
         expect(wrapper.text()).toContain('Cerrado');
         expect(wrapper.text()).toContain('Oculto');
     });
+
+    it('marks a bot that started the discussion or wrote its last post', () => {
+        const wrapper = mount(DiscussionListItem, {
+            props: {
+                discussion: row({
+                    authorName: 'Asociación de ejemplo',
+                    authorIsBot: true,
+                    lastPost: {
+                        ...row().lastPost,
+                        authorName: 'Asociación de ejemplo',
+                        authorIsBot: true,
+                    },
+                }),
+            },
+        });
+
+        expect(wrapper.get('[data-testid="discussion-author-bot"]').text()).toBe('Bot');
+        expect(wrapper.get('[data-testid="discussion-last-post-bot"]').text()).toBe('Bot');
+    });
+
+    it('marks no person', () => {
+        const wrapper = mount(DiscussionListItem, { props: { discussion: row() } });
+
+        expect(wrapper.find('[data-testid="discussion-author-bot"]').exists()).toBe(false);
+        expect(wrapper.find('[data-testid="discussion-last-post-bot"]').exists()).toBe(false);
+    });
 });

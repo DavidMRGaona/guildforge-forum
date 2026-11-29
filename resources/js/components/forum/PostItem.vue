@@ -5,6 +5,7 @@ import type { JSONContent } from '@tiptap/core';
 import { Link } from '@inertiajs/vue3';
 import { ChevronDown, Flag, Mail, Pencil, Quote, Trash2 } from '@lucide/vue';
 import ConfirmDialog from '@/components/ui/ConfirmDialog.vue';
+import BotBadge from '@/components/ui/BotBadge.vue';
 import ProfileBadges from '@/components/ui/ProfileBadges.vue';
 import PostEditor from '../editor/PostEditor.vue';
 import AuthorCard, { type AuthorCardModeration } from './AuthorCard.vue';
@@ -645,6 +646,11 @@ async function remove(): Promise<void> {
                                 data-testid="post-author-name"
                                 >{{ post.authorName ?? t('forum.posts.deletedAccount') }}</span
                             >
+                            <!-- An account that is not a person (forum#170): never a card, always this label -->
+                            <BotBadge
+                                v-if="post.authorIsBot && post.authorName"
+                                data-testid="post-author-bot"
+                            />
                             <!-- Given by moderation; escaped like any text. Cut before the name, never to nothing -->
                             <span
                                 v-if="post.authorTitle"

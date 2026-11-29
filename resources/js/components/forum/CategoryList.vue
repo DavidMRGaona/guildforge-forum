@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
+import BotBadge from '@/components/ui/BotBadge.vue';
 import type { ForumCategoryCard } from '../../types/forum';
 import CategoryIcon from './CategoryIcon.vue';
 
@@ -93,7 +94,13 @@ const { t } = useI18n();
                     </Link>
                     <p class="text-base-muted">
                         <span v-if="category.lastPost.authorName"
-                            >{{ category.lastPost.authorName }} ·
+                            >{{ category.lastPost.authorName }}
+                            <BotBadge
+                                v-if="category.lastPost.authorIsBot"
+                                class="align-middle"
+                                data-testid="category-last-post-bot"
+                            />
+                            ·
                         </span>
                         <time :datetime="category.lastPost.at ?? undefined">{{
                             category.lastPost.atLabel

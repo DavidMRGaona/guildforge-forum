@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { EyeOff, Lock, MessageCircle, Pin } from '@lucide/vue';
+import BotBadge from '@/components/ui/BotBadge.vue';
 import type { ForumDiscussionRow } from '../../types/forum';
 
 /** One discussion of a list: title, where it is, who started it and its last post. */
@@ -82,9 +83,10 @@ const href = computed(() => props.discussion.resumeUrl ?? props.discussion.url);
             </div>
 
             <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-base-muted">
-                <span v-if="discussion.authorName">{{
-                    t('forum.discussions.startedBy', { name: discussion.authorName })
-                }}</span>
+                <span v-if="discussion.authorName" class="inline-flex items-center gap-1.5"
+                    >{{ t('forum.discussions.startedBy', { name: discussion.authorName }) }}
+                    <BotBadge v-if="discussion.authorIsBot" data-testid="discussion-author-bot"
+                /></span>
                 <template v-if="showCategory && discussion.category">
                     <span aria-hidden="true">·</span>
                     <Link
@@ -123,8 +125,15 @@ const href = computed(() => props.discussion.resumeUrl ?? props.discussion.url);
                         discussion.lastPost.atLabel
                     }}</time>
                 </Link>
-                <span v-if="discussion.lastPost.authorName" class="block truncate">
-                    {{ discussion.lastPost.authorName }}
+                <span
+                    v-if="discussion.lastPost.authorName"
+                    class="flex min-w-0 items-center justify-end gap-1.5"
+                >
+                    <span class="truncate">{{ discussion.lastPost.authorName }}</span>
+                    <BotBadge
+                        v-if="discussion.lastPost.authorIsBot"
+                        data-testid="discussion-last-post-bot"
+                    />
                 </span>
             </span>
         </div>

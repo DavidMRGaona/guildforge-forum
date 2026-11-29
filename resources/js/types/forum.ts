@@ -13,6 +13,8 @@ export interface ForumLastPost {
     discussionTitle: string;
     url: string;
     authorName: string | null;
+    /** Whoever wrote it is a bot (forum#170): drawn with the «Bot» label */
+    authorIsBot?: boolean;
     at: string | null;
     atLabel: string;
 }
@@ -87,10 +89,14 @@ export interface ForumDiscussionRow {
     resumeUrl: string | null;
     category: { name: string; url: string; color: string | null } | null;
     authorName: string | null;
+    /** The starter is a bot (an account that is not a person, forum#170): drawn with the «Bot» label */
+    authorIsBot?: boolean;
     topics: ForumTopic[];
     replyCount: number;
     lastPost: {
         authorName: string | null;
+        /** Whoever wrote the last post is a bot */
+        authorIsBot?: boolean;
         at: string | null;
         atLabel: string;
         url: string | null;
@@ -128,6 +134,8 @@ export interface ForumPost {
     number: number | null;
     authorId: string | null;
     authorName: string | null;
+    /** The post names an account that is a bot (forum#170), never in character: drawn with the «Bot» label, without a card */
+    authorIsBot?: boolean;
     /** The account exists but is not shown: it speaks, or spoke, as a personal character of someone without a public name */
     writerUnnamed?: boolean;
     /** The author's profile avatar (Cloudinary public id); null in character, without one or for an account no longer active */

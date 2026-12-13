@@ -30,6 +30,7 @@ use Modules\Forum\ForumServiceProvider;
 use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\RecordingProfileCards;
+use RuntimeException;
 use Symfony\Component\HttpFoundation\Cookie;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Modules\ModuleTestCase;
@@ -252,6 +253,44 @@ final class AuthorCardEndpointTest extends ModuleTestCase
 
         $this->actingAs($this->luis)->deleteJson('/mensajes/bloqueos/ana')->assertNoContent();
         $this->actingAs($this->luis)->getJson($this->cardUrl($this->anaReply))->assertJsonPath('block.blocked', false);
+    }
+
+    public function test_a_block_list_that_cannot_be_read_leaves_the_card_without_ignoring(): void
+    {
+        $this->app->instance(UserBlocksInterface::class, new class implements UserBlocksInterface
+        {
+            public function block(string $blockerId, string $blockedId, ?DateTimeImmutable $at = null): void {}
+
+            public function unblock(string $blockerId, string $blockedId): void {}
+
+            public function blockedBy(string $blockerId): array
+            {
+                throw new RuntimeException('unreadable');
+            }
+
+            public function blockedAmong(string $viewerId, array $ids): array
+            {
+                throw new RuntimeException('unreadable');
+            }
+
+            public function blockersOf(string $blockedId, array $among): array
+            {
+                throw new RuntimeException('unreadable');
+            }
+
+            public function allBlockersOf(string $blockedId): array
+            {
+                throw new RuntimeException('unreadable');
+            }
+
+            public function forget(string $accountId): void {}
+        });
+
+        // The card still opens; only «Ignorar», whose state is unknown, is left out
+        $this->actingAs($this->luis)->getJson($this->cardUrl($this->anaReply))
+            ->assertOk()
+            ->assertJsonPath('profile.handle', 'ana')
+            ->assertJsonPath('block', null);
     }
 
     public function test_without_a_profile_the_reader_may_see_there_is_nothing_to_ignore_by(): void

@@ -487,7 +487,7 @@ El foro sigue los eventos de cuentas del core (`UserAnonymized`, `UserDeactivate
 El ajuste *Acceso al foro* (`access`) decide quién ve el foro en el sitio: **Solo vista previa** (por defecto; también para un valor que no se reconoce) o **Abierto a todo el sitio**. Lo decide una sola regla, `ForumVisibility::isVisibleTo()`: abierto, cuentan las reglas de cada categoría; en vista previa, solo quien tiene `forum:forum.preview` (la administración lo tiene siempre). Para el resto, también quien modera el foro, el foro no existe:
 
 - Todas las rutas de `/foro` (páginas, JSON, novedades, subidas) responden 404 (`EnsureForumIsVisible`).
-- `CategoryAccessPolicy::canView()` / `canWrite()` y la lectura de temas dicen que no, así que el buscador del sitio, los canales en tiempo real del tema y de la categoría, la conversación de las fichas y los anuncios de temas nuevos (que exigen que un invitado lea la categoría) se quedan sin nada. Los canales de la cuenta y de las conversaciones privadas también se niegan.
+- `CategoryAccessPolicy::canView()` / `canWrite()` y la lectura de temas dicen que no, así que el buscador del sitio, los canales en tiempo real del tema y de la categoría, la conversación de las fichas y los anuncios de temas nuevos (que exigen que un invitado lea la categoría) se quedan sin nada. El canal de la cuenta también se niega.
 - Ningún aviso sale (`shouldSend()` de cada uno) y sus categorías de correo no aparecen en Ajustes de la cuenta (audiencia).
 - La web recibe `forumVisible` (prop compartida): las pestañas «Foro» y «Personajes» de Ajustes de la cuenta la usan como `visibleKey`, y la conversación de las fichas y el aviso del menú no piden nada.
 - Las guías del sitio exigen la capacidad `forum.visible`.

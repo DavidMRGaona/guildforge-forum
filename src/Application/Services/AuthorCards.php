@@ -10,6 +10,7 @@ use App\Application\Profiles\DTOs\ProfileCardDTO;
 use App\Application\Profiles\Services\ProfileCardServiceInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Support\Facades\Log;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\DTOs\AuthorCardDTO;
@@ -22,6 +23,7 @@ use Modules\Forum\Domain\Repositories\MemberTitleRepositoryInterface;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Domain\ValueObjects\PostNumber;
+use Throwable;
 
 /**
  * The card of a post's author (forum#134): who wrote it, as the reader may know them. It starts
@@ -129,7 +131,8 @@ final readonly class AuthorCards
      * core's block (forum#177), made through the core's routes by profile address: so only with a
      * profile card the reader may see (an account that is gone, or a profile hidden from them, has
      * none), never for a guest, on their own post, for a reader who must verify their email first
-     * or while impersonating (the core's routes refuse both).
+     * or while impersonating (the core's routes refuse both). A check that fails leaves «Ignorar»
+     * out, never the card: its state is unknown, so offering it could say the opposite.
      */
     private function blockedState(?Authenticatable $reader, string $authorId, ?ProfileCardDTO $profile): ?bool
     {
@@ -137,10 +140,17 @@ final readonly class AuthorCards
         if (! $reader instanceof Authenticatable || $readerId === null || $readerId === $authorId || ! $profile instanceof ProfileCardDTO) {
             return null;
         }
-        if ($this->impersonation->isActive() || $this->verification->mustVerify($reader)) {
+
+        try {
+            if ($this->impersonation->isActive() || $this->verification->mustVerify($reader)) {
+                return null;
+            }
+
+            return $this->blocks->blockedAmong($readerId, [$authorId]) !== [];
+        } catch (Throwable $exception) {
+            Log::warning('The author card could not tell whether the reader ignores the author.', ['user_id' => $readerId, 'exception' => $exception::class]);
+
             return null;
         }
-
-        return $this->blocks->blockedAmong($readerId, [$authorId]) !== [];
     }
 }

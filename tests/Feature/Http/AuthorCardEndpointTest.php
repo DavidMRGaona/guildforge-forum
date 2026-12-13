@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Feature\Http;
 
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
+use App\Application\Messaging\Services\UserBlocksInterface;
 use App\Application\Profiles\Services\ProfileCardServiceInterface;
 use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationEndReason;
@@ -88,8 +89,10 @@ final class AuthorCardEndpointTest extends ModuleTestCase
             ->assertJsonPath('topic.count', 2)
             ->assertJsonPath('topic.url', $this->discussionUrl().'?autor='.strtolower($this->ana->id))
             ->assertJsonPath('block.blocked', false)
-            ->assertJsonPath('block.blockUrl', '/foro/bloqueos')
-            ->assertJsonPath('block.unblockUrl', '/foro/bloqueos/'.strtolower($this->ana->id));
+            // «Ignorar» is the core's block (forum#177): by profile address, never an account id
+            ->assertJsonPath('block.handle', 'ana')
+            ->assertJsonPath('block.blockUrl', '/mensajes/bloqueos')
+            ->assertJsonPath('block.unblockUrl', '/mensajes/bloqueos/ana');
     }
 
     public function test_it_never_carries_the_account_name_nor_the_email(): void
@@ -238,13 +241,28 @@ final class AuthorCardEndpointTest extends ModuleTestCase
 
     public function test_ignoring_shows_on_the_card_and_never_on_ones_own(): void
     {
-        $this->actingAs($this->luis)->postJson('/foro/bloqueos', ['account' => $this->ana->id])->assertSuccessful();
+        $this->actingAs($this->luis)->postJson('/mensajes/bloqueos', ['handle' => 'ana'])->assertNoContent();
 
+        $this->assertSame([strtolower($this->ana->id)], app(UserBlocksInterface::class)->blockedBy(strtolower($this->luis->id)));
         $this->actingAs($this->luis)->getJson($this->cardUrl($this->anaReply))->assertJsonPath('block.blocked', true);
         $this->actingAs($this->ana)->getJson($this->cardUrl($this->anaReply))
             ->assertOk()
             ->assertJsonPath('block', null)
             ->assertJsonPath('profile.isOwner', true);
+
+        $this->actingAs($this->luis)->deleteJson('/mensajes/bloqueos/ana')->assertNoContent();
+        $this->actingAs($this->luis)->getJson($this->cardUrl($this->anaReply))->assertJsonPath('block.blocked', false);
+    }
+
+    public function test_without_a_profile_the_reader_may_see_there_is_nothing_to_ignore_by(): void
+    {
+        // The core blocks by profile address only: a profile Luis may not see offers no «Ignorar»
+        UserProfileModel::query()->whereKey($this->ana->id)->update(['visibility' => 'hidden']);
+
+        $this->actingAs($this->luis)->getJson($this->cardUrl($this->anaReply))
+            ->assertOk()
+            ->assertJsonPath('profile', null)
+            ->assertJsonPath('block', null);
     }
 
     public function test_a_card_the_core_cannot_make_leaves_the_forum_part(): void
@@ -312,11 +330,12 @@ final class AuthorCardEndpointTest extends ModuleTestCase
         $this->actingAs($admin)->getJson($this->cardUrl($this->anaReply))->assertOk();
 
         $impersonation->start($admin, $this->luis, ImpersonationMode::ReadOnly);
-        // A GET, never refused as a change; decided for Luis, who is not the owner
+        // A GET, never refused as a change; decided for Luis, who is not the owner. Nobody ignores
+        // for somebody else: the core's blocks refuse while impersonating, so there is no «Ignorar»
         $this->getJson($this->cardUrl($this->anaReply))
             ->assertOk()
             ->assertJsonPath('profile.isOwner', false)
-            ->assertJsonPath('block.blocked', false);
+            ->assertJsonPath('block', null);
         $impersonation->stop(ImpersonationEndReason::Stopped);
     }
 
@@ -325,7 +344,7 @@ final class AuthorCardEndpointTest extends ModuleTestCase
         app(SettingsServiceInterface::class)->set('auth_email_verification_required', '1');
         $unverified = UserModel::factory()->unverified()->create(['name' => 'nuevo.login', 'display_name' => 'Nuevo']);
 
-        // The card is public, but `foro/bloqueos` would refuse them, and a members' profile too
+        // The card is public, but the core's blocks would refuse them, and a members' profile too
         $this->actingAs($unverified)->getJson($this->cardUrl($this->anaReply))
             ->assertOk()
             ->assertJsonPath('profile', null)

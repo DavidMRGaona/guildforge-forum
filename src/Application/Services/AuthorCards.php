@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Application\Services;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\Messaging\Services\UserBlocksInterface;
 use App\Application\Profiles\DTOs\ProfileCardDTO;
 use App\Application\Profiles\Services\ProfileCardServiceInterface;
 use App\Application\Services\EmailVerificationPolicyInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
-use Modules\Forum\Application\Conversations\BlockService;
 use Modules\Forum\Application\DTOs\AuthorCardDTO;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
@@ -49,8 +49,8 @@ final readonly class AuthorCards
         private ProfileActivity $activity,
         private ConversationReader $reader,
         private MemberTitleRepositoryInterface $titles,
-        private BlockService $blocks,
-        private AccountDirectoryInterface $accounts,
+        private UserBlocksInterface $blocks,
+        private ImpersonationContextInterface $impersonation,
         private EmailVerificationPolicyInterface $verification,
         private PostAuthorBadges $badges,
     ) {}
@@ -91,7 +91,7 @@ final readonly class AuthorCards
             // Without a profile the card keeps what the post shows: no count of their own
             postCount: $profile instanceof ProfileCardDTO ? $this->activity->postCount($authorId, $reader) : null,
             topicCount: $this->reader->countByAuthor($reader, $discussion, $authorId),
-            blocked: $this->blockedState($reader, $authorId),
+            blocked: $this->blockedState($reader, $authorId, $profile),
         );
     }
 
@@ -125,20 +125,22 @@ final readonly class AuthorCards
     }
 
     /**
-     * Whether the reader ignores the person, or null when «Ignorar» does not apply: for a guest,
-     * on their own post, for a reader who must verify their email first (`foro/bloqueos` refuses
-     * them) or for an account that no longer exists (BlockService refuses it).
+     * Whether the reader ignores the person, or null when «Ignorar» does not apply. «Ignorar» is the
+     * core's block (forum#177), made through the core's routes by profile address: so only with a
+     * profile card the reader may see (an account that is gone, or a profile hidden from them, has
+     * none), never for a guest, on their own post, for a reader who must verify their email first
+     * or while impersonating (the core's routes refuse both).
      */
-    private function blockedState(?Authenticatable $reader, string $authorId): ?bool
+    private function blockedState(?Authenticatable $reader, string $authorId, ?ProfileCardDTO $profile): ?bool
     {
         $readerId = ForumBrowser::accountId($reader);
-        if (! $reader instanceof Authenticatable || $readerId === null || $readerId === $authorId) {
+        if (! $reader instanceof Authenticatable || $readerId === null || $readerId === $authorId || ! $profile instanceof ProfileCardDTO) {
             return null;
         }
-        if ($this->verification->mustVerify($reader) || $this->accounts->namesOf([$authorId]) === []) {
+        if ($this->impersonation->isActive() || $this->verification->mustVerify($reader)) {
             return null;
         }
 
-        return $this->blocks->hasBlocked($reader, $authorId);
+        return $this->blocks->blockedAmong($readerId, [$authorId]) !== [];
     }
 }

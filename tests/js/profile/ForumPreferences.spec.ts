@@ -30,7 +30,7 @@ async function mounted(
         )
     );
     vi.stubGlobal('fetch', fetch);
-    const wrapper = mount(ForumPreferences, { global: { stubs: { ForumBlocks: true } } });
+    const wrapper = mount(ForumPreferences);
     await flushPromises();
 
     return { wrapper, fetch };

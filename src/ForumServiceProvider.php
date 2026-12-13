@@ -44,10 +44,6 @@ use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\AccountEngagementStoreInterface;
 use Modules\Forum\Application\Contracts\CharacterPortraitStorageInterface;
-use Modules\Forum\Application\Contracts\ConversationCandidatesInterface;
-use Modules\Forum\Application\Contracts\ConversationNoticesInterface;
-use Modules\Forum\Application\Contracts\ConversationParticipantsInterface;
-use Modules\Forum\Application\Contracts\ConversationStartsInterface;
 use Modules\Forum\Application\Contracts\DiscussionCarryOverInterface;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
@@ -68,13 +64,10 @@ use Modules\Forum\Application\Contracts\PublicationSyncQueueInterface;
 use Modules\Forum\Application\Contracts\RemoteFetcherInterface;
 use Modules\Forum\Application\Contracts\StoredForumAccessInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
-use Modules\Forum\Application\Contracts\UserBlocksInterface;
-use Modules\Forum\Application\Conversations\ConversationDocuments;
 use Modules\Forum\Application\Embeds\EmbedProviders;
 use Modules\Forum\Application\Publications\PublicationAvailability;
 use Modules\Forum\Application\Queries\ActivitySubjectsQueryInterface;
 use Modules\Forum\Application\Queries\CategoryStatsQueryInterface;
-use Modules\Forum\Application\Queries\ConversationListQueryInterface;
 use Modules\Forum\Application\Queries\DiscussionListQueryInterface;
 use Modules\Forum\Application\Queries\ForumActivityQueryInterface;
 use Modules\Forum\Application\Queries\ModerationQueueQueryInterface;
@@ -97,8 +90,6 @@ use Modules\Forum\Domain\Events\ForumUserSuspended;
 use Modules\Forum\Domain\Events\ForumUserSuspensionLifted;
 use Modules\Forum\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Forum\Domain\Repositories\CharacterRepositoryInterface;
-use Modules\Forum\Domain\Repositories\ConversationReportRepositoryInterface;
-use Modules\Forum\Domain\Repositories\ConversationRepositoryInterface;
 use Modules\Forum\Domain\Repositories\DiceRollRepositoryInterface;
 use Modules\Forum\Domain\Repositories\DiscussionRepositoryInterface;
 use Modules\Forum\Domain\Repositories\EmbedCardRepositoryInterface;
@@ -147,8 +138,6 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\DiscussionModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentCategoryRepository;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentCharacterRepository;
-use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentConversationReportRepository;
-use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentConversationRepository;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentDiceRollRepository;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentDiscussionRepository;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentEmbedCardRepository;
@@ -167,7 +156,6 @@ use Modules\Forum\Infrastructure\Profiles\PostsProfileStat;
 use Modules\Forum\Infrastructure\Profiles\TopicsProfileStat;
 use Modules\Forum\Infrastructure\Queries\EloquentActivitySubjectsQuery;
 use Modules\Forum\Infrastructure\Queries\EloquentCategoryStatsQuery;
-use Modules\Forum\Infrastructure\Queries\EloquentConversationListQuery;
 use Modules\Forum\Infrastructure\Queries\EloquentDiscussionListQuery;
 use Modules\Forum\Infrastructure\Queries\EloquentForumActivityQuery;
 use Modules\Forum\Infrastructure\Queries\EloquentModerationQueueQuery;
@@ -176,7 +164,6 @@ use Modules\Forum\Infrastructure\Queries\EloquentProfileActivityQuery;
 use Modules\Forum\Infrastructure\Queries\EloquentSearchHitsQuery;
 use Modules\Forum\Infrastructure\Realtime\AccountRealtimeChannel;
 use Modules\Forum\Infrastructure\Realtime\CategoryRealtimeChannel;
-use Modules\Forum\Infrastructure\Realtime\ConversationRealtimeChannel;
 use Modules\Forum\Infrastructure\Realtime\DiscussionRealtimeChannel;
 use Modules\Forum\Infrastructure\Realtime\RealtimeForumSignals;
 use Modules\Forum\Infrastructure\Search\DiscussionSearchSource;
@@ -188,9 +175,6 @@ use Modules\Forum\Infrastructure\Services\CloudinaryPostImageStorage;
 use Modules\Forum\Infrastructure\Services\DiscussionPostLinks;
 use Modules\Forum\Infrastructure\Services\EloquentAccountDirectory;
 use Modules\Forum\Infrastructure\Services\EloquentAccountEngagementStore;
-use Modules\Forum\Infrastructure\Services\EloquentConversationCandidates;
-use Modules\Forum\Infrastructure\Services\EloquentConversationParticipants;
-use Modules\Forum\Infrastructure\Services\EloquentConversationStarts;
 use Modules\Forum\Infrastructure\Services\EloquentDiscussionCarryOver;
 use Modules\Forum\Infrastructure\Services\EloquentDiscussionReads;
 use Modules\Forum\Infrastructure\Services\EloquentFollows;
@@ -199,10 +183,8 @@ use Modules\Forum\Infrastructure\Services\EloquentMentionCandidates;
 use Modules\Forum\Infrastructure\Services\EloquentMentionTexts;
 use Modules\Forum\Infrastructure\Services\EloquentPostLikes;
 use Modules\Forum\Infrastructure\Services\EloquentSystemAccount;
-use Modules\Forum\Infrastructure\Services\EloquentUserBlocks;
 use Modules\Forum\Infrastructure\Services\ForumSettings;
 use Modules\Forum\Infrastructure\Services\JobPublicationSyncQueue;
-use Modules\Forum\Infrastructure\Services\QueuedConversationNotices;
 use Modules\Forum\Infrastructure\Services\QueuedForumNotices;
 use Modules\Forum\Infrastructure\Services\RouteForumUrls;
 use Modules\Forum\Infrastructure\Services\SettingsPostRateLimiter;
@@ -280,16 +262,6 @@ final class ForumServiceProvider extends ModuleServiceProvider
         $this->app->bind(HostResolverInterface::class, DnsHostResolver::class);
         $this->app->bind(RemoteFetcherInterface::class, static fn (Application $app): GuardedRemoteFetcher => new GuardedRemoteFetcher($app->make(HostResolverInterface::class)));
         $this->app->bind(PostRateLimiterInterface::class, SettingsPostRateLimiter::class);
-        // Private conversations (forum#18): read by the people in them only
-        $this->app->bind(ConversationRepositoryInterface::class, EloquentConversationRepository::class);
-        $this->app->bind(ConversationReportRepositoryInterface::class, EloquentConversationReportRepository::class);
-        $this->app->bind(ConversationParticipantsInterface::class, EloquentConversationParticipants::class);
-        $this->app->bind(ConversationStartsInterface::class, EloquentConversationStarts::class);
-        $this->app->bind(ConversationCandidatesInterface::class, EloquentConversationCandidates::class);
-        $this->app->bind(ConversationListQueryInterface::class, EloquentConversationListQuery::class);
-        $this->app->bind(ConversationNoticesInterface::class, QueuedConversationNotices::class);
-        $this->app->bind(UserBlocksInterface::class, EloquentUserBlocks::class);
-        $this->app->singleton(ConversationDocuments::class);
         $this->app->bind(PostLinksInterface::class, DiscussionPostLinks::class);
         $this->app->bind(PostReferenceRepositoryInterface::class, EloquentPostReferenceRepository::class);
         $this->app->bind(ForumUrlsInterface::class, RouteForumUrls::class);
@@ -450,14 +422,14 @@ final class ForumServiceProvider extends ModuleServiceProvider
     }
 
     /**
-     * The real-time channels (core#493): a discussion's, a category's, a conversation's and each person's own, each
+     * The real-time channels (core#493): a discussion's, a category's and each person's own, each
      * granted by the same access rules as the page it feeds.
      *
      * @return list<class-string<RealtimeChannelInterface>>
      */
     public function registerRealtimeChannels(): array
     {
-        return [DiscussionRealtimeChannel::class, CategoryRealtimeChannel::class, ConversationRealtimeChannel::class, AccountRealtimeChannel::class];
+        return [DiscussionRealtimeChannel::class, CategoryRealtimeChannel::class, AccountRealtimeChannel::class];
     }
 
     /**

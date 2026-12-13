@@ -20,10 +20,8 @@ use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\ForumServiceProvider;
 use Modules\Forum\Infrastructure\Realtime\AccountRealtimeChannel;
-use Modules\Forum\Infrastructure\Realtime\ConversationRealtimeChannel;
 use Modules\Forum\Notifications\ForumMailCategories;
 use Modules\Forum\Notifications\UserSuspendedNotification;
-use Modules\Forum\Tests\Support\BuildsConversations;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
@@ -35,7 +33,6 @@ use Tests\Support\Time\UsesUtcStorage;
  */
 final class ForumPreviewAccessTest extends ModuleTestCase
 {
-    use BuildsConversations;
     use BuildsForumContent;
     use UsesUtcStorage;
 
@@ -64,7 +61,6 @@ final class ForumPreviewAccessTest extends ModuleTestCase
         $reader = $this->anAccount();
         $this->actingAs($reader)->get('/foro')->assertNotFound();
         $this->actingAs($reader)->getJson('/foro/novedades')->assertNotFound();
-        $this->actingAs($reader)->get('/foro/conversaciones')->assertNotFound();
         // A moderator of the whole forum is no exception
         $this->actingAs($this->anAccount(CategoryAccessPolicy::MODERATE_FORUM))->get('/foro')->assertNotFound();
 
@@ -113,15 +109,10 @@ final class ForumPreviewAccessTest extends ModuleTestCase
     {
         $reader = $this->anAccount();
         $previewer = $this->anAccount(self::PREVIEW);
-        $conversation = $this->aConversation($previewer, $reader);
         $account = app(AccountRealtimeChannel::class);
-        $conversations = app(ConversationRealtimeChannel::class);
 
         $this->assertFalse($account->authorize($reader, ['account' => strtolower((string) $reader->id)]));
-        $this->assertFalse($conversations->authorize($reader, ['conversation' => $conversation->id()->value]));
-
         $this->assertTrue($account->authorize($previewer, ['account' => strtolower((string) $previewer->id)]));
-        $this->assertTrue($conversations->authorize($previewer, ['conversation' => $conversation->id()->value]));
     }
 
     public function test_notices_are_never_sent_to_whoever_cannot_see_the_forum(): void

@@ -5,8 +5,8 @@ summary: Qué te avisa el foro, por la campana y por correo, cómo elegirlo y c�
 category: community
 audience: site
 order: 60
-keywords: [avisos, mensajes privados, notificaciones, correo, correos, campana, respuestas, menciones, citas, me gusta, temas nuevos, silenciar, silencio, resumen diario, dejar de recibir, demasiados correos, seguir, no me llegan]
-related: [forum.site.overview, forum.site.writing, forum.site.private-messages, core.account.mail-preferences, core.account.site-notifications]
+keywords: [avisos, notificaciones, correo, correos, campana, respuestas, menciones, citas, me gusta, temas nuevos, silenciar, silencio, resumen diario, dejar de recibir, demasiados correos, seguir, no me llegan]
+related: [forum.site.overview, forum.site.writing, core.site.private-messages, core.account.mail-preferences, core.account.site-notifications]
 conditions:
   capabilities: [forum.visible]
 ---
@@ -23,7 +23,7 @@ En Ajustes de la cuenta, en la pestaña **Avisos**, el foro tiene su propia secc
 
 Las respuestas y los temas nuevos admiten el **Resumen diario**: un solo correo al día con todo junto.
 
-Los **Mensajes privados** tienen su propio tipo: te avisa cuando te añaden a una conversación o te escriben en una, sin incluir nunca lo que se ha escrito. Mira la guía de mensajes privados.
+Los avisos de los **Mensajes privados** no son del foro: están en la sección **Cuenta** de los avisos del sitio. Mira la guía de mensajes privados.
 
 [[action:profile.show?tab=mail|Elegir mis avisos]]
 

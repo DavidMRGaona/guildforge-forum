@@ -6,7 +6,6 @@ namespace Modules\Forum\Tests\Support;
 
 use Modules\Forum\Application\Contracts\ForumLiveSignalsInterface;
 use Modules\Forum\Domain\Entities\Post;
-use Modules\Forum\Domain\ValueObjects\ConversationId;
 use Modules\Forum\Domain\ValueObjects\DiscussionId;
 
 /**
@@ -28,10 +27,6 @@ final class RecordingLiveSignals implements ForumLiveSignalsInterface
     }
 
     public function discussionChanged(DiscussionId $discussionId): void {}
-
-    public function conversationEntryAdded(ConversationId $conversationId, int $number, ?string $authorId): void {}
-
-    public function conversationEntryChanged(ConversationId $conversationId, int $number): void {}
 
     public function pulseChanged(string $accountId): void {}
 }

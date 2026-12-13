@@ -7,10 +7,8 @@ namespace Modules\Forum\Application\Services;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\AccountEngagementStoreInterface;
-use Modules\Forum\Application\Contracts\ConversationParticipantsInterface;
 use Modules\Forum\Application\Contracts\MentionTextsInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
-use Modules\Forum\Application\Conversations\ConversationService;
 use Modules\Forum\Domain\Repositories\CharacterRepositoryInterface;
 use Modules\Forum\Domain\Repositories\MemberTitleRepositoryInterface;
 
@@ -26,9 +24,8 @@ use Modules\Forum\Domain\Repositories\MemberTitleRepositoryInterface;
  *   already removed their notices, mail choices and muted discussions.
  * - Characters lose their description and portrait, and are retired by moderation, so nobody can
  *   use them again, not even if the account is restored. Their names stay on the posts.
- * - Private conversations: the person leaves every one (the others read that they left, and a
- *   conversation nobody is left in goes); their messages stay, with the anonymous name. Their
- *   blocks (made and received), their starts and the reports they made go.
+ * - Private messages and the blocks behind «Ignorar» are the core's (forum#177): the core erases
+ *   them itself when it anonymizes the account.
  * - Their forum title goes: it only said something about them while they had an account.
  * - Kept as moderation history: the reports their posts received, their suspensions and the log.
  * - The forum's system account is the core's bot `forum.publisher`: it is never touched from here
@@ -41,8 +38,6 @@ final readonly class AccountErasure
         private CharacterRepositoryInterface $characters,
         private SystemAccountInterface $systemAccount,
         private MentionTextsInterface $mentions,
-        private ConversationParticipantsInterface $participants,
-        private ConversationService $conversations,
         private MemberTitleRepositoryInterface $titles,
     ) {}
 
@@ -53,9 +48,6 @@ final readonly class AccountErasure
         }
 
         DB::transaction(function () use ($accountId): void {
-            foreach ($this->participants->conversationsOf($accountId) as $conversationId) {
-                $this->conversations->leaveAs($accountId, $conversationId);
-            }
             $this->engagement->forget($accountId);
             $this->titles->forget($accountId);
             $this->mentions->refreshFor($accountId);

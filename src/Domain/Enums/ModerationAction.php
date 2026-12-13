@@ -6,6 +6,8 @@ namespace Modules\Forum\Domain\Enums;
 
 /**
  * What moderation did, as the moderation log keeps it. The values are stored: never rename one.
+ * `private_message_hidden` and `private_reports_resolved` belonged to the forum's own private
+ * messages, which moved to the core: never reuse them (the log reads unknown values as text).
  */
 enum ModerationAction: string
 {
@@ -33,6 +35,4 @@ enum ModerationAction: string
     case CharacterRetired = 'character_retired';
     case CharacterRestored = 'character_restored';
     case CharacterDeleted = 'character_deleted';
-    case PrivateMessageHidden = 'private_message_hidden';
-    case PrivateReportsResolved = 'private_reports_resolved';
 }

@@ -15,7 +15,6 @@ use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\CategoryAudience;
-use Modules\Forum\Tests\Support\BuildsConversations;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeForumAccess;
 use Tests\Support\Modules\ModuleTestCase;
@@ -32,7 +31,6 @@ use Tests\Support\Time\UsesUtcStorage;
  */
 final class PublicNameRequiredTest extends ModuleTestCase
 {
-    use BuildsConversations;
     use BuildsForumContent;
     use UsesUtcStorage;
 
@@ -67,17 +65,12 @@ final class PublicNameRequiredTest extends ModuleTestCase
 
     public function test_the_core_asks_for_a_public_name_before_the_forum_does(): void
     {
-        $id = $this->conversationWithNameless();
-        $other = UserModel::factory()->create(['name' => 'Eva', 'display_name' => 'Eva']);
         [, $theirs] = $this->aDiscussion($this->aCategory('otra'), authorId: $this->named->id);
         $category = $this->discussion->categoryId()->value;
         $writes = [
             ['POST', $this->replyUrl(), ['document' => $this->messageDocument()]],
             ['PATCH', "/foro/mensajes/{$this->post->id()->value}", ['document' => $this->messageDocument('Cambiado')]],
             ['POST', '/foro/temas', ['title' => 'Buscamos jugadores', 'category' => $category, 'document' => $this->messageDocument()]],
-            ['POST', "/foro/conversaciones/{$id}/mensajes", ['document' => $this->messageDocument()]],
-            ['POST', '/foro/conversaciones', ['title' => 'Hola', 'recipients' => [$this->named->id], 'document' => $this->messageDocument()]],
-            ['POST', "/foro/conversaciones/{$id}/personas", ['account' => $other->id]],
             ['POST', route('forum.posts.like', ['post' => $theirs->id()->value]), []],
             ['POST', '/foro/tiradas/00000000-0000-4000-8000-000000000000/revelar', []],
         ];
@@ -142,20 +135,6 @@ final class PublicNameRequiredTest extends ModuleTestCase
         $this->actingAs($this->named)->postJson('/foro/temas', $body)->assertCreated();
     }
 
-    public function test_private_messages_need_a_public_name(): void
-    {
-        $id = $this->conversationWithNameless();
-
-        $this->simulatingAs($this->nameless, function () use ($id): void {
-            $this->postJson("/foro/conversaciones/{$id}/mensajes", ['document' => $this->messageDocument()])
-                ->assertUnprocessable()
-                ->assertJsonPath('reason', 'public_name_required');
-            $this->postJson('/foro/conversaciones', ['title' => 'Hola', 'recipients' => [$this->named->id], 'document' => $this->messageDocument()])
-                ->assertUnprocessable()
-                ->assertJsonPath('reason', 'public_name_required');
-        });
-    }
-
     public function test_liking_needs_a_public_name_but_taking_a_like_back_does_not(): void
     {
         [, $theirs] = $this->aDiscussion($this->aCategory('otra'), authorId: $this->named->id);
@@ -169,20 +148,11 @@ final class PublicNameRequiredTest extends ModuleTestCase
         });
     }
 
-    public function test_only_people_with_a_public_name_are_offered_in_mentions_and_private_messages(): void
+    public function test_only_people_with_a_public_name_are_offered_in_mentions(): void
     {
         $this->actingAs($this->named)->getJson("/foro/temas/{$this->discussion->id()->value}/menciones?q=a")
             ->assertOk()
             ->assertJsonPath('data', []);
-
-        $this->actingAs($this->named)->getJson('/foro/conversaciones/personas?q=an')
-            ->assertOk()
-            ->assertJsonPath('people', []);
-
-        $this->nameless->forceFill(['display_name' => 'Ana'])->save();
-        $this->actingAs($this->named)->getJson('/foro/conversaciones/personas?q=an')
-            ->assertOk()
-            ->assertJsonPath('people.0.name', 'Ana');
     }
 
     public function test_a_forged_mention_of_an_account_without_a_public_name_is_refused(): void
@@ -206,52 +176,6 @@ final class PublicNameRequiredTest extends ModuleTestCase
         // The mentioned person clears their public name afterwards: the published mention stays
         $this->nameless->forceFill(['display_name' => null])->save();
         $this->actingAs($this->named)->patchJson("/foro/mensajes/{$postId}", ['document' => $mention])->assertOk();
-    }
-
-    public function test_conversations_refuse_people_without_a_public_name(): void
-    {
-        $this->actingAs($this->named)->postJson('/foro/conversaciones', ['title' => 'Hola', 'recipients' => [$this->nameless->id], 'document' => $this->messageDocument()])
-            ->assertUnprocessable()
-            ->assertJsonPath('reason', 'people_without_public_name')
-            ->assertJsonPath('message', 'Alguna de esas personas aún no tiene nombre público.');
-
-        $third = UserModel::factory()->create(['name' => 'Eva', 'display_name' => 'Eva']);
-        $id = $this->aConversation($this->named, $third)->id()->value;
-        $this->actingAs($this->named)->postJson("/foro/conversaciones/{$id}/personas", ['account' => $this->nameless->id])
-            ->assertUnprocessable()
-            ->assertJsonPath('reason', 'person_without_public_name')
-            ->assertJsonPath('message', 'Esa persona aún no tiene nombre público.');
-    }
-
-    public function test_adding_someone_already_in_keeps_its_reason_even_without_a_public_name(): void
-    {
-        $id = $this->conversationWithNameless();
-
-        $this->actingAs($this->named)->postJson("/foro/conversaciones/{$id}/personas", ['account' => $this->nameless->id])
-            ->assertUnprocessable()
-            ->assertJsonPath('reason', 'already_in');
-    }
-
-    public function test_adding_people_needs_a_public_name_of_the_one_who_adds(): void
-    {
-        $other = UserModel::factory()->create(['name' => 'Eva', 'display_name' => 'Eva']);
-        $id = $this->conversationWithNameless();
-
-        $this->simulatingAs($this->nameless, function () use ($id, $other): void {
-            $this->postJson("/foro/conversaciones/{$id}/personas", ['account' => $other->id])
-                ->assertUnprocessable()
-                ->assertJsonPath('reason', 'public_name_required');
-        });
-    }
-
-    public function test_writing_to_someone_without_a_public_name_does_not_preselect_them(): void
-    {
-        $this->actingAs($this->named)->get('/foro/conversaciones/nueva?para='.$this->nameless->id)
-            ->assertInertia(fn ($page) => $page->where('preselected', null));
-
-        $this->nameless->forceFill(['display_name' => 'Ana'])->save();
-        $this->actingAs($this->named)->get('/foro/conversaciones/nueva?para='.$this->nameless->id)
-            ->assertInertia(fn ($page) => $page->where('preselected.name', 'Ana'));
     }
 
     public function test_revealing_a_roll_needs_a_public_name(): void
@@ -285,15 +209,11 @@ final class PublicNameRequiredTest extends ModuleTestCase
     }
 
     /**
-     * A conversation the nameless account is in, started while it still had a name (as older ones are).
+     * @return array<string, mixed>
      */
-    private function conversationWithNameless(): string
+    private function messageDocument(string $text = 'Hola, ¿quedamos el viernes?'): array
     {
-        $this->nameless->forceFill(['display_name' => 'Ana'])->save();
-        $id = $this->aConversation($this->named, $this->nameless)->id()->value;
-        $this->nameless->forceFill(['display_name' => null])->save();
-
-        return $id;
+        return ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]]]];
     }
 
     private function replyUrl(): string

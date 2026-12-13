@@ -1,12 +1,12 @@
 ---
 id: forum.site.overview
 title: Cómo funciona el foro
-summary: Categorías, seguir temas, mensajes sin leer, novedades sin recargar, quién está escribiendo, el indicador del menú y los mensajes privados.
+summary: Categorías, seguir temas, mensajes sin leer, novedades sin recargar, quién está escribiendo y el indicador del menú.
 category: community
 audience: site
 order: 10
-keywords: [foro, insignias, tarjeta del autor, categorías, temas, mensajes, hilos, conversaciones, seguir, no leídos, sin leer, marcar como leído, novedades, mensajes nuevos, al momento, escribiendo, quién escribe, indicador, menú, buscar en el foro, denunciar, responder, nuevo tema, abrir un tema]
-related: [forum.site.writing, forum.site.notices, forum.site.play-by-post, forum.site.private-messages]
+keywords: [foro, insignias, tarjeta del autor, ignorar, mensajes privados, categorías, temas, mensajes, hilos, conversaciones, seguir, no leídos, sin leer, marcar como leído, novedades, mensajes nuevos, al momento, escribiendo, quién escribe, indicador, menú, buscar en el foro, denunciar, responder, nuevo tema, abrir un tema]
+related: [forum.site.writing, forum.site.notices, forum.site.play-by-post, core.site.private-messages]
 conditions:
   capabilities: [forum.visible]
 ---
@@ -71,11 +71,11 @@ Si no las tiene, o si se corta la conexión, el foro mira de vez en cuando si ha
 
 ## El indicador del menú
 
-Si sigues temas del foro y alguno tiene mensajes que no has leído, el enlace **Foro** del menú muestra una marca, por ejemplo «2 temas sin leer». También la muestra si tienes conversaciones privadas sin leer. Desaparece al leerlos.
+Si sigues temas del foro y alguno tiene mensajes que no has leído, el enlace **Foro** del menú muestra una marca, por ejemplo «2 temas sin leer». Desaparece al leerlos. Los mensajes privados sin leer se ven en el sobre de la cabecera del sitio.
 
 ## Mensajes privados
 
-El enlace **Mensajes**, en la cabecera del foro, lleva a tus conversaciones privadas con otras personas de la comunidad. Solo las leen quienes están en ellas. Mira la guía de mensajes privados.
+Los mensajes privados son del sitio, no del foro: están en el sobre de la cabecera. Junto a un mensaje del foro, el botón del sobre abre una conversación privada con quien lo escribió, si el sitio lo permite. En la tarjeta del autor, **Ignorar** lo bloquea en los mensajes privados, igual que desde su perfil. Mira la guía de mensajes privados.
 
 ## Buscar y denunciar
 

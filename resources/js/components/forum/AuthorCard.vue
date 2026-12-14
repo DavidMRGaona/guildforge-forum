@@ -130,7 +130,7 @@ async function toggleBlock(): Promise<void> {
     blockStatus.value = null;
     const answer = block.blocked
         ? await sendJson(block.unblockUrl, 'DELETE')
-        : await sendJson(block.blockUrl, 'POST', { account: props.post.authorId });
+        : await sendJson(block.blockUrl, 'POST', { handle: block.handle });
     blockBusy.value = false;
     if (!answer.ok) {
         blockStatus.value = answer.message ?? t('forum.authorCard.ignoreFailed');

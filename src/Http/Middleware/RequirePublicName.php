@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Every endpoint that puts the person's name in front of others (a new discussion, a reply, an
- * edit, a private message, a like) needs a public name (`display_name`): without one the forum
+ * edit, a like) needs a public name (`display_name`): without one the forum
  * would show their account name. Decided here, on the server, with a translated 422 the editor
  * shows; the pages only help the person set it first. What is already published is untouched,
  * and signing in or reading never asks for it.

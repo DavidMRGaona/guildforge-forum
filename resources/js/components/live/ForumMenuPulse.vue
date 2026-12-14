@@ -30,63 +30,33 @@ const own = useChannelFeed(() => {
 
     return forumVisible.value && typeof id === 'string' && id !== '' ? accountChannel(id) : null;
 }, ACCOUNT_EVENTS);
-const { unreadFollowed, unreadConversations } = useForumPulse({
+const { unreadFollowed } = useForumPulse({
     transport: livePulse(own),
     enabled: listening,
 });
 
-/** «2 temas», «muchos temas» */
-function topicsPart(count: number): string {
-    return count >= PULSE_UNREAD_CAP
-        ? t('forum.live.topicsMany')
-        : t('forum.live.topics', { count }, count);
-}
-
-/** «una conversación», «3 conversaciones» */
-function conversationsPart(count: number): string {
-    return t('forum.live.conversations', { count }, count);
-}
-
-/** What the announcement says: one sentence naming whatever is unread */
+/** What the announcement says: a sentence of its own (private messages are the core's envelope) */
 const message = computed(() => {
     const count = unreadFollowed.value;
-    const conversations = unreadConversations.value;
-    if (count > 0 && conversations > 0) {
-        return t('forum.live.unreadBoth', {
-            topics: topicsPart(count),
-            conversations: conversationsPart(conversations),
-        });
-    }
-    if (count > 0) {
-        return count >= PULSE_UNREAD_CAP
-            ? t('forum.live.unreadFollowedMany')
-            : t('forum.live.unreadFollowed', { count }, count);
+    if (count <= 0) {
+        return '';
     }
 
-    return conversations > 0
-        ? t('forum.live.unreadConversations', { count: conversations }, conversations)
-        : '';
+    return count >= PULSE_UNREAD_CAP
+        ? t('forum.live.unreadFollowedMany')
+        : t('forum.live.unreadFollowed', { count }, count);
 });
 
-/** What the link reads after its name: «Foro, 2 temas y una conversación sin leer» */
+/** What the link reads after its name: «Foro, 3 temas sin leer» */
 const badge = computed(() => {
     const count = unreadFollowed.value;
-    const conversations = unreadConversations.value;
-    if (count > 0 && conversations > 0) {
-        return t('forum.live.unreadBothBadge', {
-            topics: topicsPart(count),
-            conversations: conversationsPart(conversations),
-        });
-    }
-    if (count > 0) {
-        return count >= PULSE_UNREAD_CAP
-            ? t('forum.live.unreadFollowedBadgeMany')
-            : t('forum.live.unreadFollowedBadge', { count }, count);
+    if (count <= 0) {
+        return '';
     }
 
-    return conversations > 0
-        ? t('forum.live.unreadConversationsBadge', { count: conversations }, conversations)
-        : '';
+    return count >= PULSE_UNREAD_CAP
+        ? t('forum.live.unreadFollowedBadgeMany')
+        : t('forum.live.unreadFollowedBadge', { count }, count);
 });
 
 watch(

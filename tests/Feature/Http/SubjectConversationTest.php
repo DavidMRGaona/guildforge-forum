@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Tests\Feature\Http;
 
+use App\Application\Messaging\Services\MessagingLinksInterface;
+use App\Application\Messaging\Services\MessagingSettingsServiceInterface;
 use App\Application\Profiles\Services\ProfileBadgeSourceRegistryInterface;
 use App\Application\Publications\Enums\PublicationState;
 use App\Application\Publications\Services\PublicationSourceRegistryInterface;
+use App\Domain\Messaging\Enums\MessagingOpenTo;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
@@ -153,11 +156,15 @@ final class SubjectConversationTest extends ModuleTestCase
         [$discussion] = $this->aSubjectDiscussion('table-1', $this->public);
         $author = $this->anAccount();
         app(ForumWriter::class)->reply($discussion->id(), PostId::generate(), strtolower($author->id), self::aBody('Me apunto'), new DateTimeImmutable('2026-11-10 10:05:00'), false);
-        $url = route('forum.conversations.create', ['para' => strtolower($author->id)]);
+        app(MessagingSettingsServiceInterface::class)->save(MessagingOpenTo::PublicNames);
+        $reader = $this->anAccount();
+        // The core's link, by profile address (forum#177)
+        $url = app(MessagingLinksInterface::class)->startUrlsFor($reader, [strtolower($author->id)])[strtolower($author->id)];
+        $this->assertIsString($url);
 
         $this->getJson('/foro/fichas/game-table/table-1')->assertOk()->assertJsonPath('conversation.posts.0.messageUrl', null);
         $this->actingAs($author)->getJson('/foro/fichas/game-table/table-1')->assertJsonPath('conversation.posts.0.messageUrl', null);
-        $this->actingAs($this->anAccount())->getJson('/foro/fichas/game-table/table-1')->assertJsonPath('conversation.posts.0.messageUrl', $url);
+        $this->actingAs($reader)->getJson('/foro/fichas/game-table/table-1')->assertJsonPath('conversation.posts.0.messageUrl', $url);
     }
 
     public function test_earlier_posts_load_in_batches_and_never_the_opening_one(): void

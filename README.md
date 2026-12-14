@@ -6,7 +6,7 @@ Módulo de GuildForge con el foro de la comunidad: categorías, temas y mensajes
 
 ## Qué hay
 
-- **Mensajes privados** entre 2 y 10 personas, que solo leen ellas. Ver [Mensajes privados](#mensajes-privados).
+- **Mensajes privados**: son los del core (`/mensajes`). El foro solo enlaza a ellos y usa sus bloqueos para «Ignorar». Ver [Mensajes privados](#mensajes-privados).
 - **Categorías, temas y mensajes** en las tablas `forum_categories`, `forum_discussions` y `forum_posts`.
 - **Mensajes**: se guarda el documento del editor (JSON de TipTap, nunca HTML) y una copia en texto plano para la búsqueda y los resúmenes. Ver [Editor de mensajes](#editor-de-mensajes).
 - **Historial de ediciones** en `forum_post_revisions`: cada edición guarda antes la versión que sustituye. Quien modera ve todas las versiones.
@@ -134,7 +134,6 @@ Las funciones propias del foro (dados, personajes, apartes fuera de personaje, m
 | `forum.approvals` | La moderación ha aprobado un mensaje o un tema tuyo que esperaba revisión (`ForumPostApproved`) | Al momento |
 | `forum.suspensions` | Te han suspendido en el foro, con el motivo y la fecha de fin o «hasta que se levante» (`ForumUserSuspended`), y que se ha levantado (`ForumUserSuspensionLifted`, solo si seguía en vigor y no hay otra). Obligatoria | Siempre, al momento |
 | `forum.reports` | Para quien modera: han denunciado un mensaje (`ForumPostReported`). En la web se agrupan por mensaje mientras haya denuncias abiertas | Solo por la primera denuncia abierta de cada mensaje |
-| `forum.conversations` | Mensajes privados: te han añadido a una conversación o te han escrito en ella. Nunca lleva el texto. En la web, agrupados por conversación | Uno por conversación hasta que se vuelve a leer |
 
 - Cada persona recibe un solo aviso por mensaje: mención antes que cita y cita antes que seguimiento. Al editar un mensaje, solo avisa a quien menciona o cita por primera vez.
 - Todo pasa por la cola: `ForumWriter` entrega cada mensaje que recibe número (respuestas, temas nuevos, aprobaciones y los mensajes de la cuenta del sistema) a `DeliverPostNoticesJob`, que decide a quién avisar (`PostNoticePlanner`), y cada aviso vuelve a comprobar al entregarse (`PostNoticeContext`) que la persona puede leer el tema en ese momento (`ForumAccessInterface`), que el mensaje sigue visible y que la cuenta está activa.
@@ -310,14 +309,12 @@ Canales (`ForumChannels`, `registerRealtimeChannels()`), todos privados y conced
 |-------|---------------|---------|
 | `forum.discussion.{id}` | quien puede leer el tema (`ForumAccessInterface::canRead`: un tema oculto, su moderación; uno pendiente, su autor y su moderación; alguien suspendido mientras lee, igual que la página) | `post.created` {number}, `post.changed` {number}, `discussion.changed`; susurro `typing` {user} |
 | `forum.category.{id}` | quien ve la categoría (`CategoryAccessPolicy::canView`) | `discussion.activity` {discussion, number}, solo de temas visibles para cualquiera que lea la categoría |
-| `forum.conversation.{id}` | quien está en la conversación (`ConversationAccess::canRead`; nadie más, tampoco la moderación) | `entry.created` {number} (mensaje o nota de quien entra o sale), `entry.changed` {number} (borrado por su autor u oculto por la moderación) |
 | `forum.account.{id}` | la propia cuenta | `pulse.changed` |
 
 Qué se publica (`ForumLiveSignalsInterface`, a través de `RealtimePublisherInterface`, después del commit; sin difusión no se publica ni se encola nada):
 - Un mensaje que recibe número (respuesta, tema nuevo, aprobación): `post.created` en su tema, `discussion.activity` en su categoría y, desde `SignalFollowersJob` (en cola, en lotes de 200), `pulse.changed` a quien sigue el tema, su categoría o la categoría madre y puede leerlo ahora, salvo su autor.
 - Edición, borrado, moderación de un mensaje, «me gusta» y tirada revelada: `post.changed`. Cerrar, renombrar, mover, ocultar, unir, separar o borrar el tema: `discussion.changed` (en una unión, en los dos).
 - Llegar al final de un tema, marcar como leído y cambiar lo que se sigue: `pulse.changed` a la propia cuenta.
-- Conversaciones (forum#89): cada entrada nueva publica `entry.created` en su canal y `pulse.changed` a quien está en ella salvo quien la escribe; leerla hasta el final, `pulse.changed` a la propia cuenta. `GET /foro/conversaciones/{id}/novedades?despues=<n>[&cambiados=…]` (con sesión, 60 por minuto, 404 para quien no está) devuelve las entradas como las pinta la página; la página las marca como leídas si está a la vista.
 
 En la web, `live/channels.ts` (`useChannelFeed`, `useChannelFeeds`) envuelve `useRealtimeChannel` del core y solo se suscribe mientras un transporte lo tiene abierto (en un tema, solo en su última página). `liveNewPosts` pide lo posterior al último mensaje que tiene la página y los `cambiados` que tiene; `livePulse` pide el resumen con una pausa mínima de 10 s entre preguntas (el menú y una lista comparten el límite de 20 por minuto). Una lista escucha las categorías de sus filas (`categoryId`), cinco como mucho; con más sigue por consulta. Cada vez que el canal pasa a estar en directo, el transporte pregunta una vez para ponerse al día.
 
@@ -369,7 +366,6 @@ Las fuentes no implementan `ReleasesMediaThroughCoreInterface`, así que la bibl
 
   También los retratos de personajes que no hablan en ningún mensaje que lea cualquier miembro, como uno recién creado o un PNJ de un espacio de campaña.
 - **Títulos neutros**: un uso oculto se titula «Mensaje del foro» o «Personaje del foro», sin el tema, el número ni el nombre. La imagen de una versión anterior de un mensaje público conserva el título del tema.
-- **Mensajes privados**: no llevan imágenes (`ConversationDocuments`), así que no tienen fuente.
 - **Refresco**: el foro ya cuenta al contrato de actividad cada mensaje cuyos lectores o cuyo título pueden cambiar. Son los cambios al aprobar, ocultar, mostrar, borrar, mover, dividir o fusionar, al renombrar un tema y al cambiar quién lee una categoría (también su madre) o «Acceso al foro». `RefreshForumImagesOnActivity` escucha esos `ActivityRecorded` de `forum.post` y, después de confirmar la transacción, refresca:
   - las imágenes del mensaje, solo si sus documentos nombran una imagen o una incrustación, o si el mensaje ya no existe;
   - el retrato de su personaje, una vez por personaje y petición o trabajo.
@@ -432,8 +428,8 @@ El nombre de quien escribe un mensaje abre su tarjeta (forum#134, core ≥ 3.81)
 Un autor que es un bot del core (forum#170, core ≥ 3.96) lleva la etiqueta «Bot» y nunca abre tarjeta. `ForumPresenter` pregunta una vez por página a `BotsInterface::describe()` por los autores mostrados. Así, cada mensaje lleva `authorIsBot` y cada fila de las listas de temas lo lleva para el autor del tema y para el del último mensaje. Solo es cierto donde se nombra la cuenta misma, nunca un personaje. `PostItem.vue` y `DiscussionListItem.vue` dibujan `BotBadge` (`@/components/ui/BotBadge.vue`, API pública del core) junto al nombre.
 
 - **Endpoint**: `GET /foro/mensajes/{post}/autor` (`forum.posts.author`, JSON, `Cache-Control: no-store, private`). Parte del mensaje, nunca de una cuenta (`Application\Services\AuthorCards`): un mensaje publicado de un tema que se puede leer, o pendiente para su autor y la moderación, y solo si la página nombra a su autor con la misma regla (`PostContentPresenter::namesWriter()`, sin dibujar el mensaje). Lo demás responde lo mismo que un mensaje que no existe (404), y el core ni siquiera recibe la pregunta.
-- **Contenido**: `profile` es la tarjeta del core para quien mira (`ProfileCardServiceInterface::card()`, con su regla de acceso), o `null` si no puede ver el perfil; entonces la tarjeta enseña lo que ya está en el mensaje (nombre, avatar y título). El foro añade `title` (el título de miembro), `postCount` (sus mensajes que quien mira puede leer en todo el foro, con las reglas de la sección del perfil: `ProfileActivity`, categorías legibles; solo con un perfil que se puede ver, y `null` sin ninguno), `topic` (los que lista el filtro por autor en ese tema, `ConversationReader::countByAuthor()`, y la dirección filtrada) y `block` (si quien mira la ignora; `null` para invitados, en los mensajes propios, para quien aún tiene que verificar su email y para una cuenta que ya no existe). Nunca el nombre de cuenta ni el email; el id solo va, como en la página, en las direcciones del filtro y de «Dejar de ignorar».
-- **Acciones**, cada una solo si procede: «Ver perfil», «Mensaje privado» (el `messageUrl` del mensaje), «Ver sus N mensajes en este tema», «Ignorar» / «Dejar de ignorar» (el bloqueo de `foro/bloqueos`) y, para la moderación de todo el foro, «Poner título» o «Cambiar título» y «Suspender», que abren los diálogos del propio mensaje.
+- **Contenido**: `profile` es la tarjeta del core para quien mira (`ProfileCardServiceInterface::card()`, con su regla de acceso), o `null` si no puede ver el perfil; entonces la tarjeta enseña lo que ya está en el mensaje (nombre, avatar y título). El foro añade `title` (el título de miembro), `postCount` (sus mensajes que quien mira puede leer en todo el foro, con las reglas de la sección del perfil: `ProfileActivity`, categorías legibles; solo con un perfil que se puede ver, y `null` sin ninguno), `topic` (los que lista el filtro por autor en ese tema, `ConversationReader::countByAuthor()`, y la dirección filtrada) y `block` (si quien mira la ignora, con la dirección del perfil `handle` y las rutas de bloqueo del core; `null` para invitados, en los mensajes propios, sin un perfil que quien mira pueda ver, para quien aún tiene que verificar su email y mientras se impersona). Nunca el nombre de cuenta ni el email; el id solo va, como en la página, en la dirección del filtro.
+- **Acciones**, cada una solo si procede: «Ver perfil», «Mensaje privado» (el `messageUrl` del mensaje), «Ver sus N mensajes en este tema», «Ignorar» / «Dejar de ignorar» (el bloqueo del core: `POST /mensajes/bloqueos` con `{handle}` y `DELETE /mensajes/bloqueos/{handle}`) y, para la moderación de todo el foro, «Poner título» o «Cambiar título» y «Suspender», que abren los diálogos del propio mensaje.
 - **Límite**: 30 tarjetas por minuto y persona (o dirección), `forum-author-cards`, con `ThrottleWhereListed` del core: cuenta dentro de la red de seguridad de la impersonación y su 429 lleva las cabeceras del grupo web.
 - **Navegador**: `components/forum/AuthorCard.vue`, un botón con `aria-expanded` como el menú de moderación; Escape o un clic fuera la cierran y el foco vuelve al nombre. En pantallas estrechas es una hoja que sube desde abajo. La página del tema y el hilo de una ficha guardan las tarjetas por persona mientras están abiertos (`composables/useAuthorCards.ts`); una petición fallida no se guarda.
 
@@ -463,33 +459,13 @@ Cada cuenta escribe como sus personajes, para que las partidas se lean como una 
 
 ## Mensajes privados
 
-Conversaciones privadas entre personas con sesión (forum#18). Solo las leen quienes están en ellas: ni la moderación ni la administración tienen forma de abrirlas, y cualquier otra persona recibe un 404, como si no existieran. Todo lo que decide quién lee o escribe falla cerrado y vive en un solo servicio, `ConversationAccess`: `canRead()` es la única respuesta a «¿participa esta cuenta en esta conversación?», y el canal privado de una conversación (forum#17) debe reutilizarla.
+Desde la 2.0.0 (forum#177, core ≥ 3.100) los mensajes privados son los del core: `/mensajes`, sus avisos, sus bloqueos, sus denuncias y su tiempo real (`docs/modules/messaging.md` del core). El foro no guarda conversaciones ni bloqueos propios.
 
-- **Tablas**: `forum_conversations` (título y numeración), `forum_conversation_participants` (quién está ahora y hasta dónde ha leído; salir borra la fila), `forum_conversation_messages` (mensajes y notas de quién entra o sale, numerados desde 1), `forum_conversation_starts` (para el límite diario), `forum_user_blocks` y `forum_conversation_reports`.
-- **Reglas** (`ConversationRules`, fijas, no son ajustes): de 2 a 10 personas, todas con una cuenta activa no suspendida en el foro; como máximo 5 conversaciones nuevas por persona en 24 horas (responder no cuenta); cada mensaje cuenta para el límite de mensajes por minuto del foro.
-- **Servicios** (`Application/Conversations`): `ConversationService` (empezar, escribir, añadir, salir, borrar lo propio, marcar como leído), `ConversationAccess`, `ConversationPeople` (el selector), `BlockService`, `ConversationReportService` y `ConversationDocuments` (el esquema reducido).
-- **Editor reducido**: solo texto y formato. Sin imágenes (llegarían a la biblioteca de medios, que ve el panel), menciones, citas de mensajes, tiradas, apartes ni incrustaciones. `PostEditor` con `text-only`.
-- **Bloqueos**: en un solo sentido y silenciosos. Quien está bloqueado no escribe en ninguna conversación donde esté quien le bloqueó (ni añade a nadie a ella), ni empieza una con esa persona, ni la añade, y el selector no se la ofrece. Las respuestas dicen «No puedes escribir en esta conversación» sin nombrar a nadie.
-- **Denuncias**: guardan una copia en texto plano del mensaje y de los tres anteriores y posteriores, con los ids de los autores (los nombres se leen al pintar). Solo quien modera todo el foro las ve y las resuelve, en `/foro/moderacion` y en la pestaña **Mensajes privados** del panel: ocultar el mensaje o sin acción. La copia sobrevive al borrado del mensaje y de la conversación.
-- **Búsqueda**: nunca se indexan. No hay fuente de búsqueda para ellas ni observador sobre sus modelos.
-- **Desde el foro** (forum#88): cada mensaje presentado lleva `messageUrl` (`PrivateMessageLinks`), la página nueva con `?para=<autor>`, solo cuando quien lee podría empezar la conversación (`ConversationAccess::writableAmong()`: con sesión, sin suspensión, no es suyo, el autor admite mensajes y no le ha bloqueado). Si no, no hay acción, sea cual sea el motivo. Lo llevan la página del tema, las novedades y la conversación de las fichas.
-- **Pulso**: `GET /foro/novedades` devuelve también `unreadConversations`, que el enlace **Foro** del menú suma a su marca.
-
-### Rutas (con sesión)
-
-| Ruta | Qué hace |
-|---|---|
-| `GET /foro/conversaciones` | Lista con los no leídos (`Forum/Conversations`) |
-| `GET /foro/conversaciones/nueva?para=<uuid>` | Nueva conversación (`Forum/NewConversation`) |
-| `GET /foro/conversaciones/personas?q=&conversacion=` | Selector de personas (JSON, 60 por persona y minuto, como el buscador del foro); nunca devuelve cuentas anonimizadas, desactivadas ni el correo |
-| `POST /foro/conversaciones` | Empezar (`title`, `recipients`, `document`) |
-| `GET /foro/conversaciones/{uuid}` | Conversación (`Forum/Conversation`); marca como leído lo que muestra |
-| `POST /foro/conversaciones/{uuid}/mensajes` | Escribir |
-| `POST /foro/conversaciones/{uuid}/personas` · `/salir` · `/leido` | Añadir a alguien, salir, marcar como leído |
-| `DELETE /foro/conversaciones/mensajes/{uuid}` | Borrar un mensaje propio |
-| `POST /foro/conversaciones/mensajes/{uuid}/denuncias` | Denunciar |
-| `POST /foro/conversaciones/denuncias/{uuid}/resolver` | Resolver (quien modera todo el foro) |
-| `GET\|POST /foro/bloqueos`, `DELETE /foro/bloqueos/{uuid}` | Lista de bloqueos de Ajustes de la cuenta, bloquear y desbloquear |
+- **«Escribir un mensaje privado»**: cada mensaje presentado lleva `messageUrl` (`PrivateMessageLinks`), el enlace del core para empezar una conversación con su autor (`MessagingLinksInterface::startUrlsFor()`, una pregunta por página). Es `null` cuando el core dice que no: sin sesión, si el sitio no permite conversaciones libres, si hay un bloqueo, si quien mira no puede ver el perfil del autor o mientras se impersona. Lo llevan la página del tema, las novedades y la conversación de las fichas. La suspensión del foro no cuenta.
+- **«Ignorar»** en la tarjeta del autor: es el bloqueo del core (`UserBlocksInterface::blockedAmong()` para saber el estado y sus rutas para cambiarlo, por dirección de perfil). Se gestiona en la pestaña «Mensajes» de Ajustes de la cuenta.
+- **Moderación**: las denuncias de mensajes privados son del core (*Comunicación → Mensajes denunciados*, `messages.moderate`). `forum:forum.moderate` no las ve, y la suspensión del foro no impide escribir mensajes privados: para eso está «Retirar los mensajes privados» del core.
+- **Direcciones antiguas**: `/foro/conversaciones` y `/foro/conversaciones/*` responden 301 a `/mensajes`, y `/foro/bloqueos` a `/perfil?tab=mensajes`, sea cual sea el acceso al foro. Así no se rompen los enlaces de correos antiguos.
+- **Actualizar desde la 1.x**: las conversaciones del foro no se migran. Antes de instalar la 2.0.0 en un sitio con datos se pasa, con el sitio en mantenimiento y la cola vacía, un script SQL fuera del repo que copia los bloqueos a los del core y borra los avisos, preferencias y silencios de la categoría `forum.conversations`, las filas del historial de moderación sobre privados y el contenido de las tablas. La migración `2026_12_14_000001_drop_forum_private_conversations` borra después las tablas `forum_conversations`, `forum_conversation_participants`, `forum_conversation_messages`, `forum_conversation_starts`, `forum_conversation_reports` y `forum_user_blocks`.
 
 ## Cuentas anonimizadas, desactivadas y restauradas
 
@@ -500,7 +476,7 @@ El foro sigue los eventos de cuentas del core (`UserAnonymized`, `UserDeactivate
   - Se borran sus «me gusta», seguimientos, marcas de lectura, preferencias y las denuncias que hizo. Sus avisos de la campana, silencios y preferencias de correo ya los borra el core.
   - Los personajes pierden la descripción y el retrato (que dejan de contar como uso en la biblioteca de medios) y se retiran con bloqueo de moderación, así que nadie los usa aunque se restaure la cuenta. El nombre se queda en los mensajes.
   - Las denuncias que recibieron sus mensajes, sus suspensiones y el historial de moderación se quedan. Las imágenes de los mensajes también.
-  - Sale de todas sus conversaciones privadas (las demás personas ven que ha salido, y una conversación en la que no queda nadie se borra). Sus mensajes privados se quedan con el nombre anónimo. Se borran sus bloqueos (los que hizo y los que recibió), sus inicios de conversación y las denuncias de mensajes privados que hizo.
+  - Los mensajes privados y los bloqueos de «Ignorar» son del core, que los borra al anonimizar la cuenta.
   - La cuenta del sistema es un bot del core: nunca se anonimiza, ni desde el foro ni desde el core.
 - **Desactivar y restaurar**: el foro no guarda nada del estado. Quien tiene la cuenta desactivada (o anonimizada) cuenta como «impedida» (`ForumSuspensions::isBarred()`): no escribe, no da «me gusta», no denuncia, no modera, no usa personajes y no recibe avisos. Sus mensajes siguen visibles. Al restaurarla vuelve todo, salvo los personajes que retiró la moderación.
 - **Cambio de nombre o avatar**: no hace falta nada. Los nombres se leen al pintar y no hay cachés. La única copia es el texto plano de los mensajes que mencionan a alguien, que dice lo que era verdad al escribirlo (como una cita).
@@ -511,7 +487,7 @@ El foro sigue los eventos de cuentas del core (`UserAnonymized`, `UserDeactivate
 El ajuste *Acceso al foro* (`access`) decide quién ve el foro en el sitio: **Solo vista previa** (por defecto; también para un valor que no se reconoce) o **Abierto a todo el sitio**. Lo decide una sola regla, `ForumVisibility::isVisibleTo()`: abierto, cuentan las reglas de cada categoría; en vista previa, solo quien tiene `forum:forum.preview` (la administración lo tiene siempre). Para el resto, también quien modera el foro, el foro no existe:
 
 - Todas las rutas de `/foro` (páginas, JSON, novedades, subidas) responden 404 (`EnsureForumIsVisible`).
-- `CategoryAccessPolicy::canView()` / `canWrite()` y la lectura de temas dicen que no, así que el buscador del sitio, los canales en tiempo real del tema y de la categoría, la conversación de las fichas y los anuncios de temas nuevos (que exigen que un invitado lea la categoría) se quedan sin nada. Los canales de la cuenta y de las conversaciones privadas también se niegan.
+- `CategoryAccessPolicy::canView()` / `canWrite()` y la lectura de temas dicen que no, así que el buscador del sitio, los canales en tiempo real del tema y de la categoría, la conversación de las fichas y los anuncios de temas nuevos (que exigen que un invitado lea la categoría) se quedan sin nada. El canal de la cuenta también se niega.
 - Ningún aviso sale (`shouldSend()` de cada uno) y sus categorías de correo no aparecen en Ajustes de la cuenta (audiencia).
 - La web recibe `forumVisible` (prop compartida): las pestañas «Foro» y «Personajes» de Ajustes de la cuenta la usan como `visibleKey`, y la conversación de las fichas y el aviso del menú no piden nada.
 - Las guías del sitio exigen la capacidad `forum.visible`.
@@ -537,9 +513,8 @@ Ninguno se concede solo: cada asociación los da a los roles que cree en el edit
 ## Panel
 
 - **Categorías del foro**: en *Comunicación* (hueco 30), con `forum:categories.manage`. Se ordenan arrastrando las filas. Las que dependen de un módulo que falta salen marcadas y no se ofrecen como madre ni como destino (ver [Depende de otros módulos](#depende-de-otros-módulos)). Al borrar una categoría con temas, hay que elegir antes a qué categoría pasan, y marcar una casilla para confirmarlo. En la sección *Moderación* se eligen sus roles moderadores, su aprobación previa y si es de solo lectura.
-- **Moderación del foro**: en *Comunicación* (hueco 35), con `forum:forum.moderate`. El número del menú suma denuncias abiertas y mensajes pendientes. Cinco pestañas (`?pestana=`):
+- **Moderación del foro**: en *Comunicación* (hueco 35), con `forum:forum.moderate`. El número del menú suma denuncias abiertas y mensajes pendientes. Cuatro pestañas (`?pestana=`):
   - *Denuncias*: las abiertas, lo más antiguo primero. «Ocultar el mensaje» a la vista; en el menú ⋯, «Ver detalles», «Abrir en el foro», «Resolver sin acción» y «Resolver como editado».
-  - *Mensajes privados*: las denuncias abiertas de mensajes privados, solo para quien modera todo el foro. Muestra el mensaje, su autor, los motivos y el comentario; la moderación no abre la conversación. En el menú ⋯, «Ver detalles», «Ver la copia denunciada» (el mensaje y los tres anteriores y posteriores, tal como estaban al denunciar) y «Resolver sin acción»; «Ocultar el mensaje» a la vista.
   - *Pendientes*: lo que espera aprobación, lo más antiguo primero. «Aprobar» a la vista; en el menú ⋯, «Ver detalles», «Abrir en el foro» y «Rechazar», que pide un motivo opcional y marcar una casilla.
   - *Suspensiones*: las que están en vigor primero, con «Levantar». La acción «Suspender» de la cabecera elige a la persona, el motivo y la duración (1, 3, 7, 30 o 90 días, o sin fecha de fin).
   - *Historial*: el historial de moderación, lo más nuevo primero, con filtro por acción. Solo se lee.
@@ -553,7 +528,7 @@ El módulo trae sus guías para la base de conocimiento del core (`resources/kno
 
 | Guía | Quién la ve |
 |------|-------------|
-| `forum.site.overview`, `writing`, `notices`, `private-messages`, `play-by-post`, `dice` | Cualquier cuenta |
+| `forum.site.overview`, `writing`, `notices`, `play-by-post`, `dice` (los mensajes privados los explica `core.site.private-messages`) | Cualquier cuenta |
 | `forum.site.images` | Con `forum:posts.upload_images` |
 | `forum.site.external-images` | Con `forum:posts.external_images` |
 | `forum.site.embeds` | Mientras algún servicio de incrustación esté activo (`forum.embeds_enabled`) |

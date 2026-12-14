@@ -10,8 +10,7 @@ use Modules\Forum\Domain\Entities\Discussion;
 /**
  * The card a post's author opens with (forum#134), for one reader: the core's profile card when the
  * reader may see the profile, and what the forum adds. Never the account's name or email. The id
- * only goes where the page already carries it: in the addresses of the filter by author and of
- * «Dejar de ignorar», never shown.
+ * only goes where the page already carries it: in the address of the filter by author, never shown.
  */
 final readonly class AuthorCardDTO
 {
@@ -21,7 +20,8 @@ final readonly class AuthorCardDTO
      * @param  int|null  $postCount  the person's messages the reader may read in the whole forum; null for none
      * @param  int  $topicCount  the person's messages the filter by author lists in the post's discussion
      * @param  bool|null  $blocked  whether the reader ignores the person; null when they cannot (a guest,
-     *                              their own post, the forum's account or an account that is gone)
+     *                              their own post, no profile they may see, impersonating). Never null
+     *                              without a profile: «Ignorar» goes by its address
      */
     public function __construct(
         public string $authorId,

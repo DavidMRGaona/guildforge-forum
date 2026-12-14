@@ -67,8 +67,9 @@ function aCard(overrides: Partial<ForumAuthorCard> = {}): ForumAuthorCard {
         topic: { count: 3, url: '/foro/t/7-partida?autor=author-1' },
         block: {
             blocked: false,
-            blockUrl: '/foro/bloqueos',
-            unblockUrl: '/foro/bloqueos/author-1',
+            handle: 'ana-garcia',
+            blockUrl: '/mensajes/bloqueos',
+            unblockUrl: '/mensajes/bloqueos/ana-garcia',
         },
         ...overrides,
     };
@@ -94,7 +95,8 @@ beforeEach(() => {
                 body: { message: 'Not Found' },
             };
 
-            return new Response(JSON.stringify(answer.body), {
+            // The core's blocks answer 204 with no body
+            return new Response(answer.status === 204 ? null : JSON.stringify(answer.body), {
                 status: answer.status,
                 headers: { 'Content-Type': 'application/json' },
             });
@@ -243,11 +245,11 @@ describe('AuthorCard', () => {
             status: 200,
             body: aCard({ block: null, topic: { count: 0, url: null } }),
         };
-        const wrapper = mounted(aPost({ messageUrl: '/foro/conversaciones/nueva?para=author-1' }));
+        const wrapper = mounted(aPost({ messageUrl: '/mensajes/nueva?para=jane-doe' }));
         await opened(wrapper);
 
         expect(wrapper.get('[data-testid="author-card-message"]').attributes('href')).toBe(
-            '/foro/conversaciones/nueva?para=author-1'
+            '/mensajes/nueva?para=jane-doe'
         );
         expect(wrapper.find('[data-testid="author-card-ignore"]').exists()).toBe(false);
         expect(wrapper.find('[data-testid="author-card-topic"]').exists()).toBe(false);
@@ -256,18 +258,19 @@ describe('AuthorCard', () => {
     });
 
     it('ignores the person and takes it back', async () => {
-        answers['POST /foro/bloqueos'] = { status: 201, body: { blocked: true } };
-        answers['DELETE /foro/bloqueos/author-1'] = { status: 200, body: { blocked: false } };
+        answers['POST /mensajes/bloqueos'] = { status: 204, body: null };
+        answers['DELETE /mensajes/bloqueos/ana-garcia'] = { status: 204, body: null };
         const wrapper = mounted();
         await opened(wrapper);
 
         await wrapper.get('[data-testid="author-card-ignore"]').trigger('click');
         await flushPromises();
 
+        // The core's block, by profile address: never the account id
         expect(requests[1]).toEqual({
-            url: '/foro/bloqueos',
+            url: '/mensajes/bloqueos',
             method: 'POST',
-            body: { account: 'author-1' },
+            body: { handle: 'ana-garcia' },
         });
         expect(wrapper.get('[data-testid="author-card-status"]').text()).toBe(
             'Has ignorado a Ana García.'
@@ -277,7 +280,10 @@ describe('AuthorCard', () => {
         await wrapper.get('[data-testid="author-card-ignore"]').trigger('click');
         await flushPromises();
 
-        expect(requests[2]?.method).toBe('DELETE');
+        expect(requests[2]).toMatchObject({
+            url: '/mensajes/bloqueos/ana-garcia',
+            method: 'DELETE',
+        });
         expect(wrapper.get('[data-testid="author-card-ignore"]').text()).toBe('Ignorar');
     });
 

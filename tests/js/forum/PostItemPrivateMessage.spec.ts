@@ -62,10 +62,10 @@ function mounted(post: ForumPost): ReturnType<typeof mount> {
 
 describe('PostItem private message', () => {
     it('links to a new conversation with the author when the server allows it', () => {
-        const wrapper = mounted(aPost('/foro/conversaciones/nueva?para=author-1'));
+        const wrapper = mounted(aPost('/mensajes/nueva?para=jane-doe'));
 
         const link = wrapper.get('[data-testid="post-write-privately"]');
-        expect(link.attributes('href')).toBe('/foro/conversaciones/nueva?para=author-1');
+        expect(link.attributes('href')).toBe('/mensajes/nueva?para=jane-doe');
         expect(link.attributes('aria-label')).toBe('Escribir un mensaje privado a Jane Doe');
         expect(link.attributes('title')).toBe('Escribir un mensaje privado a Jane Doe');
     });

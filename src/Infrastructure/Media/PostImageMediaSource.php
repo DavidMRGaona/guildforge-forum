@@ -33,8 +33,7 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  * image in the current body of a post every member reads. The rest (hidden, pending or deleted
  * posts, hidden discussions or ones awaiting approval, categories for association members, a role
  * or a roster, the whole forum while it is a preview, and earlier versions, which only moderators
- * read) is marked hidden, under a title that names neither the discussion nor the post. Private
- * messages hold no images (ConversationDocuments), so there is nothing else to hide.
+ * read) is marked hidden, under a title that names neither the discussion nor the post.
  *
  * So it shows its previews (ShowsMediaPreviews) and conceals every unused file of its folders
  * (ConcealsUnusedMediaFiles, core#843, forum#157): those of a deleted discussion in a private

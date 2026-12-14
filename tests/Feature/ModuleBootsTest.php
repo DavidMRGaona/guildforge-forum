@@ -49,8 +49,9 @@ final class ModuleBootsTest extends ModuleTestCase
         // activity contract (ActivitySourceInterface, ActivityPublisherInterface) in 3.86, and the
         // media library's hidden usages and ShowsMediaPreviews in 3.90, and the unused files a
         // source conceals (ConcealsUnusedMediaFiles) in 3.91, the bots
-        // (BotInterface, BotsInterface) in 3.94, and the «Bot» label (BotBadge) in 3.96
-        $this->assertSame('^3.96.0', $manifest['requires']['core']);
+        // (BotInterface, BotsInterface) in 3.94, and the «Bot» label (BotBadge) in 3.96, and the
+        // core's private messages (MessagingLinksInterface, UserBlocksInterface, /mensajes) in 3.100
+        $this->assertSame('^3.100.0', $manifest['requires']['core']);
         $this->assertTrue($manifest['storesUtc']);
     }
 
@@ -73,6 +74,14 @@ final class ModuleBootsTest extends ModuleTestCase
             array_map(static fn (array $table): string => (string) $table['name'], Schema::getTables()),
             static fn (string $name): bool => str_starts_with($name, 'forum_bridge'),
         )));
+    }
+
+    public function test_the_tables_of_the_forums_own_private_messages_are_gone(): void
+    {
+        // Private messages are the core's since forum#177: the forum keeps none of its own
+        foreach (['forum_conversations', 'forum_conversation_participants', 'forum_conversation_messages', 'forum_conversation_starts', 'forum_conversation_reports', 'forum_user_blocks'] as $table) {
+            $this->assertFalse(Schema::hasTable($table), "{$table} should be gone.");
+        }
     }
 
     public function test_posts_keep_the_document_and_a_plain_text_copy(): void

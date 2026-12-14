@@ -6,7 +6,7 @@ category: content
 audience: panel
 order: 170
 keywords: [moderación del foro, denuncias, denunciar, aprobar, rechazar, pendientes, cuenta nueva, suspender, suspensión, levantar suspensión, historial, registro de moderación, ocultar mensaje, resolver, sin acción, editado, spam, actividad del foro]
-related: [forum.site.moderating, forum.panel.categories, forum.panel.permissions]
+related: [forum.site.moderating, forum.panel.categories, forum.panel.permissions, core.panel.message-reports]
 conditions:
   capabilities: [forum.moderates_forum]
 ---
@@ -16,7 +16,7 @@ La página **Moderación del foro** (en **Comunicación**) junta lo que espera a
 
 El número junto al nombre de la página en el menú suma las denuncias abiertas y los mensajes pendientes, y el widget **Actividad del foro** del escritorio resume los últimos 30 días.
 
-Tiene cinco pestañas, que quedan en la dirección de la página: un enlace puede abrir la que toca.
+Tiene cuatro pestañas, que quedan en la dirección de la página: un enlace puede abrir la que toca.
 
 ## Denuncias
 
@@ -33,15 +33,9 @@ Ocultar o editar un mensaje denunciado también resuelve sus denuncias. La perso
 
 ## Mensajes privados
 
-La moderación **no lee las conversaciones privadas**: ni desde aquí ni desde el foro se puede abrir una. Solo llega lo que alguien de la conversación denuncia. Con cada denuncia se guarda una copia del mensaje y de los tres anteriores y posteriores, tal como estaban al denunciar, y eso es lo único que se ve.
+Los mensajes privados no son del foro, sino del sitio, y esta página no los modera. **Moderar todo el foro** no da acceso a sus denuncias: se resuelven en **Comunicación → Mensajes denunciados**, con el permiso del sitio para moderarlos.
 
-Cada fila es un mensaje privado denunciado, con su autor, los **Motivos** y el comentario de quien denunció. En el menú de la fila:
-
-- **Ver la copia denunciada** abre la copia, con el mensaje denunciado marcado.
-- **Ocultar el mensaje** lo oculta para todas las personas de la conversación (pide un motivo, que solo ve su autor) y resuelve sus denuncias.
-- **Resolver sin acción** cierra las denuncias sin tocar el mensaje.
-
-Si quien escribió el mensaje lo borra, o la conversación desaparece porque todos han salido, la copia sigue aquí. Para suspender a su autor, usa **Suspender**, arriba. Lo mismo se hace desde la página **Moderación** del foro. Solo quien modera todo el foro ve estas denuncias: los moderadores de una categoría no, porque una conversación no es de ninguna categoría.
+Una suspensión en el foro tampoco afecta a los mensajes privados: quien está suspendido puede seguir escribiéndolos. Para dejar a alguien sin escribirlos, usa **Retirar los mensajes privados** en **Mensajes denunciados**.
 
 ## Pendientes
 
@@ -56,7 +50,7 @@ Un tema con el primer mensaje pendiente no admite respuestas hasta que se resuel
 
 La lista de quién ha estado suspendido, con su **Estado**: **En vigor**, **Terminada** o **Levantada**.
 
-- **Suspender** (arriba, o desde el menú de un mensaje en el foro) pide la **Persona**, un **Motivo** (que ve la persona) y la **Duración**: 1, 3, 7, 30 o 90 días, o **Sin fecha de fin**. Durante la suspensión la persona puede leer, pero no escribir, dar «me gusta», denunciar ni moderar. Se levanta sola al terminar, sin avisar.
+- **Suspender** (arriba, o desde el menú de un mensaje en el foro) pide la **Persona**, un **Motivo** (que ve la persona) y la **Duración**: 1, 3, 7, 30 o 90 días, o **Sin fecha de fin**. Durante la suspensión la persona puede leer, pero no escribir en el foro, dar «me gusta», denunciar ni moderar. Sus mensajes privados no cambian. Se levanta sola al terminar, sin avisar.
 - **Levantar** la termina antes de tiempo, y la persona recibe un aviso.
 
 No se puede suspender a la cuenta del foro ni a uno mismo. A quien modera todo el foro solo lo suspende la administración, y solo la administración levanta esa suspensión.
@@ -71,7 +65,7 @@ Se hace desde el foro, no desde esta página: mira la guía de moderar desde el 
 
 ## Avisos de moderación
 
-- Quien modera recibe un aviso cuando alguien denuncia un mensaje que le toca revisar: por correo solo la primera denuncia de cada mensaje, y en la campana agrupadas por mensaje. Se elige en el tipo **Denuncias de mensajes** de **Avisos**, en sus Ajustes de la cuenta. Las denuncias de mensajes privados avisan a quien modera todo el foro, sin decir quién lo escribió ni qué dice.
+- Quien modera recibe un aviso cuando alguien denuncia un mensaje que le toca revisar: por correo solo la primera denuncia de cada mensaje, y en la campana agrupadas por mensaje. Se elige en el tipo **Denuncias de mensajes** de **Avisos**, en sus Ajustes de la cuenta.
 - El autor recibe aviso cuando se aprueba su mensaje o tema, y cuando se le suspende o se levanta la suspensión.
 
 ## Si algo no sale bien

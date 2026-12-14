@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Http\Controllers;
 
+use App\Application\Profiles\DTOs\ProfileCardDTO;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -45,10 +46,12 @@ final class AuthorCardController extends Controller
                     ? $this->urls->discussion($card->discussion).'?'.http_build_query([ForumPresenter::AUTHOR_QUERY => $card->authorId])
                     : null,
             ],
-            'block' => $card->blocked === null ? null : [
+            // «Ignorar» is the core's block, by profile address (forum#177)
+            'block' => $card->blocked === null || ! $card->profile instanceof ProfileCardDTO ? null : [
                 'blocked' => $card->blocked,
-                'blockUrl' => route('forum.blocks.store', [], false),
-                'unblockUrl' => route('forum.blocks.destroy', ['account' => $card->authorId], false),
+                'handle' => $card->profile->handle,
+                'blockUrl' => route('messages.blocks.store', [], false),
+                'unblockUrl' => route('messages.blocks.destroy', ['target' => $card->profile->handle], false),
             ],
         ])->header('Cache-Control', 'no-store, private');
     }

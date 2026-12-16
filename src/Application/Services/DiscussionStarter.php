@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
 use Modules\Forum\Application\DTOs\CategoryAccessDTO;
 use Modules\Forum\Application\DTOs\StartDiscussionDTO;
+use Modules\Forum\Application\Usage\ForumUsage;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Exceptions\CharacterUnavailableException;
 use Modules\Forum\Domain\Exceptions\DiscussionNotStartedException;
@@ -17,6 +18,7 @@ use Modules\Forum\Domain\Exceptions\InvalidDiscussionException;
 use Modules\Forum\Domain\Exceptions\InvalidDocumentException;
 use Modules\Forum\Domain\Exceptions\PostingTooFastException;
 use Modules\Forum\Domain\Repositories\DiscussionRepositoryInterface;
+use Modules\Forum\Domain\ValueObjects\CharacterId;
 use Modules\Forum\Domain\ValueObjects\DiscussionId;
 use Modules\Forum\Domain\ValueObjects\DiscussionTitle;
 use Modules\Forum\Domain\ValueObjects\DiscussionTopic;
@@ -49,6 +51,7 @@ final readonly class DiscussionStarter
         private FollowService $follows,
         private ApprovalRule $approval,
         private PostSpeakers $speakers,
+        private ForumUsage $usage,
     ) {}
 
     /**
@@ -123,6 +126,9 @@ final readonly class DiscussionStarter
                 $this->discussions->replaceTopics($discussion->id(), $topics);
             }
         });
+
+        // Counted once saved (a failed attempt counts nothing); the first post is no post of its own
+        $this->usage->threadCreated($access->category, $speaker instanceof CharacterId, $discussion->isAwaitingApproval());
 
         // Its author has read what they wrote, and follows it; one awaiting approval is announced once approved
         $this->follows->followAfterPosting((string) $authorId, $discussion->id());

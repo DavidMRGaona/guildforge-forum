@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import type { JSONContent } from '@tiptap/core';
 import { useAuth } from '@/composables/useAuth';
 import { useRoutes } from '@/composables/useRoutes';
+import { trackUsage } from '@/utils/analytics';
 import SpeakAsSelect from '../characters/SpeakAsSelect.vue';
 import PostEditor from '../editor/PostEditor.vue';
 import PublicNameGate from './PublicNameGate.vue';
@@ -78,6 +79,7 @@ const pendingQuote = ref<Quotation | null>(null);
 const focusWhenShown = ref(false);
 
 function quote(source: Quotation): void {
+    trackUsage('forum.reply.quoted');
     if (editor.value) {
         editor.value.quote(source);
 

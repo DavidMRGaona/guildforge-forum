@@ -4,6 +4,7 @@ import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { Search } from '@lucide/vue';
 import { FormSelect, type SelectOption } from '@/components/form';
+import { trackFilter } from '@/utils/analytics';
 import type { ForumSearchCategoryOption } from '../../types/forum';
 
 /**
@@ -62,6 +63,14 @@ function submit(): void {
     }
     if (chosen.value !== '') {
         query.categoria = chosen.value;
+    }
+
+    // Open filters: only that they changed goes out, never the text or the slug
+    if (value !== (props.query ?? '').trim()) {
+        trackFilter('q', value === '' ? null : value);
+    }
+    if (chosen.value !== (props.category ?? '')) {
+        trackFilter('category', chosen.value === '' ? null : chosen.value);
     }
 
     router.get(props.action, query);

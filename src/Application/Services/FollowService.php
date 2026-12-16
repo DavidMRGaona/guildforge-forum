@@ -11,6 +11,7 @@ use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\ForumLiveSignalsInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
+use Modules\Forum\Application\Usage\ForumUsage;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Enums\CategoryFollowOrigin;
@@ -41,6 +42,7 @@ final readonly class FollowService
         private MailSubjectMuteServiceInterface $mutes,
         private SystemAccountInterface $systemAccount,
         private ForumLiveSignalsInterface $live,
+        private ForumUsage $usage,
     ) {}
 
     public function levelOf(?Authenticatable $user, Discussion $discussion): FollowLevel
@@ -75,8 +77,15 @@ final readonly class FollowService
             $this->mutes->unmute($user, $subject->type, $subject->id);
         }
 
+        $wasFollowing = $this->follows->discussionLevel($userId, $discussionId) === FollowLevel::Following;
+
         $this->follows->setDiscussionLevel($userId, $discussionId, $level, CarbonImmutable::now());
         $this->live->pulseChanged($userId);
+
+        // A choice of the person, once: never the follow that posting brings (followAfterPosting)
+        if ($level === FollowLevel::Following && ! $wasFollowing) {
+            $this->usage->threadFollowed();
+        }
 
         return $level;
     }
@@ -112,8 +121,12 @@ final readonly class FollowService
         }
 
         if ($follow) {
+            $wasFollowing = $this->follows->followsCategory($userId, $category->id());
             $this->follows->followCategory($userId, $category->id(), CategoryFollowOrigin::Person, CarbonImmutable::now());
             $this->live->pulseChanged($userId);
+            if (! $wasFollowing) {
+                $this->usage->categoryFollowed();
+            }
 
             return;
         }

@@ -421,6 +421,35 @@ Los mensajes de un personaje borrado (`character_removed`) son siempre de person
 
 **Límites conocidos.** Habilitar o deshabilitar el módulo del que depende una categoría («Mesas», «Campañas», los espacios de campaña) no publica nada: sus temas empiezan o dejan de contar sin aviso hasta que algo los vuelva a publicar o quien los consume recalcule desde `history()`.
 
+## Analítica de uso
+
+El foro declara qué se usa de verdad en la analítica del core (core ≥ 3.105, #943 y #944), para saber qué funciones sirven. Solo valores cerrados y sí o no: nunca un título, un texto, una nota, un nombre, el slug de una categoría ni el id de nada.
+
+**`category`.** Las categorías son datos de la administración, así que su nombre y su slug nunca salen. La propiedad es la clave de una categoría del sistema (`game-tables`, `campaigns`, `events`), `other` para cualquier otra categoría que lee todo el mundo, o `private` para la que no lee todo el mundo (también una del sistema que se restringió). Un sitio con categorías privadas no revela cuáles ni cuántas (`ForumUsageCategory`).
+
+| Evento | Origen | Propiedades | Cuándo |
+|---|---|---|---|
+| `forum.thread.created` | servidor | `category`, `character` (el primer mensaje lo escribe un personaje), `awaiting_approval` | `DiscussionStarter::start()`, ya guardado. El primer mensaje del tema no cuenta además como mensaje |
+| `forum.post.created` | servidor | `category`, `character` | `PostingService::reply()`: una respuesta, nunca el primer mensaje de un tema |
+| `forum.reaction.added` | servidor | `category` | `PostLikeService::like()` solo si el «me gusta» se añadió; repetirlo o quitarlo no cuenta |
+| `forum.thread.followed` | servidor | ninguna | `FollowService::setLevel()` cuando la persona elige «Seguir» y no seguía el tema. No cuenta el seguimiento automático al escribir ni el de la preferencia |
+| `forum.category.followed` | servidor | ninguna | Seguir una categoría que no se seguía |
+| `forum.post.reported` | servidor | `reason` (`spam`, `offensive`, `off_topic`, `personal_data`, `other`) | `ReportService::report()` tras el commit. La misma persona con su denuncia abierta no cuenta de nuevo; nunca la nota |
+| `forum.reply.quoted` | navegador | ninguna | `ReplyBox.vue`, al insertar una cita |
+
+Lo que ocurre solo en el panel (moderación, categorías, ajustes) ya lo cuentan los eventos automáticos `panel.*` del core. «Escribir como personaje» no es un evento aparte: es el booleano `character` de los dos primeros.
+
+**Filtros** (`core.filter.applied`, con `trackFilter()` en el gestor que aplica el filtro, nunca en un observador):
+
+| Página | Filtro | Valores |
+|---|---|---|
+| `Forum/Index`, `Forum/Category` | `show` | `unread`, `following`; «Todos» envía `none` |
+| `Forum/Index`, `Forum/Category` | `topic` | abierto (las claves llevan un UUID) |
+| `Forum/Search` | `q` | abierto: solo que se usó, nunca el texto |
+| `Forum/Search` | `category` | abierto: nunca una lista de slugs, que delataría las categorías privadas |
+
+Las pruebas (`tests/Integration/Usage`) usan los ayudantes del core: declaraciones válidas, un evento en el punto correcto y ninguno fuera del catálogo.
+
 ## Tarjeta del autor
 
 El nombre de quien escribe un mensaje abre su tarjeta (forum#134, core ≥ 3.81): el nombre fuera de personaje, o el de «por …» en personaje. `ForumPresenter::posts()` da a cada mensaje `authorCardUrl` solo donde el mensaje nombra a una persona: nunca en un personaje compartido cuyo autor no puede conocer quien mira (`authorHidden`), en un personaje propio de alguien sin nombre público ni en los mensajes de la cuenta del foro.

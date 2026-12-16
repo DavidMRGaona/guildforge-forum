@@ -31,7 +31,9 @@ final class ForumUsageCategory
 
     public static function of(Category $category): string
     {
-        if (! $category->viewAudience()->allowsGuests()) {
+        // A child is never wider than its parent (CategoryManager), so reading this one alone is
+        // enough. A category tied to a subject (a campaign's space) is private whatever its rule
+        if ($category->subject() !== null || ! $category->viewAudience()->allowsGuests()) {
             return self::PRIVATE;
         }
 

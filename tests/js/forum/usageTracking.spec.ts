@@ -55,7 +55,30 @@ describe('the forum reports what people filter and search by', () => {
         expect(trackFilter).toHaveBeenCalledBefore(vi.mocked(router.get));
     });
 
-    it('says the text and the category of a search that was sent', async () => {
+    it('says a topic was cleared with null', () => {
+        const key = FILTERS.topics[0]?.key ?? null;
+        const wrapper = mount(DiscussionFilters, {
+            props: { filters: { ...FILTERS, topic: key } },
+        });
+
+        wrapper.getComponent(FormSelect).vm.$emit('update:modelValue', null);
+
+        expect(trackFilter).toHaveBeenCalledWith('topic', null);
+    });
+
+    it('says the text and the category of a search that changed', async () => {
+        const wrapper = mount(ForumSearchForm, {
+            props: { action: '/foro/buscar', categories: [{ slug: 'rol', name: 'Rol', depth: 0 }] },
+        });
+        await wrapper.get('input[name="q"]').setValue('dados');
+        wrapper.getComponent(FormSelect).vm.$emit('update:modelValue', 'rol');
+        await wrapper.get('form').trigger('submit');
+
+        expect(trackFilter).toHaveBeenCalledWith('q', 'dados');
+        expect(trackFilter).toHaveBeenCalledWith('category', 'rol');
+    });
+
+    it('does not count again what the search already had', async () => {
         const wrapper = mount(ForumSearchForm, {
             props: {
                 action: '/foro/buscar',
@@ -67,11 +90,27 @@ describe('the forum reports what people filter and search by', () => {
 
         await wrapper.get('form').trigger('submit');
 
-        expect(trackFilter).toHaveBeenCalledWith('q', 'dados');
-        expect(trackFilter).toHaveBeenCalledWith('category', 'rol');
+        expect(trackFilter).not.toHaveBeenCalled();
     });
 
-    it('says nothing about what a search leaves empty', async () => {
+    it('sends null for what the search cleared', async () => {
+        const wrapper = mount(ForumSearchForm, {
+            props: {
+                action: '/foro/buscar',
+                query: 'dados',
+                category: 'rol',
+                categories: [{ slug: 'rol', name: 'Rol', depth: 0 }],
+            },
+        });
+        await wrapper.get('input[name="q"]').setValue('');
+        wrapper.getComponent(FormSelect).vm.$emit('update:modelValue', null);
+        await wrapper.get('form').trigger('submit');
+
+        expect(trackFilter).toHaveBeenCalledWith('q', null);
+        expect(trackFilter).toHaveBeenCalledWith('category', null);
+    });
+
+    it('says nothing about a search left empty', async () => {
         const wrapper = mount(ForumSearchForm, { props: { action: '/foro/buscar' } });
 
         await wrapper.get('form').trigger('submit');

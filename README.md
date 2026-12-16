@@ -434,7 +434,7 @@ El foro declara qué se usa de verdad en la analítica del core (core ≥ 3.105,
 | `forum.reaction.added` | servidor | `category` | `PostLikeService::like()` solo si el «me gusta» se añadió; repetirlo o quitarlo no cuenta |
 | `forum.thread.followed` | servidor | ninguna | `FollowService::setLevel()` cuando la persona elige «Seguir» y no seguía el tema. No cuenta el seguimiento automático al escribir ni el de la preferencia |
 | `forum.category.followed` | servidor | ninguna | Seguir una categoría que no se seguía |
-| `forum.post.reported` | servidor | `reason` (`spam`, `offensive`, `off_topic`, `personal_data`, `other`) | `ReportService::report()` tras el commit. Un mensaje ya denunciado y con la denuncia abierta no cuenta de nuevo; nunca la nota |
+| `forum.post.reported` | servidor | `reason` (`spam`, `offensive`, `off_topic`, `personal_data`, `other`) | `ReportService::report()` tras el commit. La misma persona con su denuncia abierta no cuenta de nuevo; nunca la nota |
 | `forum.reply.quoted` | navegador | ninguna | `ReplyBox.vue`, al insertar una cita |
 
 Lo que ocurre solo en el panel (moderación, categorías, ajustes) ya lo cuentan los eventos automáticos `panel.*` del core. «Escribir como personaje» no es un evento aparte: es el booleano `character` de los dos primeros.

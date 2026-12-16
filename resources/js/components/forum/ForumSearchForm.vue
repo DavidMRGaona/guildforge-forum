@@ -60,12 +60,17 @@ function submit(): void {
     const value = text.value.trim();
     if (value !== '') {
         query.q = value;
-        // Open filters: only that it was used goes out, never the text
-        trackFilter('q', value);
     }
     if (chosen.value !== '') {
         query.categoria = chosen.value;
-        trackFilter('category', chosen.value);
+    }
+
+    // Open filters: only that they changed goes out, never the text or the slug
+    if (value !== (props.query ?? '').trim()) {
+        trackFilter('q', value === '' ? null : value);
+    }
+    if (chosen.value !== (props.category ?? '')) {
+        trackFilter('category', chosen.value === '' ? null : chosen.value);
     }
 
     router.get(props.action, query);

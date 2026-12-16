@@ -648,7 +648,8 @@ final class ForumServiceProvider extends ModuleServiceProvider
 
     /**
      * The filters of the forum's lists and search that the browser reports (core#944). The topic
-     * and the search's text and category are open: the first holds ids, and a category's slug
+     * and the search's text and category (the search box is on the index, a category and the
+     * search page) are open: the first holds ids, and a category's slug
      * would reveal the private ones.
      *
      * @return list<UsageFilterDTO>
@@ -658,8 +659,12 @@ final class ForumServiceProvider extends ModuleServiceProvider
         return [
             UsageFilterDTO::closed('show', 'Forum/Index', ['unread', 'following']),
             UsageFilterDTO::open('topic', 'Forum/Index'),
+            UsageFilterDTO::open('q', 'Forum/Index'),
+            UsageFilterDTO::open('category', 'Forum/Index'),
             UsageFilterDTO::closed('show', 'Forum/Category', ['unread', 'following']),
             UsageFilterDTO::open('topic', 'Forum/Category'),
+            UsageFilterDTO::open('q', 'Forum/Category'),
+            UsageFilterDTO::open('category', 'Forum/Category'),
             UsageFilterDTO::open('q', 'Forum/Search'),
             UsageFilterDTO::open('category', 'Forum/Search'),
         ];

@@ -17,7 +17,7 @@ final class ForumUsageFiltersTest extends UsageFilterTestCase
     public function test_the_index_and_a_category_declare_what_they_filter_by(): void
     {
         foreach (['Forum/Index', 'Forum/Category'] as $page) {
-            $this->assertUsageFilters($page, ['show' => ['unread', 'following'], 'topic' => null]);
+            $this->assertUsageFilters($page, ['show' => ['unread', 'following'], 'topic' => null, 'q' => null, 'category' => null]);
         }
     }
 

@@ -27,19 +27,12 @@ final readonly class ForumUsage
 
     public function threadCreated(Category $category, bool $asCharacter, bool $awaitingApproval): void
     {
-        $this->usage->record('forum.thread.created', [
-            'category' => ForumUsageCategory::of($category),
-            'character' => $asCharacter,
-            'awaiting_approval' => $awaitingApproval,
-        ]);
+        $this->usage->record('forum.thread.created', ['category' => ForumUsageCategory::of($category), 'character' => $asCharacter, 'awaiting_approval' => $awaitingApproval]);
     }
 
     public function postCreated(Category $category, bool $asCharacter): void
     {
-        $this->usage->record('forum.post.created', [
-            'category' => ForumUsageCategory::of($category),
-            'character' => $asCharacter,
-        ]);
+        $this->usage->record('forum.post.created', ['category' => ForumUsageCategory::of($category), 'character' => $asCharacter]);
     }
 
     public function reactionAdded(CategoryId $categoryId): void

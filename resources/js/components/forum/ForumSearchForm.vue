@@ -4,6 +4,7 @@ import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { Search } from '@lucide/vue';
 import { FormSelect, type SelectOption } from '@/components/form';
+import { trackFilter } from '@/utils/analytics';
 import type { ForumSearchCategoryOption } from '../../types/forum';
 
 /**
@@ -59,9 +60,12 @@ function submit(): void {
     const value = text.value.trim();
     if (value !== '') {
         query.q = value;
+        // Open filters: only that it was used goes out, never the text
+        trackFilter('q', value);
     }
     if (chosen.value !== '') {
         query.categoria = chosen.value;
+        trackFilter('category', chosen.value);
     }
 
     router.get(props.action, query);

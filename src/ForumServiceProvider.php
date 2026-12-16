@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Forum;
 
 use App\Application\Activity\Contracts\ActivitySourceInterface;
+use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
+use App\Application\Analytics\DTOs\UsageFilterDTO;
+use App\Application\Analytics\DTOs\UsagePropertyDTO;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
@@ -19,6 +22,7 @@ use App\Application\Realtime\Contracts\RealtimeChannelInterface;
 use App\Application\Search\Contracts\IndexedSearchSourceInterface;
 use App\Application\Security\Services\ContentSecurityPolicySourcesInterface;
 use App\Domain\Activity\Events\ActivityRecorded;
+use App\Domain\Analytics\Enums\UsageEventSource;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\Modules\Events\ModuleEnabled;
 use App\Domain\Modules\Events\ModuleUpdated;
@@ -80,10 +84,12 @@ use Modules\Forum\Application\Services\ForumSuspensions;
 use Modules\Forum\Application\Services\ForumVisibility;
 use Modules\Forum\Application\Services\HiddenRolls;
 use Modules\Forum\Application\Services\ProfileActivity;
+use Modules\Forum\Application\Usage\ForumUsageCategory;
 use Modules\Forum\Console\Commands\IndexPostReferencesCommand;
 use Modules\Forum\Console\Commands\PurgeDeletedPostsCommand;
 use Modules\Forum\Console\Commands\SyncPublicationDiscussionsCommand;
 use Modules\Forum\Domain\Dice\NumberGenerator;
+use Modules\Forum\Domain\Enums\ReportReason;
 use Modules\Forum\Domain\Events\ForumPostApproved;
 use Modules\Forum\Domain\Events\ForumPostReported;
 use Modules\Forum\Domain\Events\ForumUserSuspended;
@@ -608,6 +614,54 @@ final class ForumServiceProvider extends ModuleServiceProvider
     {
         return [
             new PagePrefixDTO(prefix: 'Forum', module: $this->moduleName(), usesCoreLayout: true),
+        ];
+    }
+
+    /**
+     * What the forum tells the usage analytics (core#943): closed values and yes or no, never a
+     * title, a text, a note, a category's slug or any id. `category` is a system category's key,
+     * `other` or `private` (ForumUsageCategory), since categories are the administrators' data.
+     *
+     * @return list<UsageEventDefinitionDTO>
+     */
+    public function registerUsageEvents(): array
+    {
+        $category = UsagePropertyDTO::choice(ForumUsageCategory::VALUES);
+
+        return [
+            new UsageEventDefinitionDTO('forum.thread.created', 'Hilo creado', [
+                'category' => $category,
+                'character' => UsagePropertyDTO::boolean(),
+                'awaiting_approval' => UsagePropertyDTO::boolean(),
+            ]),
+            new UsageEventDefinitionDTO('forum.post.created', 'Mensaje publicado en un hilo (el primero de un hilo cuenta como hilo)', [
+                'category' => $category,
+                'character' => UsagePropertyDTO::boolean(),
+            ]),
+            new UsageEventDefinitionDTO('forum.reaction.added', 'Me gusta puesto a un mensaje', ['category' => $category]),
+            new UsageEventDefinitionDTO('forum.thread.followed', 'Hilo seguido por decisión de la persona'),
+            new UsageEventDefinitionDTO('forum.category.followed', 'Categoría seguida'),
+            new UsageEventDefinitionDTO('forum.post.reported', 'Mensaje denunciado', ['reason' => UsagePropertyDTO::choice(ReportReason::class)]),
+            new UsageEventDefinitionDTO('forum.reply.quoted', 'Cita insertada en una respuesta', [], UsageEventSource::Browser),
+        ];
+    }
+
+    /**
+     * The filters of the forum's lists and search that the browser reports (core#944). The topic
+     * and the search's text and category are open: the first holds ids, and a category's slug
+     * would reveal the private ones.
+     *
+     * @return list<UsageFilterDTO>
+     */
+    public function registerUsageFilters(): array
+    {
+        return [
+            UsageFilterDTO::closed('show', 'Forum/Index', ['unread', 'following']),
+            UsageFilterDTO::open('topic', 'Forum/Index'),
+            UsageFilterDTO::closed('show', 'Forum/Category', ['unread', 'following']),
+            UsageFilterDTO::open('topic', 'Forum/Category'),
+            UsageFilterDTO::open('q', 'Forum/Search'),
+            UsageFilterDTO::open('category', 'Forum/Search'),
         ];
     }
 

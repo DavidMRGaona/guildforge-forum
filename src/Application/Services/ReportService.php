@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
+use Modules\Forum\Application\Usage\ForumUsage;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Entities\Report;
@@ -42,6 +43,7 @@ final readonly class ReportService
         private ForumAccessInterface $access,
         private ForumSuspensions $suspensions,
         private ForumModeration $moderation,
+        private ForumUsage $usage,
     ) {}
 
     /**
@@ -96,6 +98,9 @@ final readonly class ReportService
                 reason: $report->reason()->value,
             )));
         });
+
+        // Only the reason: never the note
+        $this->usage->postReported($reason);
 
         return $report;
     }

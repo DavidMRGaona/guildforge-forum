@@ -13,6 +13,7 @@ use Modules\Forum\Application\Contracts\MentionCandidatesInterface;
 use Modules\Forum\Application\Contracts\PostRateLimiterInterface;
 use Modules\Forum\Application\DTOs\AccountSummaryDTO;
 use Modules\Forum\Application\DTOs\PostVersionDTO;
+use Modules\Forum\Application\Usage\ForumUsage;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
@@ -59,6 +60,7 @@ final readonly class PostingService
         private ApprovalRule $approval,
         private PostSpeakers $speakers,
         private CharacterRepositoryInterface $characters,
+        private ForumUsage $usage,
     ) {}
 
     /**
@@ -90,6 +92,7 @@ final readonly class PostingService
             $this->reads->advance($this->accountId($author), $discussionId, $number, $now);
         }
         $this->follows->followAfterPosting($this->accountId($author), $discussionId);
+        $this->usage->postCreated($category, $speaker instanceof CharacterId);
 
         return $post;
     }

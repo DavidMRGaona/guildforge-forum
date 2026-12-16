@@ -1,14 +1,14 @@
 {
   "name": "forum",
   "displayName": "Foro",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "repository": "DavidMRGaona/guildforge-forum",
   "namespace": "Modules\\Forum",
   "provider": "ForumServiceProvider",
   "description": "Foro de la comunidad: categorías, temas y mensajes",
   "author": "GuildForge",
   "requires": {
-    "core": "^3.100.0",
+    "core": "^3.105.0",
     "php": ">=8.5",
     "laravel": ">=13.0",
     "filament": "^5.0"

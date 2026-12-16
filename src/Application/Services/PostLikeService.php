@@ -13,6 +13,7 @@ use Modules\Forum\Application\Contracts\ForumNoticesInterface;
 use Modules\Forum\Application\Contracts\PostLikesInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\DTOs\PostLikesDTO;
+use Modules\Forum\Application\Usage\ForumUsage;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Exceptions\ForumActionDeniedException;
@@ -43,6 +44,7 @@ final readonly class PostLikeService
         private ForumNoticesInterface $notices,
         private ForumSuspensions $suspensions,
         private ForumLiveSignalsInterface $live,
+        private ForumUsage $usage,
     ) {}
 
     /**
@@ -60,6 +62,7 @@ final readonly class PostLikeService
         if ($this->likes->add($postId, $likerId, CarbonImmutable::now())) {
             $this->notices->postLiked($postId, $likerId);
             $this->live->postChanged($post);
+            $this->usage->reactionAdded($discussion->categoryId());
         }
 
         return $this->of($user, $postId);

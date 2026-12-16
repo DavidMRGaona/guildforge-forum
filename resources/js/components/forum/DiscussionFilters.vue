@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { FormSelect } from '@/components/form';
+import { trackFilter } from '@/utils/analytics';
 import type { ForumListFilters } from '../../types/forum';
 
 /**
@@ -27,6 +28,10 @@ const SHOW_OPTIONS: Show[] = ['all', 'unread', 'following'];
 
 function visit(next: { show?: Show; topic?: string | null }): void {
     const shown = next.show ?? show.value;
+    if (next.show !== undefined && next.show !== show.value) {
+        // «Todos» clears the filter
+        trackFilter('show', next.show === 'all' ? null : next.show);
+    }
     const topic = next.topic === undefined ? props.filters.topic : next.topic;
     const query: Record<string, string> = {};
     if (shown === 'unread') {
@@ -52,6 +57,7 @@ const topicOptions = computed(() =>
 function onTopicChange(value: string | number | null): void {
     const topic = value === null || value === '' ? null : String(value);
     if (topic !== props.filters.topic) {
+        trackFilter('topic', topic);
         visit({ topic });
     }
 }

@@ -28,6 +28,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Forum\Application\Services\CategoryAccessPolicy;
 use Modules\Forum\Application\Services\CategoryManager;
 use Modules\Forum\Domain\Entities\Category;
@@ -65,6 +66,8 @@ final class CategoryResource extends BaseResource
 
     protected static ?string $slug = 'forum-categories';
 
+    protected static ?string $recordTitleAttribute = 'name';
+
     public static function getNavigationGroup(): string
     {
         return PanelNavigationGroup::Communication->getLabel();
@@ -83,6 +86,31 @@ final class CategoryResource extends BaseResource
     public static function getPluralModelLabel(): string
     {
         return __('forum::messages.categories.plural');
+    }
+
+    /**
+     * The same query as the list (no wider), with the parent loaded for the details.
+     *
+     * @return Builder<CategoryModel>
+     */
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        /** @var Builder<CategoryModel> $query */
+        $query = parent::getGlobalSearchEloquentQuery();
+
+        return $query->with('parent');
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof CategoryModel || $record->parent === null) {
+            return [];
+        }
+
+        return [__('forum::messages.categories.fields.parent') => $record->parent->name];
     }
 
     public static function form(Schema $schema): Schema

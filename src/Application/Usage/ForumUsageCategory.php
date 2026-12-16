@@ -6,6 +6,7 @@ namespace Modules\Forum\Application\Usage;
 
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Enums\SystemCategory;
+use Modules\Forum\Domain\ValueObjects\CategorySubject;
 
 /**
  * The only thing about a category that leaves as a usage property (core#943). Categories are
@@ -33,7 +34,7 @@ final class ForumUsageCategory
     {
         // A child is never wider than its parent (CategoryManager), so reading this one alone is
         // enough. A category tied to a subject (a campaign's space) is private whatever its rule
-        if ($category->subject() !== null || ! $category->viewAudience()->allowsGuests()) {
+        if ($category->subject() instanceof CategorySubject || ! $category->viewAudience()->allowsGuests()) {
             return self::PRIVATE;
         }
 

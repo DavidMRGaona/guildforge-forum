@@ -95,7 +95,10 @@ final class CategoryResource extends BaseResource
      */
     public static function getGlobalSearchEloquentQuery(): Builder
     {
-        return parent::getGlobalSearchEloquentQuery()->with('parent');
+        /** @var Builder<CategoryModel> $query */
+        $query = parent::getGlobalSearchEloquentQuery();
+
+        return $query->with('parent');
     }
 
     /**

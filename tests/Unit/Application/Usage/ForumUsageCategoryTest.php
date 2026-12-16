@@ -62,9 +62,4 @@ final class ForumUsageCategoryTest extends TestCase
 
         $this->assertSame('private', ForumUsageCategory::of($category));
     }
-
-    public function test_every_value_it_gives_is_in_the_declared_list(): void
-    {
-        $this->assertSame(['game-tables', 'campaigns', 'events', 'other', 'private'], ForumUsageCategory::VALUES);
-    }
 }

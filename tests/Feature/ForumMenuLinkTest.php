@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Tests\Feature;
 
+use App\Domain\Navigation\Enums\MenuLocation;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use Modules\Forum\Application\Contracts\PostLinksInterface;
 use Modules\Forum\Database\Seeders\ForumMenuLinkSeeder;
@@ -33,7 +34,7 @@ final class ForumMenuLinkTest extends ModuleTestCase
         $link = MenuItemModel::query()->where('route', ForumMenuLinkSeeder::ROUTE)->sole();
         $this->assertSame('forum', $link->module);
         $this->assertSame('Foro', $link->label);
-        $this->assertSame('header', $link->location->value);
+        $this->assertSame(MenuLocation::Header, $link->location);
         $this->assertTrue($link->is_active);
     }
 

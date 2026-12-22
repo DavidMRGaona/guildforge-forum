@@ -6,10 +6,12 @@ namespace Modules\Forum\Tests\Feature;
 
 use App\Application\Knowledge\Services\KnowledgeCapabilityRegistryInterface;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
+use App\Application\Services\SettingsServiceInterface;
 use App\Domain\Modules\Events\ModuleUpdated;
 use App\Domain\Navigation\Enums\MenuVisibility;
 use App\Infrastructure\Navigation\Persistence\Eloquent\Models\MenuItemModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Modules\Forum\Application\Services\CategoryAccessPolicy;
 use Modules\Forum\Application\Services\ForumMenuLink;
@@ -181,7 +183,7 @@ final class ForumPreviewAccessTest extends ModuleTestCase
         (new ForumMenuLinkSeeder)->run();
 
         $link = $this->menuLink();
-        $this->assertSame(MenuVisibility::Permission->value, $link->visibility->value);
+        $this->assertSame(MenuVisibility::Permission, $link->visibility);
         $this->assertSame([self::PREVIEW], $link->permissions);
     }
 
@@ -193,7 +195,7 @@ final class ForumPreviewAccessTest extends ModuleTestCase
 
         config(['modules.settings.forum.access' => 'preview']);
         app(ForumMenuLink::class)->applyAccess();
-        $this->assertSame(MenuVisibility::Permission->value, $this->menuLink()->visibility->value);
+        $this->assertSame(MenuVisibility::Permission, $this->menuLink()->visibility);
         $this->assertSame([self::PREVIEW], $this->menuLink()->permissions);
 
         // Applying it again changes nothing, and does not forget what it had
@@ -201,8 +203,27 @@ final class ForumPreviewAccessTest extends ModuleTestCase
 
         config(['modules.settings.forum.access' => 'open']);
         app(ForumMenuLink::class)->applyAccess();
-        $this->assertSame(MenuVisibility::Authenticated->value, $this->menuLink()->visibility->value);
+        $this->assertSame(MenuVisibility::Authenticated, $this->menuLink()->visibility);
         $this->assertSame([], $this->menuLink()->permissions);
+    }
+
+    public function test_a_link_with_a_visibility_the_core_does_not_know_is_left_alone(): void
+    {
+        config(['modules.settings.forum.access' => 'open']);
+        (new ForumMenuLinkSeeder)->run();
+        // Written by a newer core before going back to this one, so straight to the table
+        $stored = ['visibility' => 'staff', 'permissions' => json_encode(['events.create'], JSON_THROW_ON_ERROR)];
+        DB::table('menu_items')->where('route', ForumMenuLinkSeeder::ROUTE)->update($stored);
+
+        foreach (['preview', 'open'] as $access) {
+            config(['modules.settings.forum.access' => $access]);
+            app(ForumMenuLink::class)->applyAccess();
+
+            $row = DB::table('menu_items')->where('route', ForumMenuLinkSeeder::ROUTE)->sole();
+            $this->assertSame('staff', $row->visibility);
+            $this->assertSame(['events.create'], json_decode((string) $row->permissions, true));
+            $this->assertNull(app(SettingsServiceInterface::class)->get(ForumMenuLink::PREVIOUS_SETTING));
+        }
     }
 
     public function test_updating_the_module_puts_an_existing_link_in_preview(): void
@@ -213,7 +234,7 @@ final class ForumPreviewAccessTest extends ModuleTestCase
 
         event(new ModuleUpdated('forum', '1.0.0', '1.1.0', $this->moduleContext()->modulePath('forum')));
 
-        $this->assertSame(MenuVisibility::Permission->value, $this->menuLink()->visibility->value);
+        $this->assertSame(MenuVisibility::Permission, $this->menuLink()->visibility);
     }
 
     public function test_whoever_sees_the_forum_is_asked_through_one_rule(): void

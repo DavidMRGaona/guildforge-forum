@@ -288,6 +288,13 @@ export default {
                 rejectMessage:
                     'The post will be deleted for good. If it starts a new discussion, the discussion goes too.',
                 rejectConfirmation: 'I understand the post is deleted and that it cannot be undone',
+                empty: 'Empty for good',
+                emptyTitle: 'Empty the post for good',
+                emptyMessage:
+                    'Its text, its earlier versions, its rolls and its images are deleted. It will read "Post deleted". Nobody can bring it back, moderation included.',
+                emptyQuoted:
+                    '1 post replies to it or quotes it. If it copied its text, check it too. | {count} posts reply to it or quote it. If they copied its text, check them too.',
+                emptyConfirmation: 'I understand the post is emptied and that it cannot be undone',
                 suspend: 'Suspend its author',
             },
             errors: {

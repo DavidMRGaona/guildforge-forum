@@ -38,7 +38,7 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
 
     protected function personalDataTables(): array
     {
-        return ['forum_posts', 'forum_post_revisions', 'forum_discussions', 'forum_dice_rolls', 'forum_embeds', 'forum_moderation_log'];
+        return ['forum_posts', 'forum_post_revisions', 'forum_discussions', 'forum_dice_rolls', 'forum_embeds'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -46,7 +46,6 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
         $id = $this->accountOf($subject);
         $category = $this->aCategory('c-'.strtolower(Str::random(8)));
         [$discussion, $opening] = $this->aDiscussion($category, authorId: $id, title: "Mesa de {$person->name()}");
-        $this->aLogEntry(['moderator_id' => $id, 'discussion_id' => $discussion->id()->value, 'details' => json_encode(['discussion_title' => "Mesa de {$person->name()}"])]);
 
         // Seen by everybody: it stays, without what names the person, however it is written
         $signed = self::aBody("Un saludo, {$person->name()}. ".trim($person->email));
@@ -229,6 +228,22 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
         }
         $this->assertTrue($export->data['posts'][0]['edited_by_moderation']);
         $this->assertCount(4, $export->data['posts']);
+    }
+
+    public function test_a_discussion_the_person_may_not_read_any_more_goes_by_its_number_unless_they_named_it(): void
+    {
+        [$person, $subject, $category] = $this->aPersonWithAPost('Hola');
+        [$theirs] = $this->aDiscussion($category, title: 'Lo que tramamos');
+        $this->aPostOf($person->id, $theirs, 'Yo también');
+        DB::table('forum_discussions')->update(['is_hidden' => true]);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertSame(['Sesión del viernes', null], array_column($export->data['posts'], 'discussion_title'));
+        $this->assertStringNotContainsString('Lo que tramamos', (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE));
+
+        DB::table('forum_discussions')->where('author_id', $person->id)->update(['title' => 'Título de la moderación', 'title_by_moderation' => true]);
+        $this->assertSame([null, null], array_column($this->personalDataSource()->exportFor($subject)->data['posts'], 'discussion_title'));
     }
 
     public function test_the_dice_the_person_threw_in_secret_are_told_to_them_alone(): void

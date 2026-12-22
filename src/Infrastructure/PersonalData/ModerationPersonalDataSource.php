@@ -24,7 +24,8 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\SuspensionModel;
  * posts were reported is left out too (ReportsPersonalDataSource says so).
  *
  * Erasing deletes the title and takes away the words, not the facts: what was done, when and to which
- * account, which leads to nobody any more. What they did as a moderator stays as it is.
+ * account, which leads to nobody any more. The titles the whole log copies no longer name them.
+ * What they did as a moderator stays as it is.
  */
 final class ModerationPersonalDataSource extends AccountPersonalDataSource
 {
@@ -170,6 +171,8 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
                 }
             });
 
+        $this->unnameTitles($person);
+
         $left = DB::table('forum_suspensions')->where('user_id', $userId)->exists()
             || DB::table('forum_moderation_log')->where('subject_user_id', $userId)->orWhere('moderator_id', $userId)->exists();
 
@@ -198,6 +201,24 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
         }
 
         return [...$details, self::ERASED => true];
+    }
+
+    /**
+     * The log copies titles as they were when something was done, about anybody's posts and after
+     * the discussion itself is gone or renamed: none of them names the person.
+     */
+    private function unnameTitles(ErasedPerson $person): void
+    {
+        if (! $person->isKnown()) {
+            return;
+        }
+
+        foreach (ModerationLogModel::query()->whereNotNull('details')->select(['id', 'details'])->lazyById(self::CHUNK) as $entry) {
+            $details = array_map(static fn (mixed $detail): mixed => is_string($detail) ? $person->redact($detail) : $detail, $entry->details ?? []);
+            if ($details !== $entry->details) {
+                $entry->update(['details' => $details]);
+            }
+        }
     }
 
     /** Suspensions always have a reason: this one says it was taken away */

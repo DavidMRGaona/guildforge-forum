@@ -39,6 +39,10 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->aLogEntry(['subject_user_id' => $id, 'action' => 'title_changed', 'details' => json_encode(['from' => null, 'to' => $person->firstName])]);
         $this->aLogEntry(['subject_user_id' => $id, 'action' => 'character_edited', 'details' => json_encode(['character_name' => $person->name()])]);
         $this->aLogEntry(['moderator_id' => $id, 'action' => 'post_shown']);
+        // About somebody else's post, in a discussion of the person that is gone or was renamed since
+        $this->aLogEntry(['subject_user_id' => $this->anAccount()->id, 'discussion_id' => (string) Str::uuid(), 'details' => json_encode(['discussion_title' => "Mesa de {$person->name()}"])]);
+        $this->aLogEntry(['action' => 'discussion_renamed', 'details' => json_encode(['from' => "Mesa de {$person->name()}", 'to' => 'Mesa nueva'])]);
+        $this->aLogEntry(['action' => 'discussion_merged', 'details' => json_encode(['to_title' => "Escribid a {$person->normalisedEmail()}", 'to_number' => 3])]);
     }
 
     public function test_the_copy_tells_the_reasons_the_person_was_given_and_never_the_others(): void

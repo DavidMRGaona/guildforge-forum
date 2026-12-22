@@ -4,16 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\PersonalData;
 
-use App\Application\Media\Services\MediaFileReleaserInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Content\DocumentReferences;
 use Modules\Forum\Application\Content\Nodes\EmbedNode;
-use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Application\Content\Rendering\DocumentRenderer;
 use Modules\Forum\Application\Contracts\ForumNoticesInterface;
 use Modules\Forum\Application\Services\PostRenderer;
+use Modules\Forum\Application\Services\PostUploads;
 use Modules\Forum\Domain\Enums\PostReferenceKind;
 use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Domain\Repositories\DiceRollRepositoryInterface;
@@ -24,7 +23,6 @@ use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\DiceRollModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\DiscussionModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\EmbedCardModel;
-use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
 
@@ -53,7 +51,7 @@ final readonly class PostsEraser
         private DocumentRenderer $documents,
         private DiceRollRepositoryInterface $rolls,
         private ForumNoticesInterface $notices,
-        private MediaFileReleaserInterface $files,
+        private PostUploads $uploads,
     ) {}
 
     public function erase(ErasedPerson $person): void
@@ -85,9 +83,7 @@ final readonly class PostsEraser
         $this->unnameCards($person, $cards);
 
         // Deleted once everything commits, and only the ones no post shows any more
-        foreach (array_unique($images) as $path) {
-            $this->files->release($path);
-        }
+        $this->uploads->release($images);
     }
 
     /**
@@ -232,7 +228,7 @@ final readonly class PostsEraser
         $ofPerson = static fn (): Builder => PostRevisionModel::query()->whereIn('post_id', PostModel::query()->select('id')->where('author_id', $person->userId));
         $images = [];
         foreach ($ofPerson()->select(['id', 'body'])->lazyById(self::CHUNK) as $revision) {
-            $images = [...$images, ...$this->uploadsIn($revision->body)];
+            $images = [...$images, ...$this->uploads->in($revision->body)];
         }
         $ofPerson()->delete();
 
@@ -246,7 +242,7 @@ final readonly class PostsEraser
     {
         $images = [];
         foreach (PostModel::query()->where('discussion_id', $id)->get(['id', 'body']) as $post) {
-            $images = [...$images, ...$this->uploadsIn($post->body)];
+            $images = [...$images, ...$this->uploads->in($post->body)];
         }
 
         // Through the model, so the site search and the activity contract are told
@@ -274,7 +270,7 @@ final readonly class PostsEraser
             return [];
         }
 
-        $images = $this->uploadsIn($post->body);
+        $images = $this->uploads->in($post->body);
         if ($post->status === PostStatus::Pending->value) {
             $post->delete();
 
@@ -306,14 +302,6 @@ final readonly class PostsEraser
 
         $discussion->timestamps = false;
         $discussion->update(['title' => mb_substr($person->redact($discussion->title), 0, DiscussionTitle::MAX_LENGTH)]);
-
-        // The moderation log keeps the title as it was when something was done to the discussion
-        foreach (ModerationLogModel::query()->where('discussion_id', $id)->get() as $entry) {
-            $details = $entry->details ?? [];
-            if (is_string($details['discussion_title'] ?? null)) {
-                $entry->update(['details' => [...$details, 'discussion_title' => $person->redact($details['discussion_title'])]]);
-            }
-        }
     }
 
     /**
@@ -381,21 +369,6 @@ final readonly class PostsEraser
                 $card->update(['author_name' => null]);
             }
         }
-    }
-
-    /**
-     * Images uploaded to the forum. The copies of images from other sites are nobody's: they are
-     * found again by their address.
-     *
-     * @param  array<array-key, mixed>  $document
-     * @return list<string>
-     */
-    private function uploadsIn(array $document): array
-    {
-        $image = (new ImageNode)->name();
-        $paths = array_map(ImageNode::storedPath(...), $this->documents->attributesOf($document, [$image])[$image] ?? []);
-
-        return array_values(array_filter($paths, static fn (?string $path): bool => $path !== null && str_starts_with($path, ImageNode::FOLDER)));
     }
 
     /**

@@ -28,6 +28,8 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  * were told), awaiting approval, or deleted and not emptied yet. With the earlier versions they
  * wrote, their images and what their dice said, hidden rolls included since they threw them.
  *
+ * A discussion they may no longer read goes by its number, unless its title is the one they wrote.
+ *
  * Never other people's words or names: a quotation says there was one, a mention that somebody was
  * mentioned. A version moderation wrote is not the person's; the post says moderation edited it.
  */
@@ -39,6 +41,7 @@ final readonly class PostsExport
         private DocumentRenderer $documents,
         private DiceRollRepositoryInterface $rolls,
         private PostImageStorageInterface $images,
+        private PlaceNames $places,
         private PersonalDataText $text,
     ) {}
 
@@ -48,9 +51,14 @@ final readonly class PostsExport
         $records = [];
 
         $started = [];
-        foreach (DiscussionModel::query()->where('author_id', $userId)->orderBy('created_at')->orderBy('id')->get(['id', 'number', 'title', 'created_at']) as $discussion) {
-            $data['discussions'][] = ['number' => $discussion->number, 'title' => $discussion->title, 'started_at' => $this->text->iso($discussion->created_at)];
-            PersonalDataText::add($started, PlaceNames::label(['number' => $discussion->number, 'title' => $discussion->title]), $this->text->when($discussion->created_at));
+        $titled = [];
+        $discussions = DiscussionModel::query()->where('author_id', $userId)->orderBy('created_at')->orderBy('id')->get(['id', 'number', 'title', 'title_by_moderation', 'created_at']);
+        $renamed = $this->places->discussions($userId, array_values(array_filter($discussions->where('title_by_moderation', true)->pluck('id')->all(), is_string(...))));
+        foreach ($discussions as $discussion) {
+            $place = $renamed[strtolower($discussion->id)] ?? ['number' => $discussion->number, 'title' => $discussion->title];
+            $titled[strtolower($discussion->id)] = $place;
+            $data['discussions'][] = ['number' => $place['number'], 'title' => $place['title'], 'started_at' => $this->text->iso($discussion->created_at)];
+            PersonalDataText::add($started, PlaceNames::label($place), $this->text->when($discussion->created_at));
         }
         if ($started !== []) {
             $records[] = new PersonalDataRecordDTO(__('forum::personal_data.posts.discussions_record'), $started);
@@ -59,7 +67,7 @@ final readonly class PostsExport
         // In the order they were written; read by chunks, so a person with thousands does not hold them twice
         $ids = PostModel::query()->where('author_id', $userId)->orderBy('created_at')->orderBy('id')->pluck('id');
         foreach ($ids->chunk(self::CHUNK) as $chunk) {
-            foreach ($this->read($chunk, $userId) as [$post, $record]) {
+            foreach ($this->read($chunk, $userId, $titled) as [$post, $record]) {
                 $data['posts'][] = $post;
                 $records[] = $record;
             }
@@ -70,13 +78,14 @@ final readonly class PostsExport
 
     /**
      * @param  Collection<int, mixed>  $ids
+     * @param  array<string, array{number: int|null, title: string|null}>  $titled  the discussions the person started
      * @return iterable<array{array<string, mixed>, PersonalDataRecordDTO}>
      */
-    private function read(Collection $ids, string $userId): iterable
+    private function read(Collection $ids, string $userId, array $titled): iterable
     {
         $posts = PostModel::query()->whereKey($ids->all())->get()->keyBy('id');
         $revisions = PostRevisionModel::query()->whereIn('post_id', $ids->all())->orderBy('number')->get()->groupBy('post_id');
-        $places = DiscussionModel::query()->whereKey($posts->pluck('discussion_id')->unique()->all())->get(['id', 'number', 'title'])->keyBy('id');
+        $places = [...$this->places->discussions($userId, array_values(array_filter($posts->pluck('discussion_id')->unique()->all(), is_string(...)))), ...$titled];
         $rolls = $this->rolls->ofPosts(array_values(array_filter($ids->all(), is_string(...))));
         $characters = DB::table('forum_characters')->whereIn('id', $posts->pluck('character_id')->filter()->unique()->all())->pluck('name', 'id');
         $documents = [...$posts->pluck('body')->all(), ...$revisions->flatten(1)->pluck('body')->all()];
@@ -88,8 +97,8 @@ final readonly class PostsExport
                 continue;
             }
 
-            $discussion = $places->get($post->discussion_id);
-            $label = PlaceNames::label($discussion instanceof DiscussionModel ? ['number' => $discussion->number, 'title' => $discussion->title] : null);
+            $place = $places[strtolower($post->discussion_id)] ?? null;
+            $label = PlaceNames::label($place);
             $versions = $this->versions($post, $revisions->get($post->id) ?? new Collection, $rolls[$post->id] ?? [], $own, $userId);
             $said = $this->words($post->body, $rolls[$post->id] ?? [], $own, $userId);
             $images = $this->images($post->body);
@@ -98,8 +107,8 @@ final readonly class PostsExport
 
             yield [
                 [
-                    'discussion_number' => $discussion?->number,
-                    'discussion_title' => $discussion?->title,
+                    'discussion_number' => $place['number'] ?? null,
+                    'discussion_title' => $place['title'] ?? null,
                     'number' => $post->number,
                     'status' => $status->value,
                     'text' => $said,

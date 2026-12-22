@@ -295,6 +295,7 @@ return [
             'post_edited' => 'Mensaje editado',
             'post_approved' => 'Mensaje aprobado',
             'post_rejected' => 'Mensaje rechazado',
+            'post_emptied' => 'Mensaje vaciado para siempre',
             'report_resolved' => 'Denuncias resueltas',
             'user_suspended' => 'Persona suspendida',
             'title_changed' => 'Título cambiado',

@@ -303,6 +303,8 @@ export interface ForumDiscussionModeration {
     queueUrl: string;
     /** Only for whoever moderates the whole forum */
     suspendUrl: string | null;
+    /** Whether they may empty a post for good (forum#184) */
+    canEmptyPosts?: boolean;
     /** Only for whoever moderates the whole forum: giving people a title */
     titleUrl?: string | null;
     actionsUrl: string;

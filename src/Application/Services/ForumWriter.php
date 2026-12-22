@@ -75,6 +75,7 @@ final readonly class ForumWriter
         private FreshBody $fresh,
         private AccountHoldsInterface $accounts,
         private PostRenderer $renderer,
+        private PostUploads $uploads,
     ) {}
 
     /**
@@ -352,6 +353,41 @@ final readonly class ForumWriter
             $this->posts->save($post);
             $this->indexReferences($post);
             $this->live->postChanged($post);
+
+            return $post;
+        }, self::ATTEMPTS);
+    }
+
+    /**
+     * Empties a post for good on moderation's behalf, whether readers see it or not: its words, its
+     * earlier versions, its rolls and its images. Its place in the numbering is left, as in a post
+     * its author deleted.
+     *
+     * @throws PostNotFoundException
+     * @throws InvalidPostException while it awaits approval, or once it is empty
+     */
+    public function emptyPost(PostId $postId, DateTimeImmutable $at): Post
+    {
+        return DB::transaction(function () use ($postId, $at): Post {
+            $discussion = $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
+
+            $post = $this->posts->findOrFail($postId);
+            $images = $this->uploads->in($post->body()->document);
+            foreach ($this->revisions->ofPost($postId) as $revision) {
+                $images = [...$images, ...$this->uploads->in($revision->body->document)];
+            }
+            $pointedAt = $this->references->targetsOf($postId);
+
+            $post->emptyByModeration($at);
+            $this->revisions->deleteOfPost($postId);
+            $this->rolls->forget($postId);
+            $this->posts->save($post);
+            $this->indexReferences($post);
+
+            $this->refresh($discussion->id(), [$discussion->categoryId()]);
+            $this->live->postChanged($post);
+            $this->tellTargets($post, $pointedAt);
+            $this->uploads->release($images);
 
             return $post;
         }, self::ATTEMPTS);

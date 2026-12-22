@@ -408,6 +408,40 @@ final readonly class ForumModeration
     }
 
     /**
+     * Whether the person may empty posts of the discussion for good: only whoever moderates the
+     * whole forum, since nothing of what the post said is kept.
+     */
+    public function canEmptyPosts(?Authenticatable $user, Discussion $discussion): bool
+    {
+        return $user instanceof Authenticatable && $this->policy->canModerateForum($user) && $this->access->canModerate($user, $discussion);
+    }
+
+    /**
+     * Empties a post for good (forum#184): what somebody asks for when a post holds their personal
+     * data, whoever wrote it. The log says it was done, never what it said, and its open reports
+     * are settled.
+     *
+     * @throws PostNotFoundException
+     * @throws ForumActionDeniedException unless the person moderates the whole forum
+     * @throws InvalidPostException while it awaits approval, or once it is empty
+     */
+    public function emptyPost(Authenticatable $moderator, PostId $id): Post
+    {
+        [, $discussion] = $this->moderatedPost($moderator, $id);
+        if (! $this->canEmptyPosts($moderator, $discussion)) {
+            throw ForumActionDeniedException::because('empty a post');
+        }
+
+        return DB::transaction(function () use ($moderator, $id, $discussion): Post {
+            $emptied = $this->writer->emptyPost($id, CarbonImmutable::now());
+            $this->logger->record(ModerationAction::PostEmptied, $moderator, $discussion, $emptied);
+            $this->settleReports($moderator, $id, ReportResolution::Hidden);
+
+            return $emptied;
+        });
+    }
+
+    /**
      * Checks the person may edit the post as its moderator, before anything is built from what
      * they sent: an answer about the body must never tell them about a post they may not edit.
      *

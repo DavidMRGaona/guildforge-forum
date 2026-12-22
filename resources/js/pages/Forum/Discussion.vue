@@ -386,6 +386,7 @@ async function send(document: JSONContent, characterId: string | null): Promise<
                             :reason-max="moderation?.limits.reasonMax"
                             :suspend-url="moderation?.suspendUrl ?? null"
                             :title-url="moderation?.titleUrl ?? null"
+                            :can-empty="moderation?.canEmptyPosts ?? false"
                             :viewer-id="user?.id ?? null"
                             @quote="onQuote"
                             @changed="refresh"

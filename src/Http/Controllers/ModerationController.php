@@ -39,7 +39,7 @@ final class ModerationController extends Controller
 
     private const array DISCUSSION_ACTIONS = ['pin', 'unpin', 'close', 'reopen', 'hide', 'show', 'rename', 'move'];
 
-    private const array POST_ACTIONS = ['hide', 'show', 'approve', 'reject'];
+    private const array POST_ACTIONS = ['hide', 'show', 'approve', 'reject', 'empty'];
 
     public function __construct(
         private readonly ForumModeration $moderation,
@@ -212,6 +212,8 @@ final class ModerationController extends Controller
         $input = $request->validate([
             'action' => ['required', 'string', Rule::in(self::POST_ACTIONS)],
             'reason' => ['nullable', 'string', 'max:'.ModerationLogEntry::MAX_REASON_LENGTH],
+            // Emptying cannot be undone: the menu asks to tick a box first, and so does this
+            'confirmed' => ['exclude_unless:action,empty', 'accepted'],
         ]);
 
         return $this->refusals(function () use ($request, $post, $input): JsonResponse {
@@ -229,6 +231,7 @@ final class ModerationController extends Controller
                 'hide' => $this->moderation->hidePost($user, $id, $reason),
                 'show' => $this->moderation->showPost($user, $id),
                 'approve' => $this->moderation->approve($user, $id),
+                'empty' => $this->moderation->emptyPost($user, $id),
                 default => abort(422),
             };
 

@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Feature\Http;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\Services\ImageOptimizationServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Services\ImageOptimizationService;
 use GdImage;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Modules\Forum\Application\Content\Nodes\ImageNode;
@@ -24,6 +27,7 @@ use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeForumAccess;
 use Modules\Forum\Tests\Support\FakeRemoteFetcher;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
@@ -69,6 +73,28 @@ final class ExternalImageEndpointsTest extends ModuleTestCase
         $this->author = $this->anAccount(ExternalImageRules::PERMISSION);
         $this->access->letWrite($this->author);
         [$this->discussion] = $this->aDiscussion($this->aCategory(), authorId: $this->author->id);
+    }
+
+    /**
+     * Core#1096: an image the site cannot store. The editor says why, since trying again would not help.
+     */
+    public function test_an_image_the_site_refuses_says_why_when_it_comes_from_another_site(): void
+    {
+        $log = Log::spy();
+        $this->app->bind(ImageOptimizationServiceInterface::class, static fn (): ImageOptimizationServiceInterface => new ImageOptimizationService(new NullLogger));
+        // A flat picture weighs little whatever it measures: its header claims 36 megapixels
+        $png = $this->pngWithText();
+        $large = substr_replace($png, pack('NN', 6000, 6000), 16, 8);
+        $large = substr_replace($large, pack('N', crc32(substr($large, 12, 17))), 29, 4);
+        $this->fetcher->answer(self::REMOTE, $large);
+
+        $response = $this->import(self::REMOTE);
+
+        $response->assertUnprocessable()->assertJsonPath('reason', 'image_refused');
+        $this->assertStringContainsString('25 megapíxeles', (string) $response->json('message'));
+        $response->assertJsonValidationErrors('url');
+        $this->assertSame([], Storage::disk('images')->allFiles());
+        $log->shouldNotHaveReceived('error');
     }
 
     public function test_the_server_makes_a_copy_without_metadata_and_answers_what_the_node_keeps(): void

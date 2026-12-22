@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Http\Controllers;
 
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
@@ -32,6 +33,8 @@ final class PostImageController extends Controller
 
             try {
                 $image = $this->uploader->upload($file->getContent());
+            } catch (UploadedImageRefusedException $refusal) {
+                return $this->imageRefused($refusal, 'image');
             } catch (RuntimeException $exception) {
                 Log::error('Forum: a post image could not be stored.', ['exception' => $exception->getMessage()]);
 

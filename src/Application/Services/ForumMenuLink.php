@@ -15,7 +15,8 @@ use JsonException;
  * forum:forum.preview; once open, it gets back the visibility it had (what an admin chose for it,
  * kept in the setting `forum_menu_link_before_preview`), or public when nothing was kept. Applying
  * it twice changes nothing. Only the forum's own links (route forum.index, module forum) are
- * touched: a link an admin added by hand is theirs.
+ * touched: a link an admin added by hand is theirs. Nor one whose stored visibility this core does
+ * not know (core#1035).
  */
 final readonly class ForumMenuLink
 {
@@ -52,10 +53,18 @@ final readonly class ForumMenuLink
                 continue;
             }
 
+            $current = $item->visibility();
+
+            // A visibility this core does not know (null) already hides the link from everybody: writing
+            // over it would lose it, and opening the forum would then make the link public
+            if (! $current instanceof MenuVisibility) {
+                continue;
+            }
+
             $id = $item->id()->value;
             if (! $open) {
                 if (! $this->isPreviewOnly($item)) {
-                    $kept[$id] = ['visibility' => $item->visibility()->value, 'permissions' => $item->permissions()];
+                    $kept[$id] = ['visibility' => $current->value, 'permissions' => $item->permissions()];
                     $this->menu->save($this->withVisibility($item, MenuVisibility::Permission, [ForumVisibility::PERMISSION]));
                 }
 

@@ -504,10 +504,10 @@ Lo que el foro guarda de una persona lo exporta y lo borra el core a través de 
 
 | Fuente | Qué cubre | Al borrar |
 |---|---|---|
-| `forum.posts` | Temas y mensajes, versiones anteriores, tiradas, imágenes y las tarjetas de enlaces que solo usaban ellos | Lo que leen los demás se queda, sin su nombre. Lo que no lee nadie se vacía o se borra |
+| `forum.posts` | Temas y mensajes, versiones anteriores, tiradas, imágenes y el nombre que lleve la ficha de una publicación incrustada | Lo que leen los demás se queda, sin su nombre. Lo que no lee nadie se vacía o se borra |
 | `forum.characters` | Personajes y retratos | Los que tienen mensajes se quedan sin descripción ni retrato, retirados y bloqueados. El resto se borra |
 | `forum.activity` | «Me gusta», seguimientos, marcas de lectura y preferencias | Se borra |
-| `forum.reports` | Denuncias que hizo y las que recibieron sus mensajes | Las suyas se borran si están resueltas. Las abiertas siguen, sin decir de quién son ni su comentario. Las recibidas pierden el comentario al resolverse |
+| `forum.reports` | Denuncias que hizo y las que recibieron sus mensajes | Las suyas se borran si están resueltas. Las abiertas siguen, sin decir de quién son ni su comentario. Las recibidas pierden el comentario, y las que estén abiertas, en la tarea diaria cuando se resuelvan |
 | `forum.moderation` | Título, suspensiones y lo que el historial dice de ella | El título se borra. Las suspensiones y el historial se quedan sin sus textos |
 
 - **Los mensajes que se quedan** (`PostsEraser`) son parte de conversaciones ajenas. Se muestran con el nombre anónimo de la web, y también las menciones y las citas. De su texto, del título de sus temas y de las citas que otros hicieron de sus mensajes solo se quitan su dirección de correo y su nombre completo (de dos palabras o más), cambiados por «[dato retirado]».

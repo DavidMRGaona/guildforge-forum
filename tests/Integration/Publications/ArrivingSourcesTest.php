@@ -9,6 +9,7 @@ use App\Application\Publications\Enums\PublicationState;
 use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use App\Domain\Modules\Events\ModuleEnabled;
 use DateTimeImmutable;
+use Illuminate\Process\Factory;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
@@ -87,6 +88,7 @@ final class ArrivingSourcesTest extends ModuleTestCase
     public function test_the_job_runs_the_reconciliation_in_a_fresh_process(): void
     {
         // The worker booted with the modules enabled then: its registry lacks the new sources
+        $this->forgetProcesses();
         Process::fake();
 
         (new SyncPublicationsAfterModuleChangeJob)->handle();
@@ -96,6 +98,7 @@ final class ArrivingSourcesTest extends ModuleTestCase
 
     public function test_a_failing_reconciliation_process_breaks_nothing(): void
     {
+        $this->forgetProcesses();
         Process::fake(['*' => Process::result('', 'boom', 1)]);
 
         (new SyncPublicationsAfterModuleChangeJob)->handle();
@@ -148,6 +151,15 @@ final class ArrivingSourcesTest extends ModuleTestCase
 
         $this->assertNull($this->categories()->findBySystemKey(SystemCategory::GameTables));
         $this->assertNull($this->categories()->findBySystemKey(SystemCategory::Campaigns));
+    }
+
+    /**
+     * Drops the suite's fake and what it recorded while the forum was enabled, so these tests see
+     * their own fake alone.
+     */
+    private function forgetProcesses(): void
+    {
+        Process::swap(new Factory);
     }
 
     private function registerGameTables(): void

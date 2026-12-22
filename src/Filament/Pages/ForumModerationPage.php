@@ -52,6 +52,7 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ReportModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\SuspensionModel;
+use Modules\Forum\Infrastructure\PersonalData\ModerationPersonalDataSource;
 use Throwable;
 
 /**
@@ -634,6 +635,13 @@ final class ForumModerationPage extends Page implements HasTable
         $details = $record->details ?? [];
         $from = $details['from'] ?? null;
         $to = $details['to'] ?? null;
+
+        // The words went with the account they were about (forum#184)
+        if (($details[ModerationPersonalDataSource::ERASED] ?? false) === true
+            && ($to === null && in_array($record->action, [ModerationAction::DiscussionRenamed->value, ModerationAction::TitleChanged->value], true)
+                || str_starts_with($record->action, 'character_'))) {
+            return __('forum::personal_data.moderation.removed_details');
+        }
 
         $text = match ($record->action) {
             ModerationAction::DiscussionRenamed->value => __('forum::messages.moderation.details.renamed', ['from' => (string) $from, 'to' => (string) $to]),

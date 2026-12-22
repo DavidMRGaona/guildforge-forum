@@ -9,74 +9,45 @@ use Modules\Forum\Tests\Support\ErasedTables;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
- * Every table of the module, and every column that points at a person, has a decision about
- * what happens to it when the account is anonymized (core#461). Add a table or a person column
- * and this fails until it is listed in ErasedTables and handled by AccountErasure.
+ * Every column of the module has a decision about the person it may tell of (core#461, forum#184).
+ * Add a table or a column and this fails until ErasedTables says which personal data source
+ * covers it, or why it holds nothing about anybody. Dates, numbers, flags, own ids and references
+ * to other things of the forum need no reason.
  */
 final class AccountDataCoverageTest extends ModuleTestCase
 {
-    private const string PERSON_COLUMN = '/(user|author|owner|reporter|moderator|editor|account)_id$|^(suspended|lifted|resolved)_by$/';
+    private const string FORUM_THING = '/^(id|parent_id|category_id|discussion_id|post_id|character_id|last_post_id|first_post_id|(from|to)_discussion_id|(source|target)_post_id)$/';
+
+    private const string PLAIN_TYPE = '/^(tinyint|smallint|int|integer|bigint|boolean|bool|date|datetime|timestamp)/i';
 
     protected ?string $moduleName = 'forum';
 
     protected bool $autoEnableModule = true;
 
-    public function test_every_table_of_the_module_is_decided(): void
+    public function test_every_column_is_decided_once(): void
     {
-        $tables = array_values(array_filter(
-            array_column(Schema::getTables(), 'name'),
-            static fn (string $name): bool => str_starts_with($name, 'forum_'),
-        ));
         $decided = [
-            ...array_map(static fn (array $pair): string => $pair[0], ErasedTables::columns()),
+            ...array_map(static fn (array $pair): string => "{$pair[0]}.{$pair[1]}", ErasedTables::columns()),
             ...array_keys(ErasedTables::kept()),
-            ...ErasedTables::withoutPeople(),
+            ...array_keys(ErasedTables::written()),
+            ...array_keys(ErasedTables::aboutNobody()),
         ];
+        $this->assertSame($decided, array_values(array_unique($decided)));
 
-        sort($tables);
-        $decided = array_values(array_unique($decided));
-        sort($decided);
-
-        $this->assertSame($tables, $decided, 'A forum table has no decision about the people it holds: add it to ErasedTables');
-    }
-
-    public function test_every_column_that_points_at_a_person_is_decided(): void
-    {
-        $decided = [];
-        foreach (ErasedTables::columns() as [$table, $column]) {
-            $decided[] = "{$table}.{$column}";
-        }
-        foreach (ErasedTables::kept() as $table => $entry) {
-            foreach ($entry['columns'] as $column) {
-                $decided[] = "{$table}.{$column}";
+        $asked = [];
+        foreach (Schema::getTables() as $table) {
+            if (! str_starts_with($table['name'], 'forum_')) {
+                continue;
+            }
+            foreach (Schema::getColumns($table['name']) as $column) {
+                if (preg_match(self::FORUM_THING, $column['name']) !== 1 && preg_match(self::PLAIN_TYPE, $column['type']) !== 1) {
+                    $asked[] = "{$table['name']}.{$column['name']}";
+                }
             }
         }
 
-        $found = [];
-        foreach (ErasedTables::withoutPeople() as $table) {
-            $this->assertSame([], $this->personColumns($table), "{$table} has a person column but is listed as holding none");
-        }
-        foreach (array_unique([...array_map(static fn (array $pair): string => $pair[0], ErasedTables::columns()), ...array_keys(ErasedTables::kept())]) as $table) {
-            foreach ($this->personColumns($table) as $column) {
-                $found[] = "{$table}.{$column}";
-            }
-        }
-
-        sort($found);
-        $decided = array_values(array_unique($decided));
+        sort($asked);
         sort($decided);
-
-        $this->assertSame($found, $decided);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function personColumns(string $table): array
-    {
-        return array_values(array_filter(
-            Schema::getColumnListing($table),
-            static fn (string $column): bool => preg_match(self::PERSON_COLUMN, $column) === 1,
-        ));
+        $this->assertSame($asked, $decided, 'A forum column has no decision about the people it may tell of: add it to ErasedTables');
     }
 }

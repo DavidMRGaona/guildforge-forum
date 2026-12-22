@@ -70,15 +70,20 @@ final readonly class FreshBody
             return;
         }
 
-        $originals = [];
+        /** @var array<string, string|null> $originals what each still says; null for one that is gone since */
+        $originals = array_fill_keys(array_map(static fn (Post $post): string => $post->id()->value, $quoted), null);
         // Read again now that the account is held: before, the erasure might not have been done yet
         foreach ($this->posts->findMany(array_map(static fn (Post $post): PostId => $post->id(), $quoted)) as $post) {
             $originals[$post->id()->value] = $post->body()->plainText;
         }
 
         foreach ($this->renderer->quotationsIn($body->document) as $quotation) {
-            $original = $originals[$quotation['postId']] ?? null;
-            if ($original !== null && ! QuotedWords::areIn($quotation['text'], $original)) {
+            $postId = strtolower($quotation['postId']);
+            if (! array_key_exists($postId, $originals)) {
+                continue;
+            }
+
+            if ($originals[$postId] === null || ! QuotedWords::areIn($quotation['text'], $originals[$postId])) {
                 throw InvalidDocumentException::because(InvalidDocumentException::INVALID_QUOTE, '', 'A quotation does not match the quoted post');
             }
         }

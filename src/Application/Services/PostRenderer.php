@@ -112,15 +112,16 @@ final readonly class PostRenderer
      *
      * @param  array<string, mixed>  $document
      * @param  list<DiceRoll>  $rolls  the document's rolls
+     * @param  array<string, string>  $names  names that take the place of an account's own, by account id
      */
-    public function plainText(array $document, array $rolls): string
+    public function plainText(array $document, array $rolls, array $names = []): string
     {
         $views = [];
         foreach ($rolls as $roll) {
             $views[$roll->id] = RollView::of($roll);
         }
 
-        return $this->renderer->toText($document, new RenderContext(accountNames: $this->accounts->namesOf($this->mentionedIn($document)), rolls: $views));
+        return $this->renderer->toText($document, new RenderContext(accountNames: [...$this->accounts->namesOf($this->mentionedIn($document)), ...$names], rolls: $views));
     }
 
     /**

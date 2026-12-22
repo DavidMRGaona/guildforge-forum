@@ -23,7 +23,6 @@ use App\Application\Search\Contracts\IndexedSearchSourceInterface;
 use App\Application\Security\Services\ContentSecurityPolicySourcesInterface;
 use App\Domain\Activity\Events\ActivityRecorded;
 use App\Domain\Analytics\Enums\UsageEventSource;
-use App\Domain\Events\UserAnonymized;
 use App\Domain\Modules\Events\ModuleEnabled;
 use App\Domain\Modules\Events\ModuleUpdated;
 use App\Domain\Publications\Events\PublicationChanged;
@@ -47,7 +46,6 @@ use Modules\Forum\Application\Content\DocumentSchema;
 use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\AccountHoldsInterface;
-use Modules\Forum\Application\Contracts\AccountEngagementStoreInterface;
 use Modules\Forum\Application\Contracts\CharacterPortraitStorageInterface;
 use Modules\Forum\Application\Contracts\DiscussionCarryOverInterface;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
@@ -60,7 +58,6 @@ use Modules\Forum\Application\Contracts\ForumSettingsInterface;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
 use Modules\Forum\Application\Contracts\HostResolverInterface;
 use Modules\Forum\Application\Contracts\MentionCandidatesInterface;
-use Modules\Forum\Application\Contracts\MentionTextsInterface;
 use Modules\Forum\Application\Contracts\PostImageStorageInterface;
 use Modules\Forum\Application\Contracts\PostLikesInterface;
 use Modules\Forum\Application\Contracts\PostLinksInterface;
@@ -86,6 +83,7 @@ use Modules\Forum\Application\Services\ForumVisibility;
 use Modules\Forum\Application\Services\HiddenRolls;
 use Modules\Forum\Application\Services\ProfileActivity;
 use Modules\Forum\Application\Usage\ForumUsageCategory;
+use Modules\Forum\Console\Commands\CleanErasedAccountsCommand;
 use Modules\Forum\Console\Commands\IndexPostReferencesCommand;
 use Modules\Forum\Console\Commands\PurgeDeletedPostsCommand;
 use Modules\Forum\Console\Commands\SyncPublicationDiscussionsCommand;
@@ -128,7 +126,6 @@ use Modules\Forum\Infrastructure\Knowledge\OffersCampaignsCapability;
 use Modules\Forum\Infrastructure\Knowledge\OffersGameTablesCapability;
 use Modules\Forum\Infrastructure\Knowledge\UsesCharactersCapability;
 use Modules\Forum\Infrastructure\Listeners\ApplyForumAccessToMenuLink;
-use Modules\Forum\Infrastructure\Listeners\ForgetAnonymizedAccount;
 use Modules\Forum\Infrastructure\Listeners\NotifyModeratorsOfReport;
 use Modules\Forum\Infrastructure\Listeners\NotifyPostAuthorOfApproval;
 use Modules\Forum\Infrastructure\Listeners\NotifyUserOfLiftedSuspension;
@@ -158,6 +155,12 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentRedir
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentReportRepository;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentSubjectDiscussionRepository;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories\EloquentSuspensionRepository;
+use Modules\Forum\Infrastructure\PersonalData\AccountPersonalDataSource;
+use Modules\Forum\Infrastructure\PersonalData\ActivityPersonalDataSource;
+use Modules\Forum\Infrastructure\PersonalData\CharactersPersonalDataSource;
+use Modules\Forum\Infrastructure\PersonalData\ModerationPersonalDataSource;
+use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
+use Modules\Forum\Infrastructure\PersonalData\ReportsPersonalDataSource;
 use Modules\Forum\Infrastructure\Profiles\LatestPostsProfileSection;
 use Modules\Forum\Infrastructure\Profiles\PostsProfileStat;
 use Modules\Forum\Infrastructure\Profiles\TopicsProfileStat;
@@ -182,13 +185,11 @@ use Modules\Forum\Infrastructure\Services\CloudinaryPostImageStorage;
 use Modules\Forum\Infrastructure\Services\DiscussionPostLinks;
 use Modules\Forum\Infrastructure\Services\EloquentAccountDirectory;
 use Modules\Forum\Infrastructure\Services\EloquentAccountHolds;
-use Modules\Forum\Infrastructure\Services\EloquentAccountEngagementStore;
 use Modules\Forum\Infrastructure\Services\EloquentDiscussionCarryOver;
 use Modules\Forum\Infrastructure\Services\EloquentDiscussionReads;
 use Modules\Forum\Infrastructure\Services\EloquentFollows;
 use Modules\Forum\Infrastructure\Services\EloquentForumCounters;
 use Modules\Forum\Infrastructure\Services\EloquentMentionCandidates;
-use Modules\Forum\Infrastructure\Services\EloquentMentionTexts;
 use Modules\Forum\Infrastructure\Services\EloquentPostLikes;
 use Modules\Forum\Infrastructure\Services\EloquentSystemAccount;
 use Modules\Forum\Infrastructure\Services\ForumSettings;
@@ -206,6 +207,15 @@ final class ForumServiceProvider extends ModuleServiceProvider
     /**
      * Permission names, stored by the loader as "forum:<name>".
      */
+    /** @var list<class-string<AccountPersonalDataSource>> */
+    public const array PERSONAL_DATA_SOURCES = [
+        PostsPersonalDataSource::class,
+        CharactersPersonalDataSource::class,
+        ActivityPersonalDataSource::class,
+        ReportsPersonalDataSource::class,
+        ModerationPersonalDataSource::class,
+    ];
+
     private const array PERMISSIONS = ['forum.moderate', 'forum.preview', 'categories.manage', 'settings.manage', 'posts.upload_images', 'posts.external_images', 'characters.use'];
 
     /**
@@ -261,8 +271,6 @@ final class ForumServiceProvider extends ModuleServiceProvider
         $this->app->scoped(HiddenRolls::class);
         $this->app->bind(AccountDirectoryInterface::class, EloquentAccountDirectory::class);
         $this->app->bind(AccountHoldsInterface::class, EloquentAccountHolds::class);
-        $this->app->bind(AccountEngagementStoreInterface::class, EloquentAccountEngagementStore::class);
-        $this->app->bind(MentionTextsInterface::class, EloquentMentionTexts::class);
         $this->app->bind(MentionCandidatesInterface::class, EloquentMentionCandidates::class);
         $this->app->bind(PostImageStorageInterface::class, CloudinaryPostImageStorage::class);
         $this->app->bind(ExternalImageCopyRepositoryInterface::class, EloquentExternalImageCopyRepository::class);
@@ -321,7 +329,7 @@ final class ForumServiceProvider extends ModuleServiceProvider
             ->by('forum-author-cards:'.self::requesterKey($request)));
 
         if ($this->app->runningInConsole()) {
-            $this->commands([PurgeDeletedPostsCommand::class, SyncPublicationDiscussionsCommand::class, IndexPostReferencesCommand::class]);
+            $this->commands([PurgeDeletedPostsCommand::class, CleanErasedAccountsCommand::class, SyncPublicationDiscussionsCommand::class, IndexPostReferencesCommand::class]);
         }
 
         // Game tables, campaigns and events get their discussion; each change is checked in the queue
@@ -345,14 +353,12 @@ final class ForumServiceProvider extends ModuleServiceProvider
         Event::listen(ForumUserSuspensionLifted::class, [NotifyUserOfLiftedSuspension::class, 'handle']);
         Event::listen(ForumPostReported::class, [NotifyModeratorsOfReport::class, 'handle']);
 
-        // Accounts (core#461). Anonymizing forgets what only mattered to the person and closes their
-        // characters. Deactivating and restoring need no listener: the forum stores nothing about
-        // them, it asks the account every time (ForumSuspensions::isBarred). A change of name or
-        // avatar (UserProfileUpdated) needs none either: names and avatars are read from the account
-        // when painting and nothing is cached. The one copy of a name,
-        // the plain text of a post that mentions someone, says what was true when it was written,
-        // like a quotation does; only anonymizing writes it again.
-        Event::listen(UserAnonymized::class, [ForgetAnonymizedAccount::class, 'handle']);
+        // Accounts need no listener. Anonymizing one is the core asking the personal data sources
+        // (registerPersonalDataSources()), inside its own transaction. The forum stores nothing about
+        // a deactivated or restored one: it asks the account every time (ForumSuspensions::isBarred).
+        // Nor about a change of name or avatar: both are read from the account when painting. The one
+        // copy of a name, the plain text of a post that mentions someone, says what was true when it
+        // was written, like a quotation does, and only an erasure writes it again.
 
         // The pages may frame the players of the enabled services (core 3.57): the function runs
         // every time the header is built, so it follows the settings
@@ -363,6 +369,8 @@ final class ForumServiceProvider extends ModuleServiceProvider
         // What authors deleted is emptied once its retention has passed
         $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
             $schedule->command('forum:purge-deleted-posts')->dailyAt('04:10')->withoutOverlapping(60);
+            // What is left of accounts already anonymized (forum#184)
+            $schedule->command('forum:clean-erased-accounts')->dailyAt('04:25')->withoutOverlapping(60);
             // What was published before the module was enabled, or a check that got lost
             $schedule->command('forum:sync-publications')->dailyAt('04:40')->withoutOverlapping(60);
         });
@@ -480,6 +488,16 @@ final class ForumServiceProvider extends ModuleServiceProvider
     public function registerProfileStats(): array
     {
         return [PostsProfileStat::class, TopicsProfileStat::class];
+    }
+
+    /**
+     * Everything the forum keeps of a person (forum#184). The nightly cleaning goes over the same ones.
+     *
+     * @return list<class-string<AccountPersonalDataSource>>
+     */
+    public function registerPersonalDataSources(): array
+    {
+        return self::PERSONAL_DATA_SOURCES;
     }
 
     /**

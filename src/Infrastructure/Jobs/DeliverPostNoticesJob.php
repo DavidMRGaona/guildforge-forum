@@ -6,6 +6,7 @@ namespace Modules\Forum\Infrastructure\Jobs;
 
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
@@ -30,7 +31,7 @@ use Throwable;
  * person. It reads the post as it is when the job runs: one hidden or deleted meanwhile tells
  * nobody. Each notice checks again, when delivered, that the person may read it.
  */
-final class DeliverPostNoticesJob implements ShouldQueue
+final class DeliverPostNoticesJob implements ShouldBeEncrypted, ShouldQueue
 {
     use Dispatchable;
     use InteractsWithQueue;

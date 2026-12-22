@@ -23,6 +23,14 @@ interface DiceRollRepositoryInterface
     public function ofPost(PostId $postId): array;
 
     /**
+     * The same for many posts at once.
+     *
+     * @param  list<string>  $postIds
+     * @return array<string, list<DiceRoll>> by post id; a post without rolls is left out
+     */
+    public function ofPosts(array $postIds): array;
+
+    /**
      * The rolls with these ids, wherever they belong.
      *
      * @param  list<string>  $ids

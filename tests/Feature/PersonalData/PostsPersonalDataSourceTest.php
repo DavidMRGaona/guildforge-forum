@@ -1,0 +1,313 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Forum\Tests\Feature\PersonalData;
+
+use App\Application\Media\Services\MediaFileReleaserInterface;
+use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\Services\UserServiceInterface;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DateTimeImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Forum\Application\Services\ForumWriter;
+use Modules\Forum\Domain\Entities\Category;
+use Modules\Forum\Domain\Entities\Discussion;
+use Modules\Forum\Domain\Entities\Post;
+use Modules\Forum\Domain\ValueObjects\PostBody;
+use Modules\Forum\Domain\ValueObjects\PostId;
+use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
+use Modules\Forum\Tests\Support\RecordingFileReleaser;
+use Modules\Forum\Tests\Support\SeedsPersonalData;
+use stdClass;
+use Tests\Support\PersonalData\PersonalDataPerson;
+use Tests\Support\PersonalData\PersonalDataSourceTestCase;
+
+final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
+{
+    use SeedsPersonalData;
+
+    protected ?string $moduleName = 'forum';
+
+    protected function personalDataSource(): PersonalDataSourceInterface
+    {
+        return $this->app->make(PostsPersonalDataSource::class);
+    }
+
+    protected function personalDataTables(): array
+    {
+        return ['forum_posts', 'forum_post_revisions', 'forum_discussions', 'forum_dice_rolls', 'forum_embeds', 'forum_moderation_log'];
+    }
+
+    protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
+    {
+        $id = $this->accountOf($subject);
+        $category = $this->aCategory('c-'.strtolower(Str::random(8)));
+        [$discussion, $opening] = $this->aDiscussion($category, authorId: $id, title: "Mesa de {$person->name()}");
+        $this->aLogEntry(['moderator_id' => $id, 'discussion_id' => $discussion->id()->value, 'details' => json_encode(['discussion_title' => "Mesa de {$person->name()}"])]);
+
+        // Seen by everybody: it stays, without what names the person, however it is written
+        $signed = self::aBody("Un saludo, {$person->name()}. ".trim($person->email));
+        $this->rewrite($opening->id()->value, ['type' => 'doc', 'content' => [
+            ...$signed->document['content'],
+            ['type' => 'paragraph', 'content' => [
+                ['type' => 'text', 'text' => $person->firstName.' '],
+                ['type' => 'text', 'text' => $person->lastName, 'marks' => [['type' => 'bold']]],
+                ['type' => 'text', 'text' => ' escribe', 'marks' => [['type' => 'link', 'attrs' => ['href' => 'mailto:'.$person->normalisedEmail()]]]],
+            ]],
+            ['type' => 'image', 'attrs' => ['origin' => 'upload', 'src' => 'forum/posts/2026/11/0b6f1d7e-3c1a-4f0e-9a51-6f1e2d3c4b5a.webp', 'path' => null, 'alt' => "Foto de {$person->name()}"]],
+            ['type' => 'embed', 'attrs' => ['service' => 'youtube', 'id' => 'v'.strtolower($person->firstName)[1].Str::random(8)]],
+        ]], $signed->plainText);
+
+        // Read by moderation alone: its words go
+        $words = "Llamadme al {$person->phone}, soy {$person->firstName}";
+        foreach (['hidden', 'deleted'] as $status) {
+            $post = $this->aPostOf($id, $discussion, $words);
+            DB::table('forum_posts')->where('id', $post->id()->value)->update(['status' => $status, 'hidden_reason' => $status === 'hidden' ? "{$person->firstName} da su teléfono" : null, 'deleted_at' => $status === 'deleted' ? now() : null]);
+        }
+        $this->aPostOf($id, $discussion, $words, pending: true);
+        $this->aRevision($opening->id()->value, self::aBody($words)->document, $words, $id);
+        DB::table('forum_dice_rolls')->insert(['id' => (string) Str::uuid(), 'post_id' => $opening->id()->value, 'position' => 1, 'expression' => $person->name(), 'error' => 'unreadable', 'rolled_at' => now(), 'rolled_by' => $id]);
+
+        // Other people's: who mentions them, now and before, and who quotes them
+        $mention = ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'mention', 'attrs' => ['id' => $id]]]]]];
+        $mentioning = $this->aReply($discussion, '2026-11-10 20:00:00');
+        $this->rewrite($mentioning->id()->value, $mention, "@{$person->name()}");
+        $this->aRevision($mentioning->id()->value, $mention, "@{$person->name()}");
+        $quote = ['type' => 'doc', 'content' => [['type' => 'postQuote', 'attrs' => ['postId' => $opening->id()->value], 'content' => $signed->document['content']]]];
+        $quoting = $this->aReply($discussion, '2026-11-10 21:00:00');
+        $this->rewrite($quoting->id()->value, $quote, "> {$signed->plainText}");
+        $this->aRevision($quoting->id()->value, $quote, "> {$signed->plainText}");
+        DB::table('forum_post_references')->insert(['source_post_id' => $quoting->id()->value, 'target_post_id' => $opening->id()->value, 'kind' => 'quote']);
+
+        DB::table('forum_embeds')->insert(['id' => (string) Str::uuid(), 'service' => 'youtube', 'embed_id' => Str::random(11), 'available' => true, 'title' => 'Partida', 'author_name' => mb_strtoupper($person->name()), 'fetched_at' => now()]);
+    }
+
+    public function test_what_readers_see_stays_under_the_anonymous_name(): void
+    {
+        [$person, $subject, , $discussion, $opening] = $this->aPersonWithAPost('Quedamos el viernes. Ana Pérez');
+        $quoting = $this->aQuoteOf($opening, $discussion, 'Quedamos el viernes. Ana Pérez');
+
+        app(UserServiceInterface::class)->anonymize($person->id);
+
+        $post = $this->row($opening);
+        $this->assertSame('visible', $post->status);
+        $this->assertSame($person->id, $post->author_id);
+        $this->assertSame('Quedamos el viernes. [dato retirado]', $post->plain_text);
+        $this->assertSame('> Quedamos el viernes. [dato retirado]', $this->row($quoting)->plain_text);
+        $this->assertNull($post->edited_at);
+        $this->assertTrue($this->personalDataSource()->exportFor($subject)->records !== []);
+    }
+
+    public function test_a_public_name_of_one_word_and_words_like_the_name_are_left_alone(): void
+    {
+        $person = UserModel::factory()->create(['name' => 'Ana Sol', 'display_name' => 'Sol', 'email' => 'sol@example.test']);
+        [, $post] = $this->aDiscussion($this->aCategory(), authorId: $person->id);
+        $text = 'Hace sol. Susana Soler y Ana traen dados. No escribáis a marisol@example.test';
+        $this->rewrite($post->id()->value, self::aBody($text)->document, $text);
+
+        $this->erase($person);
+
+        $this->assertSame($text, $this->row($post)->plain_text);
+    }
+
+    public function test_somebody_elses_words_are_only_changed_inside_a_quotation_of_the_person(): void
+    {
+        [$person, , , $discussion, $opening] = $this->aPersonWithAPost('Soy Ana Pérez');
+        $quoting = $this->aReply($discussion, '2026-11-10 21:00:00');
+        $this->rewrite($quoting->id()->value, ['type' => 'doc', 'content' => [
+            ['type' => 'postQuote', 'attrs' => ['postId' => $opening->id()->value], 'content' => self::aBody('Soy Ana Pérez')->document['content']],
+            ...self::aBody('Hola Ana Pérez')->document['content'],
+        ]], "> Soy Ana Pérez\nHola Ana Pérez");
+        DB::table('forum_post_references')->insert(['source_post_id' => $quoting->id()->value, 'target_post_id' => $opening->id()->value, 'kind' => 'quote']);
+
+        $this->erase($person);
+
+        $this->assertSame("> Soy [dato retirado]\nHola Ana Pérez", $this->row($quoting)->plain_text);
+    }
+
+    public function test_what_only_moderation_reads_goes_and_the_numbering_keeps_its_place(): void
+    {
+        [$person, , , $discussion, $opening] = $this->aPersonWithAPost('Hola');
+        $hidden = $this->aPostOf($person->id, $discussion, 'Oculto');
+        $deleted = $this->aPostOf($person->id, $discussion, 'Borrado');
+        $pending = $this->aPostOf($person->id, $discussion, 'Pendiente', pending: true);
+        DB::table('forum_posts')->where('id', $hidden->id()->value)->update(['status' => 'hidden', 'hidden_reason' => 'Fuera de lugar']);
+        DB::table('forum_posts')->where('id', $deleted->id()->value)->update(['status' => 'deleted', 'deleted_at' => '2026-11-12 10:00:00']);
+        $this->aRevision($opening->id()->value, self::aBody('Antes')->document, 'Antes', $person->id);
+        $counters = $this->counters($discussion);
+
+        $this->erase($person);
+
+        foreach ([$hidden, $deleted] as $post) {
+            $row = $this->row($post);
+            $this->assertSame('deleted', $row->status);
+            $this->assertSame('', $row->plain_text);
+            $this->assertSame([], json_decode((string) $row->body, true)['content']);
+            $this->assertNull($row->hidden_reason);
+            $this->assertNotNull($row->content_purged_at);
+            $this->assertSame($post->number()?->value, (int) $row->number);
+        }
+        $this->assertStringStartsWith('2026-11-12', (string) $this->row($deleted)->deleted_at);
+        $this->assertFalse(DB::table('forum_posts')->where('id', $pending->id()->value)->exists());
+        $this->assertSame(0, DB::table('forum_post_revisions')->count());
+        $this->assertSame($counters, $this->counters($discussion));
+    }
+
+    public function test_a_discussion_that_still_awaits_approval_goes(): void
+    {
+        $person = $this->ana();
+        [$waiting] = $this->aDiscussion($this->aCategory(), authorId: $person->id, needsApproval: true);
+
+        $this->erase($person);
+
+        $this->assertFalse(DB::table('forum_discussions')->where('id', $waiting->id()->value)->exists());
+        $this->assertSame(0, DB::table('forum_posts')->count());
+    }
+
+    public function test_a_post_hidden_after_the_account_was_anonymized_is_moderations_to_decide(): void
+    {
+        [$person, $subject, , $discussion] = $this->aPersonWithAPost('Hola');
+        $before = $this->aPostOf($person->id, $discussion, 'Oculto antes');
+        $after = $this->aPostOf($person->id, $discussion, 'Oculto después');
+        DB::table('forum_posts')->where('id', $before->id()->value)->update(['status' => 'hidden', 'updated_at' => '2026-11-12 10:00:00']);
+        DB::table('users')->where('id', $person->id)->update(['anonymized_at' => '2026-11-13 10:00:00']);
+        DB::table('forum_posts')->where('id', $after->id()->value)->update(['status' => 'hidden', 'updated_at' => '2026-11-14 10:00:00']);
+
+        $this->personalDataSource()->eraseFor($subject);
+
+        $this->assertSame('', $this->row($before)->plain_text);
+        $this->assertSame('Oculto después', $this->row($after)->plain_text);
+    }
+
+    public function test_the_images_of_what_goes_are_let_go_and_the_ones_readers_see_stay(): void
+    {
+        $files = new RecordingFileReleaser;
+        $this->app->instance(MediaFileReleaserInterface::class, $files);
+        [$person, , , $discussion, $opening] = $this->aPersonWithAPost('Hola');
+        $hidden = $this->aPostOf($person->id, $discussion, 'Oculto');
+        $this->rewrite($opening->id()->value, $this->anImage('a'), '');
+        $this->rewrite($hidden->id()->value, $this->anImage('b'), '');
+        DB::table('forum_posts')->where('id', $hidden->id()->value)->update(['status' => 'hidden']);
+        $this->aRevision($opening->id()->value, $this->anImage('c'), '', $person->id);
+
+        $this->erase($person);
+
+        $this->assertEqualsCanonicalizing([$this->path('b'), $this->path('c')], $files->released);
+        $this->assertStringContainsString($this->path('a'), (string) json_encode(json_decode((string) $this->row($opening)->body), JSON_UNESCAPED_SLASHES));
+    }
+
+    public function test_the_copy_holds_what_the_person_wrote_whatever_its_state_and_nobody_elses_words_or_names(): void
+    {
+        [$person, $subject, , $discussion, $opening] = $this->aPersonWithAPost('Hola');
+        $other = UserModel::factory()->create(['display_name' => 'Luisito']);
+        $theirs = $this->aReply($discussion, '2026-11-10 19:00:00', text: 'Palabras de Luis');
+        $mine = $this->aPostOf($person->id, $discussion, 'x');
+        $this->rewrite($mine->id()->value, ['type' => 'doc', 'content' => [
+            ['type' => 'postQuote', 'attrs' => ['postId' => $theirs->id()->value], 'content' => self::aBody('Palabras de Luis')->document['content']],
+            ['type' => 'postQuote', 'attrs' => ['postId' => $opening->id()->value], 'content' => self::aBody('Hola')->document['content']],
+            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'De acuerdo con '], ['type' => 'mention', 'attrs' => ['id' => $other->id]]]],
+        ]], 'x');
+        $hidden = $this->aPostOf($person->id, $discussion, 'Oculto por algo');
+        DB::table('forum_posts')->where('id', $hidden->id()->value)->update(['status' => 'hidden', 'hidden_reason' => 'Fuera de lugar']);
+        $this->aPostOf($person->id, $discussion, 'Esperando', pending: true);
+        // Its first version is the person's; moderation wrote the second, and the third is the current one
+        $this->aRevision($opening->id()->value, self::aBody('Primera versión')->document, 'Primera versión', $other->id, 1);
+        $this->aRevision($opening->id()->value, self::aBody('Escrito por la moderación')->document, 'Escrito por la moderación', $person->id, 2);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+        $all = (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE);
+
+        $this->assertSame("[cita de otra persona]\n> Hola\nDe acuerdo con [persona mencionada]", $export->data['posts'][1]['text'] ?? null);
+        foreach (['Oculto por algo', 'Fuera de lugar', 'Esperando', 'Primera versión', 'Sesión del viernes'] as $own) {
+            $this->assertStringContainsString($own, $all);
+        }
+        foreach (['Palabras de Luis', 'Luisito', $other->id, 'Escrito por la moderación'] as $others) {
+            $this->assertStringNotContainsString($others, $all);
+        }
+        $this->assertTrue($export->data['posts'][0]['edited_by_moderation']);
+        $this->assertCount(4, $export->data['posts']);
+    }
+
+    public function test_the_dice_the_person_threw_in_secret_are_told_to_them_alone(): void
+    {
+        [$person, $subject, , $discussion] = $this->aPersonWithAPost('Hola');
+        $body = new PostBody(['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'roll', 'attrs' => ['expression' => '2d6+40', 'reason' => 'Sigilo', 'hidden' => true]]]]]], '');
+        app(ForumWriter::class)->reply($discussion->id(), PostId::generate(), $person->id, $body, new DateTimeImmutable, needsApproval: false);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $total = '= '.DB::table('forum_dice_rolls')->value('total');
+        $this->assertStringContainsString($total, (string) $export->data['posts'][1]['text']);
+        $this->assertStringNotContainsString($total, (string) DB::table('forum_posts')->where('discussion_id', $discussion->id()->value)->where('number', 2)->value('plain_text'));
+    }
+
+    private function ana(): UserModel
+    {
+        return UserModel::factory()->create(['name' => 'Ana Pérez', 'display_name' => 'Anita', 'email' => 'ana@example.test', 'email_verified_at' => now()]);
+    }
+
+    /**
+     * @return array{UserModel, PersonalDataSubject, Category, Discussion, Post}
+     */
+    private function aPersonWithAPost(string $text): array
+    {
+        $person = $this->ana();
+        $category = $this->aCategory();
+        [$discussion, $opening] = $this->aDiscussion($category, authorId: $person->id);
+        $this->rewrite($opening->id()->value, self::aBody($text)->document, $text);
+
+        return [$person, PersonalDataSubject::forAccount($person->id, $person->email), $category, $discussion, $opening];
+    }
+
+    private function aPostOf(string $userId, Discussion $discussion, string $text, bool $pending = false): Post
+    {
+        static $minute = 0;
+        $minute++;
+
+        return app(ForumWriter::class)->reply($discussion->id(), PostId::generate(), $userId, self::aBody($text), new DateTimeImmutable("2026-11-10 22:00:00 +{$minute} minutes"), $pending);
+    }
+
+    private function aQuoteOf(Post $post, Discussion $discussion, string $text): Post
+    {
+        $body = new PostBody(['type' => 'doc', 'content' => [['type' => 'postQuote', 'attrs' => ['postId' => $post->id()->value], 'content' => self::aBody($text)->document['content']]]], "> {$text}");
+
+        return app(ForumWriter::class)->reply($discussion->id(), PostId::generate(), null, $body, new DateTimeImmutable, needsApproval: false);
+    }
+
+    private function erase(UserModel $person): void
+    {
+        DB::transaction(fn () => $this->personalDataSource()->eraseFor(PersonalDataSubject::forAccount($person->id, $person->email)));
+    }
+
+    private function row(Post $post): stdClass
+    {
+        return DB::table('forum_posts')->where('id', $post->id()->value)->sole();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function counters(Discussion $discussion): array
+    {
+        return [
+            ...(array) DB::table('forum_discussions')->where('id', $discussion->id()->value)->first(['post_count', 'last_post_id', 'last_activity_at']),
+            ...(array) DB::table('forum_categories')->where('id', $discussion->categoryId()->value)->first(['discussion_count', 'post_count as category_posts']),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function anImage(string $letter): array
+    {
+        return ['type' => 'doc', 'content' => [['type' => 'image', 'attrs' => ['origin' => 'upload', 'src' => $this->path($letter), 'path' => null, 'alt' => null]]]];
+    }
+
+    private function path(string $letter): string
+    {
+        return 'forum/posts/2026/11/'.str_repeat($letter, 8).'-3c1a-4f0e-9a51-6f1e2d3c4b5a.webp';
+    }
+}

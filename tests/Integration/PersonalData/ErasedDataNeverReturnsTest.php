@@ -76,7 +76,7 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
         $read->hide('Fuera de lugar');
         $posts->save($read);
 
-        $row = DB::table('forum_posts')->where('id', $read->id()->value)->first();
+        $row = DB::table('forum_posts')->where('id', $read->id()->value)->sole();
         $this->assertSame('hidden', $row->status);
         $this->assertSame('Hola @Anónimo', $row->plain_text);
     }
@@ -159,7 +159,7 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
 
         DB::table('forum_reports')->where('id', $id)->update(['reporter_id' => null, 'note' => null]);
         $reports->save($read);
-        $row = DB::table('forum_reports')->where('id', $id)->first();
+        $row = DB::table('forum_reports')->where('id', $id)->sole();
         $this->assertSame('no_action', $row->resolution);
         $this->assertNull($row->reporter_id);
         $this->assertNull($row->note);
@@ -179,7 +179,7 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
         $suspension->lift(null, new DateTimeImmutable);
         $suspensions->save($suspension);
 
-        $row = DB::table('forum_suspensions')->first();
+        $row = DB::table('forum_suspensions')->sole();
         $this->assertSame('Motivo retirado', $row->reason);
         $this->assertNotNull($row->lifted_at);
     }

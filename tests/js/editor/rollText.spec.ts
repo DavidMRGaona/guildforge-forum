@@ -28,7 +28,7 @@ describe('splitting a roll line', () => {
         ['sigilo', '', 'sigilo'],
         ['dado de la suerte', '', 'dado de la suerte'],
         ['', '', ''],
-    ])('reads «%s»', (text, expression, reason) => {
+    ])('reads "%s"', (text, expression, reason) => {
         expect(splitRollText(text)).toEqual({ expression, reason });
     });
 
@@ -55,7 +55,7 @@ describe('the /tirada shortcut', () => {
         expect(rollFromShortcut('/tirada')).toEqual({ expression: '', reason: '', hidden: false });
     });
 
-    it('reads «oculta» right after /tirada as a hidden roll', () => {
+    it('reads "oculta" right after /tirada as a hidden roll', () => {
         expect(rollFromShortcut('/tirada oculta 2d6+3 Ataque')).toEqual({
             expression: '2d6+3',
             reason: 'Ataque',

@@ -67,7 +67,7 @@ function select(wrapper: ReturnType<typeof mount>, text: string): void {
         .flatMap((element) => [...element.childNodes])
         .find((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.includes(text));
     if (!node) {
-        throw new Error(`No text «${text}» in the post`);
+        throw new Error(`No text "${text}" in the post`);
     }
     const start = node.textContent!.indexOf(text);
     const range = document.createRange();

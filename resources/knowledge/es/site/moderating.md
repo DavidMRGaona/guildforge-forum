@@ -32,19 +32,19 @@ Los temas de mesas, campañas y eventos pertenecen a su publicación: se quedan 
 2. Marca los que pasan al tema nuevo. Puedes cambiar de página sin perder lo marcado.
 3. Pulsa **Separar…**, escribe el **Título del tema nuevo**, elige su categoría y confirma con la casilla.
 
-Los mensajes se numeran desde 1 en el tema nuevo, que lo empieza quien escribió el primero de ellos. En el tema original no se renumera nada: queda una marca «mensajes movidos a…» con un enlace. Los enlaces antiguos siguen funcionando.
+Los mensajes se numeran desde 1 en el tema nuevo, que lo empieza quien escribió el primero de ellos. En el tema original no se renumera nada: queda una marca "mensajes movidos a…" con un enlace. Los enlaces antiguos siguen funcionando.
 
 ## Unir un tema a otro
 
 1. Pulsa **Unir a otro tema** y escribe el número del **Tema destino** o su dirección, por ejemplo `42`.
-2. Pulsa **Buscar**: verás «Se unirá a…» y su categoría.
+2. Pulsa **Buscar**: verás "Se unirá a…" y su categoría.
 3. Pulsa **Unir** tras marcar la casilla.
 
-Los mensajes pasan al final del destino y este tema desaparece; sus direcciones antiguas llevan al destino. Quien tenía una respuesta a medias en el tema unido recibe un aviso para publicarla en el otro.
+Los mensajes pasan al final del destino y este tema desaparece. Sus direcciones antiguas llevan al destino. Quien tenía una respuesta a medias en el tema unido recibe un aviso para publicarla en el otro.
 
 ## En un mensaje
 
-- **Ocultar** pone en su lugar «Mensaje oculto por la moderación». Pide un motivo, que ve su autor. **Mostrar** lo devuelve.
+- **Ocultar** pone en su lugar "Mensaje oculto por la moderación". Pide un motivo, que ve su autor. **Mostrar** lo devuelve.
 - **Aprobar** y **Rechazar** aparecen en los mensajes **pendientes de aprobación**. Rechazar borra el mensaje (y su tema, si es el primero) para siempre.
 - **Suspender a su autor** abre un cuadro con el motivo y la duración.
 - **Poner título**, **Cambiar título** y **Quitar título**, solo para quien modera todo el foro, dan a su autor un texto corto (hasta 30 caracteres) que se ve junto a su nombre en todo el foro, salvo cuando escribe como personaje. Cada cambio queda en el historial.
@@ -58,6 +58,6 @@ Los mensajes privados son del sitio, no del foro: la moderación del foro no ve 
 
 ## Si algo no sale bien
 
-- **«No puedes mover el tema a esa categoría»**: solo puedes mover a categorías que moderas, y nunca a las del sistema.
-- **«El tema ya estaba así»**: otra persona lo cambió antes. Recarga la página.
-- **«El tema espera aprobación»**: aprueba o rechaza primero su primer mensaje.
+- **"No puedes mover el tema a esa categoría"**: solo puedes mover a categorías que moderas, y nunca a las del sistema.
+- **"El tema ya estaba así"**: otra persona lo cambió antes. Recarga la página.
+- **"El tema espera aprobación"**: aprueba o rechaza primero su primer mensaje.

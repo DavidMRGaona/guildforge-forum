@@ -25,7 +25,7 @@ export default {
             hidden: 'Oculto',
             startedBy: 'Abierto por {name}',
             replies: 'Respuestas',
-            lastPostOf: 'Último mensaje de «{title}»',
+            lastPostOf: 'Último mensaje de "{title}"',
             unreadCount: 'Sin mensajes nuevos | 1 mensaje sin leer | {count} mensajes sin leer',
             empty: 'No hay temas',
             emptyForum: 'Todavía no se ha abierto ningún tema.',
@@ -90,7 +90,7 @@ export default {
         preferences: {
             tabLabel: 'Foro',
             title: 'Foro',
-            intro: 'Qué temas y categorías sigues. Los avisos llegan a la campana y por correo según la pestaña «Avisos».',
+            intro: 'Qué temas y categorías sigues. Los avisos llegan a la campana y por correo según la pestaña "Avisos".',
             autoFollow: 'Seguir los temas que abro o en los que respondo',
             autoFollowHint:
                 'Te avisamos de cada respuesta nueva en ellos. Puedes cambiarlo en cada tema.',
@@ -159,7 +159,7 @@ export default {
             delete: 'Borrar',
             deleteTitle: 'Borrar el mensaje',
             deleteMessage:
-                'El mensaje dejará de verse y en su lugar quedará «Mensaje borrado». No se puede deshacer.',
+                'El mensaje dejará de verse y en su lugar quedará "Mensaje borrado". No se puede deshacer.',
             pagesTop: 'Páginas del tema',
             pagesBottom: 'Páginas del tema (abajo)',
             first: 'Primera',
@@ -252,7 +252,7 @@ export default {
                 split: 'Separar mensajes',
                 splitChoosing: 'Elige los mensajes que pasan a un tema nuevo',
                 splitChoosingHelp:
-                    'Marca sus casillas; puedes cambiar de página sin perder lo elegido. El primer mensaje se queda.',
+                    'Marca sus casillas. Puedes cambiar de página sin perder lo elegido. El primer mensaje se queda.',
                 splitPick: 'Elegir el mensaje n.º {number}',
                 splitChosen:
                     'Ningún mensaje elegido | 1 mensaje elegido | {count} mensajes elegidos',
@@ -269,7 +269,7 @@ export default {
                 mergeMessage:
                     'Sus mensajes pasarán al final del tema destino y este tema desaparecerá. Sus enlaces llevarán al destino.',
                 mergeLookup: 'Buscar',
-                mergeFound: 'Se unirá a «{title}»',
+                mergeFound: 'Se unirá a "{title}"',
                 mergeFoundIn: 'en {category}',
                 mergeConfirm: 'Unir',
                 mergeConfirmation:
@@ -280,7 +280,7 @@ export default {
                 hide: 'Ocultar',
                 hideTitle: 'Ocultar el mensaje',
                 hideMessage:
-                    'En su lugar quedará «Mensaje oculto por la moderación». Su autor verá el motivo.',
+                    'En su lugar quedará "Mensaje oculto por la moderación". Su autor verá el motivo.',
                 hiddenReason: 'Motivo: {reason}',
                 show: 'Mostrar',
                 approve: 'Aprobar',
@@ -365,7 +365,7 @@ export default {
             title: 'Suspender a {name} en el foro',
             title_self: 'Estás suspendido en el foro',
             message:
-                'Podrá leer, pero no escribir, dar «me gusta» ni denunciar. La suspensión se levanta sola al terminar.',
+                'Podrá leer, pero no escribir, dar "me gusta" ni denunciar. La suspensión se levanta sola al terminar.',
             reason: 'Motivo (lo verá la persona)',
             duration: 'Duración',
             days: '1 día | {n} días',
@@ -388,10 +388,10 @@ export default {
             newPosts: 'Un mensaje nuevo | {count} mensajes nuevos',
             view: 'Ver',
             listChanged: 'Un tema tiene novedades | {count} temas tienen novedades',
-            merged: 'Este tema se ha unido a «{title}».',
+            merged: 'Este tema se ha unido a "{title}".',
             mergedGo: 'Ir al tema',
             mergedReply:
-                'Este tema se ha unido a «{title}» y tu mensaje no se ha publicado. Sigue en el editor: cópialo y publícalo en el otro tema.',
+                'Este tema se ha unido a "{title}" y tu mensaje no se ha publicado. Sigue en el editor: cópialo y publícalo en el otro tema.',
             refreshList: 'Actualizar la lista',
             updated: 'Con novedades',
             unreadFollowed:
@@ -468,7 +468,7 @@ export default {
                 pausedCategory: '{name} (en pausa)',
                 pausedUnknownCategory: 'Categoría sin acceso (en pausa)',
                 pausedHelp:
-                    'Este personaje está en pausa. Elige otra categoría o «Cualquier categoría» para volver a usarlo.',
+                    'Este personaje está en pausa. Elige otra categoría o "Cualquier categoría" para volver a usarlo.',
                 create: 'Crear personaje',
                 save: 'Guardar cambios',
             },
@@ -484,7 +484,7 @@ export default {
                 hiddenAuthor: 'PNJ de la campaña',
                 button: 'PNJ de la campaña',
                 title: 'PNJ de la campaña',
-                intro: 'Personajes que lleva la dirección de la campaña. Cualquiera de la dirección puede escribir como ellos en este espacio. Sus mensajes muestran al PNJ; solo la dirección y la moderación ven qué persona los escribió.',
+                intro: 'Personajes que lleva la dirección de la campaña. Cualquiera de la dirección puede escribir como ellos en este espacio. Sus mensajes muestran al PNJ. Solo la dirección y la moderación ven qué persona los escribió.',
                 off: 'Ahora mismo los personajes están desactivados: no puedes crear PNJ nuevos ni escribir como ellos.',
                 loading: 'Cargando los PNJ…',
                 loadError: 'No se han podido cargar los PNJ.',
@@ -617,7 +617,7 @@ export default {
                 hidden_hint:
                     'Tirada oculta: el resultado solo lo verán quien tira, la moderación y, en una campaña, su dirección. Se puede revelar después, pero no volver a ocultar.',
                 thrown_hidden_hint:
-                    'Ya está tirada y es oculta. Para que la vea todo el mundo, usa «Revelar» en el mensaje.',
+                    'Ya está tirada y es oculta. Para que la vea todo el mundo, usa "Revelar" en el mensaje.',
             },
             mentions: {
                 label: 'Personas que puedes mencionar',

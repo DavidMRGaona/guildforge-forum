@@ -1,7 +1,7 @@
 ---
 id: forum.site.table-topics
 title: El tema de una mesa en el foro
-summary: Cada mesa publicada tiene su tema en «Mesas», con lo que contiene, cómo se actualiza y cuándo se cierra.
+summary: Cada mesa publicada tiene su tema en "Mesas", con lo que contiene, cómo se actualiza y cuándo se cierra.
 category: events-and-games
 audience: site
 order: 100

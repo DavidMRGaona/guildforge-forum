@@ -97,7 +97,7 @@ final class KnowledgeGuidesTest extends ModuleTestCase
         // The panel pages, the editor and the forum's front page each carry one
         $this->assertGreaterThanOrEqual(5, count($used));
         foreach (array_keys($used) as $id) {
-            $this->assertContains($id, $known, "{$used[$id]} points to «{$id}», which has no guide");
+            $this->assertContains($id, $known, "{$used[$id]} points to \"{$id}\", which has no guide");
         }
     }
 

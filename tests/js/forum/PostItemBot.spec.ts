@@ -73,7 +73,7 @@ function mounted(post: ForumPost, titleUrl: string | null = null): VueWrapper {
 }
 
 describe('a post written by a bot', () => {
-    it('draws the «Bot» label next to the name, without a card', () => {
+    it('draws the "Bot" label next to the name, without a card', () => {
         const wrapper = mounted(
             aPost({ authorName: 'Asociación de ejemplo', authorIsBot: true, authorCardUrl: null })
         );

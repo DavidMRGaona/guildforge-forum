@@ -76,7 +76,7 @@ describe('DiscussionFilters', () => {
         );
     });
 
-    it('drops the tag when «Todas» is chosen again', () => {
+    it('drops the tag when "Todas" is chosen again', () => {
         const wrapper = mount(DiscussionFilters, {
             props: { filters: { ...FILTERS, topic: 'game-system.x' } },
         });

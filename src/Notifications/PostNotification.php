@@ -95,7 +95,7 @@ abstract class PostNotification extends Notification implements HasMailCategory,
             ->line(EscapesMarkdown::escape($this->title($notice)).'.');
 
         if ($notice->excerpt !== '') {
-            $mail->line('«'.EscapesMarkdown::escape($notice->excerpt).'»');
+            $mail->line('"'.EscapesMarkdown::escape($notice->excerpt).'"');
         }
 
         return $mail->action(__('forum::messages.notices.mail.action'), $notice->url);

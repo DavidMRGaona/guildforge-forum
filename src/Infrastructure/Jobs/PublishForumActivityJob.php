@@ -110,7 +110,7 @@ final class PublishForumActivityJob implements ShouldQueue
                 $this->publish($activity, PostActivitySource::TYPE, $this->ids);
                 break;
             default:
-                throw new InvalidArgumentException("Unknown forum activity scope «{$this->scope}».");
+                throw new InvalidArgumentException("Unknown forum activity scope \"{$this->scope}\".");
         }
     }
 

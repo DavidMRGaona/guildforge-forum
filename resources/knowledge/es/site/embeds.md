@@ -15,10 +15,10 @@ Puedes poner en un mensaje un vídeo o una publicación de otro servicio. En el 
 ## Incrustar
 
 1. Copia el enlace de la publicación en su servicio.
-2. En el editor, pulsa **Incrustar publicación**, pega el enlace y pulsa **Incrustar**. Verás «Leyendo el enlace…» y después «Publicación de (servicio) incrustada».
+2. En el editor, pulsa **Incrustar publicación**, pega el enlace y pulsa **Incrustar**. Verás "Leyendo el enlace…" y después "Publicación de (servicio) incrustada".
 3. Publica el mensaje.
 
-También puedes pegar el enlace directamente en el mensaje: si es de un servicio admitido, el editor pregunta «¿Quieres incrustar la publicación?». Elige **Incrustar** o **Dejarlo como enlace**.
+También puedes pegar el enlace directamente en el mensaje: si es de un servicio admitido, el editor pregunta "¿Quieres incrustar la publicación?". Elige **Incrustar** o **Dejarlo como enlace**.
 
 El editor te dice qué servicios están activos. Un mensaje puede incrustar hasta 5 publicaciones.
 
@@ -33,6 +33,6 @@ Si no aceptas nada ni pulsas el botón, el contenido del servicio no llega a car
 
 ## Si algo no sale bien
 
-- **«Ese enlace no es una publicación de un servicio que el foro incruste»**: el enlace es de otro tipo de página; déjalo como enlace normal.
-- **«El foro ya no incrusta publicaciones de ese servicio»**: el sitio lo ha desactivado. Los mensajes que ya lo tenían siguen mostrando su tarjeta, pero sin cargar el contenido.
-- **La tarjeta no tiene título**: el servicio no respondió al leer el enlace; vuelve a intentarlo más tarde.
+- **"Ese enlace no es una publicación de un servicio que el foro incruste"**: el enlace es de otro tipo de página. Déjalo como enlace normal.
+- **"El foro ya no incrusta publicaciones de ese servicio"**: el sitio lo ha desactivado. Los mensajes que ya lo tenían siguen mostrando su tarjeta, pero sin cargar el contenido.
+- **La tarjeta no tiene título**: el servicio no respondió al leer el enlace. Vuelve a intentarlo más tarde.

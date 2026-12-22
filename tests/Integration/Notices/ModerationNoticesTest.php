@@ -103,7 +103,7 @@ final class ModerationNoticesTest extends ModuleTestCase
 
         $this->assertSame([PostApprovedNotification::class], array_column($this->mailsTo($this->author), 1));
         $this->assertSame(1, app(SiteNotificationServiceInterface::class)->total($this->author));
-        $this->assertSame('Tu mensaje se ha publicado en «La tumba»', $this->latest($this->author)->title);
+        $this->assertSame('Tu mensaje se ha publicado en "La tumba"', $this->latest($this->author)->title);
         $this->assertStringStartsWith('/foro/t/', $this->latest($this->author)->url);
 
         $this->assertSame([ReplyPostedNotification::class], array_column($this->mailsTo($follower), 1));
@@ -116,7 +116,7 @@ final class ModerationNoticesTest extends ModuleTestCase
 
         $this->moderation()->approve($this->moderator, $first->id());
 
-        $this->assertSame('Tu tema «Nueva campaña» se ha publicado', $this->latest($this->author)->title);
+        $this->assertSame('Tu tema "Nueva campaña" se ha publicado', $this->latest($this->author)->title);
         $this->assertSame(1, app(SiteNotificationServiceInterface::class)->total($this->author));
     }
 
@@ -343,7 +343,7 @@ final class ModerationNoticesTest extends ModuleTestCase
         foreach ([$this->moderator, $roleModerator] as $moderator) {
             $this->assertSame([PostReportedNotification::class], array_column($this->mailsTo($moderator), 1));
             $notice = $this->latest($moderator);
-            $this->assertSame('Han denunciado un mensaje en «La tumba»', $notice->title);
+            $this->assertSame('Han denunciado un mensaje en "La tumba"', $notice->title);
             $this->assertStringContainsString('Ofensivo', (string) $notice->body);
         }
         $this->assertNothingFor($reader);
@@ -383,7 +383,7 @@ final class ModerationNoticesTest extends ModuleTestCase
         $this->assertSame(1, app(SiteNotificationServiceInterface::class)->unreadCount($this->moderator));
         $notice = $this->latest($this->moderator);
         $this->assertSame(2, $notice->count);
-        $this->assertSame('Han denunciado 2 veces un mensaje en «La tumba»', $notice->title);
+        $this->assertSame('Han denunciado 2 veces un mensaje en "La tumba"', $notice->title);
     }
 
     public function test_reports_of_different_posts_do_not_gather(): void

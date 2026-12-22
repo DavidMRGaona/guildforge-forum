@@ -17,7 +17,7 @@ Tienes permiso para subir imágenes a tus mensajes del foro.
 ## Añadir una imagen
 
 1. En el editor, pulsa **Imagen**.
-2. Elige el archivo de tu dispositivo. Verás «Subiendo la imagen…» y después «Imagen añadida».
+2. Elige el archivo de tu dispositivo. Verás "Subiendo la imagen…" y después "Imagen añadida".
 3. Escribe una **Descripción de la imagen** para quien no pueda verla.
 4. Publica el mensaje.
 
@@ -33,5 +33,5 @@ Quien gestiona las imágenes del sitio en el panel solo ve las imágenes de los 
 
 ## Si algo no sale bien
 
-- **«No se ha podido subir la imagen»**: comprueba que es una imagen de un formato admitido y vuelve a intentarlo más tarde.
-- **«Un mensaje puede llevar N imágenes como mucho»**: quita alguna o reparte las imágenes en varios mensajes.
+- **"No se ha podido subir la imagen"**: comprueba que es una imagen de un formato admitido y vuelve a intentarlo más tarde.
+- **"Un mensaje puede llevar N imágenes como mucho"**: quita alguna o reparte las imágenes en varios mensajes.

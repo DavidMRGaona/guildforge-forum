@@ -5,13 +5,17 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Feature\Http;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\Services\ImageOptimizationServiceInterface;
 use App\Infrastructure\Persistence\Eloquent\Models\PermissionModel;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use App\Infrastructure\Services\ImageOptimizationService;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Http\Requests\StorePostImageRequest;
+use Psr\Log\NullLogger;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
@@ -109,6 +113,29 @@ final class PostImageUploadTest extends ModuleTestCase
         }
 
         $this->assertSame([], Storage::disk('images')->allFiles());
+    }
+
+    /**
+     * Core#1096: an image the site cannot store. The editor says why, since trying again would not help.
+     */
+    public function test_an_image_the_site_refuses_says_why(): void
+    {
+        $log = Log::spy();
+        $this->app->bind(ImageOptimizationServiceInterface::class, static fn (): ImageOptimizationServiceInterface => new ImageOptimizationService(new NullLogger));
+        // A flat picture weighs little whatever it measures: its header claims 36 megapixels
+        $file = UploadedFile::fake()->image('mapa.png', 40, 30);
+        $png = (string) file_get_contents($file->getPathname());
+        $large = substr_replace($png, pack('NN', 6000, 6000), 16, 8);
+        $large = substr_replace($large, pack('N', crc32(substr($large, 12, 17))), 29, 4);
+
+        $response = $this->actingAs($this->uploader())
+            ->post('/foro/imagenes', ['image' => UploadedFile::fake()->createWithContent('mapa.png', $large)], ['Accept' => 'application/json']);
+
+        $response->assertUnprocessable()->assertJsonPath('reason', 'image_refused');
+        $this->assertStringContainsString('25 megapíxeles', (string) $response->json('message'));
+        $response->assertJsonValidationErrors('image');
+        $this->assertSame([], Storage::disk('images')->allFiles());
+        $log->shouldNotHaveReceived('error');
     }
 
     public function test_the_formats_and_the_weight_come_from_the_settings(): void

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Http\Controllers;
 
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Log;
@@ -29,6 +30,8 @@ final class ExternalImageController extends Controller
         return $this->respond(function () use ($request): JsonResponse {
             try {
                 $image = $this->importer->import($request->string('url')->toString());
+            } catch (UploadedImageRefusedException $refusal) {
+                return $this->imageRefused($refusal, 'url');
             } catch (RuntimeException $exception) {
                 Log::error('Forum: the copy of an image from another site could not be stored.', ['exception' => $exception->getMessage()]);
 

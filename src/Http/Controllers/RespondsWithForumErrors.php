@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Http\Controllers;
 
+use App\Domain\Media\Exceptions\UploadedImageRefusedException;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Http\JsonResponse;
@@ -70,6 +71,17 @@ trait RespondsWithForumErrors
         } catch (RollRevealException $exception) {
             return response()->json(['message' => __("forum::messages.dice.hidden.errors.{$exception->reason}"), 'reason' => $exception->reason], 409);
         }
+    }
+
+    /**
+     * An image the site cannot store (core#1096): it cannot be read, or has too many pixels. The core says
+     * which and what to do; asking again would not help. Versions of the core before it never throw it.
+     */
+    private function imageRefused(UploadedImageRefusedException $refusal, string $field): JsonResponse
+    {
+        $message = $refusal->userMessage();
+
+        return response()->json(['message' => $message, 'reason' => 'image_refused', 'errors' => [$field => [$message]]], 422);
     }
 
     /**

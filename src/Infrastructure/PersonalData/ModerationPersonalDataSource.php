@@ -9,6 +9,8 @@ use App\Application\PersonalData\DTOs\PersonalDataErasureDTO;
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
+use Closure;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Domain\Enums\ModerationAction;
@@ -24,7 +26,7 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\SuspensionModel;
  * posts were reported is left out too (ReportsPersonalDataSource says so).
  *
  * Erasing deletes the title and takes away the words, not the facts: what was done, when and to which
- * account, which leads to nobody any more. The titles the whole log copies no longer name them.
+ * account, which leads to nobody any more. The titles it copies of their discussions no longer name them.
  * What they did as a moderator stays as it is.
  */
 final class ModerationPersonalDataSource extends AccountPersonalDataSource
@@ -205,7 +207,8 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
 
     /**
      * The log copies titles as they were when something was done, about anybody's posts and after
-     * the discussion itself is gone or renamed: none of them names the person.
+     * the discussion itself is gone or renamed. The ones of the person's discussions no longer name
+     * them; those of other people's are other people's words, as the discussions themselves.
      */
     private function unnameTitles(ErasedPerson $person): void
     {
@@ -213,8 +216,59 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             return;
         }
 
-        foreach (ModerationLogModel::query()->whereNotNull('details')->select(['id', 'details'])->lazyById(self::CHUNK) as $entry) {
-            $details = array_map(static fn (mixed $detail): mixed => is_string($detail) ? $person->redact($detail) : $detail, $entry->details ?? []);
+        [$ids, $numbers] = $this->discussionsOf($person->userId);
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            $this->redactDetails(ModerationLogModel::query()->whereIn('discussion_id', $chunk), ['discussion_title', 'from', 'to'], $person);
+        }
+
+        // Where posts went is told by number and title in the entry of the discussion they left
+        $moves = ModerationLogModel::query()->whereIn('action', [ModerationAction::DiscussionSplit->value, ModerationAction::DiscussionMerged->value]);
+        $this->redactDetails($moves, ['to_title'], $person, static fn (array $details): bool => isset($numbers[(int) ($details['to_number'] ?? 0)]));
+    }
+
+    /**
+     * The discussions the person started: the ones there are, and the ones the log tells were theirs.
+     *
+     * @return array{list<string>, array<int, true>} their ids and their numbers
+     */
+    private function discussionsOf(string $userId): array
+    {
+        $numbers = DB::table('forum_discussions')->where('author_id', $userId)->pluck('number', 'id')->all();
+        $gone = ModerationLogModel::query()
+            ->where('subject_user_id', $userId)
+            ->whereNotNull('discussion_id')
+            ->where(static fn (EloquentBuilder $entry): EloquentBuilder => $entry
+                ->where('action', 'like', 'discussion_%')
+                ->orWhere('action', ModerationAction::PostRejected->value))
+            ->get(['discussion_id', 'action', 'details']);
+        foreach ($gone as $entry) {
+            // A rejected post is about its author, and the discussion was theirs when it went with it
+            if ($entry->action !== ModerationAction::PostRejected->value || ($entry->details['whole_discussion'] ?? false) === true) {
+                $numbers[(string) $entry->discussion_id] ??= $entry->details['discussion_number'] ?? null;
+            }
+        }
+
+        return [array_map(strval(...), array_keys($numbers)), array_fill_keys(array_map(intval(...), array_filter($numbers, is_numeric(...))), true)];
+    }
+
+    /**
+     * @param  EloquentBuilder<ModerationLogModel>  $entries
+     * @param  list<string>  $keys
+     * @param  (Closure(array<string, mixed>): bool)|null  $only
+     */
+    private function redactDetails(EloquentBuilder $entries, array $keys, ErasedPerson $person, ?Closure $only = null): void
+    {
+        foreach ($entries->whereNotNull('details')->select(['id', 'details'])->lazyById(self::CHUNK) as $entry) {
+            $details = $entry->details ?? [];
+            if ($only instanceof Closure && ! $only($details)) {
+                continue;
+            }
+
+            foreach ($keys as $key) {
+                if (is_string($details[$key] ?? null)) {
+                    $details[$key] = $person->redact($details[$key]);
+                }
+            }
             if ($details !== $entry->details) {
                 $entry->update(['details' => $details]);
             }

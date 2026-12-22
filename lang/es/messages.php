@@ -400,6 +400,7 @@ return [
             'last_days' => 'Últimos 30 días',
         ],
         'errors' => [
+            'impersonating' => 'No se puede vaciar un mensaje mientras impersonas.',
             'move_target' => 'No puedes mover el tema a esa categoría.',
             'same_category' => 'El tema ya está en esa categoría.',
             'automatic_discussion' => 'Este tema pertenece a una publicación: se queda como está, sin moverlo, separarlo ni unirlo.',

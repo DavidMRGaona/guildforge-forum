@@ -250,7 +250,7 @@ final class ModerationController extends Controller
             } catch (ModerationRefusedException $exception) {
                 $message = __("forum::messages.moderation.errors.{$exception->reason}");
 
-                return response()->json(['message' => $message, 'reason' => $exception->reason, 'errors' => ['moderation' => [$message]]], 422);
+                return response()->json(['message' => $message, 'reason' => $exception->reason, 'errors' => ['moderation' => [$message]]], $exception->reason === ModerationRefusedException::IMPERSONATING ? 403 : 422);
             }
         });
     }

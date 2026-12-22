@@ -117,17 +117,17 @@ final readonly class PostsEraser
         $embed = (new EmbedNode)->name();
         foreach (PostModel::query()->where('author_id', $person->userId)->select(['id', 'status', 'body', 'content_purged_at', 'updated_at'])->lazyById(self::CHUNK) as $post) {
             $own[strtolower($post->id)] = true;
-            if ($this->isOutOfSight($post, $person)) {
-                $changing[] = $post->id;
-            } elseif ($person->isKnown()) {
-                if ($this->names->redact($post->body, $person) !== $post->body) {
-                    $changing[] = $post->id;
-                }
+            if ($person->isKnown()) {
                 foreach ($this->documents->attributesOf($post->body, [$embed])[$embed] ?? [] as $attributes) {
                     if (is_string($attributes['service'] ?? null) && is_string($attributes['id'] ?? null)) {
                         $cards[$attributes['service'].' '.$attributes['id']] = true;
                     }
                 }
+            }
+            if ($this->isOutOfSight($post, $person)) {
+                $changing[] = $post->id;
+            } elseif ($person->isKnown() && $this->names->redact($post->body, $person) !== $post->body) {
+                $changing[] = $post->id;
             }
         }
 
@@ -354,18 +354,18 @@ final readonly class PostsEraser
 
     /**
      * The card of an embedded post says who wrote it on the other service: no longer when it is
-     * the person, by their full name anywhere or by any name in what they embedded themselves.
+     * the person, in what they embedded themselves. Elsewhere it may be somebody of the same name.
      *
      * @param  array<string, true>  $own  the cards their posts show
      */
     private function unnameCards(ErasedPerson $person, array $own): void
     {
-        if (! $person->isKnown() && $own === []) {
+        if ($own === []) {
             return;
         }
 
         foreach (EmbedCardModel::query()->whereNotNull('author_name')->select(['id', 'service', 'embed_id', 'author_name'])->lazyById(self::CHUNK) as $card) {
-            if ($person->isCalled((string) $card->author_name, isset($own[$card->service.' '.$card->embed_id]))) {
+            if (isset($own[$card->service.' '.$card->embed_id]) && $person->isCalled((string) $card->author_name, evenOneWord: true)) {
                 $card->update(['author_name' => null]);
             }
         }

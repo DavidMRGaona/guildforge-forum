@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Tests\Feature\Http;
 
+use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Application\Media\Services\MediaFileReleaserInterface;
 use App\Domain\Forum\Events\ForumDiscussionStarted;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -307,6 +310,31 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $this->actingAs($partial)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertForbidden();
 
         $this->assertSame('Respuesta', DB::table('forum_posts')->where('id', $reply->id()->value)->value('plain_text'));
+    }
+
+    public function test_nobody_empties_a_post_while_impersonating(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $admin = UserModel::factory()->admin()->create();
+        $this->actingAs($admin);
+        // The mode that lets everything run and saves nothing: what goes is let go outside the database
+        app(ImpersonationServiceInterface::class)->start($admin, $this->moderator, ImpersonationMode::Simulate);
+
+        $this->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])
+            ->assertForbidden()
+            ->assertJsonPath('reason', 'impersonating');
+
+        $this->assertSame('Respuesta', DB::table('forum_posts')->where('id', $reply->id()->value)->value('plain_text'));
+    }
+
+    public function test_emptying_a_post_leaves_a_line_with_ids_alone(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $log = Log::spy();
+
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertOk();
+
+        $log->shouldHaveReceived('info')->once()->with('[Forum] Post emptied for good.', ['actor_id' => $this->moderator->id, 'post_id' => $reply->id()->value]);
     }
 
     public function test_the_page_offers_to_empty_posts_only_to_whoever_moderates_the_whole_forum(): void

@@ -22,6 +22,7 @@ use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Tests\Support\RecordingFileReleaser;
 use Modules\Forum\Tests\Support\SeedsPersonalData;
+use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceTestCase;
@@ -82,7 +83,8 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->aRevision($quoting->id()->value, $quote, "> {$signed->plainText}");
         DB::table('forum_post_references')->insert(['source_post_id' => $quoting->id()->value, 'target_post_id' => $opening->id()->value, 'kind' => 'quote']);
 
-        DB::table('forum_embeds')->insert(['id' => (string) Str::uuid(), 'service' => 'youtube', 'embed_id' => Str::random(11), 'available' => true, 'title' => 'Partida', 'author_name' => mb_strtoupper($person->name()), 'fetched_at' => now()]);
+        $embedded = array_column($this->embedsOf($opening->id()->value), 'id')[0];
+        DB::table('forum_embeds')->insert(['id' => (string) Str::uuid(), 'service' => 'youtube', 'embed_id' => $embedded, 'available' => true, 'title' => 'Partida', 'author_name' => mb_strtoupper($person->name()), 'fetched_at' => now()]);
     }
 
     public function test_what_readers_see_stays_under_the_anonymous_name(): void
@@ -111,6 +113,83 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->erase($person);
 
         $this->assertSame($text, $this->row($post)->plain_text);
+    }
+
+    #[DataProvider('textsOfAna')]
+    public function test_only_her_address_and_full_name_go_whole_and_however_they_are_written(string $text, string $left): void
+    {
+        [$person, , , , $opening] = $this->aPersonWithAPost($text);
+
+        $this->erase($person);
+
+        $this->assertSame($left, $this->row($opening)->plain_text);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function textsOfAna(): iterable
+    {
+        yield 'without accents or capitals' => ['soy ana perez, de siempre', 'soy [dato retirado], de siempre'];
+        yield 'with other accents' => ['ÁNA PÈREZ', '[dato retirado]'];
+        yield 'with the accent apart' => ["Ana Pe\u{0301}rez.", '[dato retirado].'];
+        yield 'address in capitals' => ['Escribid a ANA@Example.test.', 'Escribid a [dato retirado].'];
+        yield 'inside other words' => ['Mariana Pérez y Ana Pérezuela', 'Mariana Pérez y Ana Pérezuela'];
+        yield 'inside another address' => ['mariana@example.test, ana@example.test.org', 'mariana@example.test, ana@example.test.org'];
+        yield 'half of the name' => ['Ana y la señora Pérez', 'Ana y la señora Pérez'];
+        yield 'a web address that holds hers goes whole' => ['Mirad (https://ejemplo.test/alta?para=ana@example.test&ok=1).', 'Mirad ([dato retirado]).'];
+        yield 'a web address that holds her name encoded' => ['En https://ejemplo.test/?q=Ana%20P%C3%A9rez hay fotos', 'En [dato retirado] hay fotos'];
+        yield 'a web address like her name is left whole' => ['En https://ejemplo.test/ana-perez hay fotos', 'En https://ejemplo.test/ana-perez hay fotos'];
+    }
+
+    public function test_nothing_of_somebody_with_the_same_name_changes(): void
+    {
+        [$person, $subject, $category, $discussion, $opening] = $this->aPersonWithAPost('Soy Ana Pérez');
+        $other = UserModel::factory()->create(['name' => 'Ana Pérez', 'display_name' => 'Ana Pérez', 'email' => 'otra@example.test']);
+        [$theirs] = $this->aDiscussion($category, authorId: $other->id, title: 'Mesa de Ana Pérez');
+        $signed = $this->aPostOf($other->id, $theirs, 'Firmado, Ana Pérez');
+        $logged = $this->aLogEntry(['subject_user_id' => $other->id, 'discussion_id' => $theirs->id()->value, 'details' => json_encode(['discussion_title' => 'Mesa de Ana Pérez'])]);
+        DB::table('forum_embeds')->insert(['id' => (string) Str::uuid(), 'service' => 'youtube', 'embed_id' => 'dQw4w9WgXcQ', 'available' => true, 'title' => 'Partida', 'author_name' => 'Ana Pérez', 'fetched_at' => now()]);
+        // The person mentions the other one: a mention is of an account, not of a name
+        $mention = ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'mention', 'attrs' => ['id' => $other->id]], ['type' => 'text', 'text' => ' y Ana Pérez']]]]];
+        $this->rewrite($opening->id()->value, $mention, '@Ana Pérez y Ana Pérez');
+
+        app(UserServiceInterface::class)->anonymize($person->id);
+
+        $this->assertSame('@Ana Pérez y [dato retirado]', $this->row($opening)->plain_text);
+        $this->assertSame('Firmado, Ana Pérez', $this->row($signed)->plain_text);
+        $this->assertSame('Mesa de Ana Pérez', DB::table('forum_discussions')->where('id', $theirs->id()->value)->value('title'));
+        $this->assertStringContainsString('Mesa de Ana', (string) DB::table('forum_moderation_log')->where('id', $logged)->value('details'));
+        $this->assertSame('Ana Pérez', DB::table('forum_embeds')->value('author_name'));
+
+        // Once more, and nothing moves
+        $before = $this->everything();
+        $this->travel(1)->hours();
+        DB::transaction(fn () => $this->personalDataSource()->eraseFor($subject));
+        $this->assertEquals($before, $this->everything());
+    }
+
+    /**
+     * @return array<string, list<object>>
+     */
+    private function everything(): array
+    {
+        $rows = [];
+        foreach (['forum_posts', 'forum_post_revisions', 'forum_discussions', 'forum_embeds', 'forum_dice_rolls'] as $table) {
+            $rows[$table] = array_values(DB::table($table)->orderBy('id')->get()->all());
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function embedsOf(string $postId): array
+    {
+        $body = json_decode((string) DB::table('forum_posts')->where('id', $postId)->value('body'), true);
+
+        return array_values(array_map(static fn (array $node): array => $node['attrs'], array_filter($body['content'], static fn (array $node): bool => $node['type'] === 'embed')));
     }
 
     public function test_somebody_elses_words_are_only_changed_inside_a_quotation_of_the_person(): void

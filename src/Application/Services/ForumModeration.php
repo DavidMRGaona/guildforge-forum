@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Application\Services;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -58,6 +60,7 @@ final readonly class ForumModeration
         private DiscussionAnnouncer $announcer,
         private ReportRepositoryInterface $reports,
         private RedirectRepositoryInterface $redirects,
+        private ImpersonationContextInterface $impersonation,
     ) {}
 
     /** At most this many posts are split off at once */
@@ -424,6 +427,7 @@ final readonly class ForumModeration
      * @throws PostNotFoundException
      * @throws ForumActionDeniedException unless the person moderates the whole forum
      * @throws InvalidPostException while it awaits approval, or once it is empty
+     * @throws ModerationRefusedException while impersonating, even when nothing would be saved
      */
     public function emptyPost(Authenticatable $moderator, PostId $id): Post
     {
@@ -431,14 +435,20 @@ final readonly class ForumModeration
         if (! $this->canEmptyPosts($moderator, $discussion)) {
             throw ForumActionDeniedException::because('empty a post');
         }
+        if ($this->impersonation->isActive()) {
+            throw ModerationRefusedException::impersonating();
+        }
 
-        return DB::transaction(function () use ($moderator, $id, $discussion): Post {
+        $emptied = DB::transaction(function () use ($moderator, $id, $discussion): Post {
             $emptied = $this->writer->emptyPost($id, CarbonImmutable::now());
             $this->logger->record(ModerationAction::PostEmptied, $moderator, $discussion, $emptied);
             $this->settleReports($moderator, $id, ReportResolution::Hidden);
 
             return $emptied;
         });
+        Log::info('[Forum] Post emptied for good.', ['actor_id' => ForumBrowser::accountId($moderator), 'post_id' => $id->value]);
+
+        return $emptied;
     }
 
     /**

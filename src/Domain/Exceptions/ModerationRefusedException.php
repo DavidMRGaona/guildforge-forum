@@ -14,9 +14,16 @@ final class ModerationRefusedException extends RuntimeException
 {
     public const string POST_CHANGED = 'post_changed';
 
+    public const string IMPERSONATING = 'impersonating';
+
     private function __construct(string $message, public readonly string $reason)
     {
         parent::__construct($message);
+    }
+
+    public static function impersonating(): self
+    {
+        return new self('This cannot be done while impersonating.', self::IMPERSONATING);
     }
 
     public static function moveTarget(string $categoryId): self

@@ -16,6 +16,7 @@ use Modules\Forum\Application\Services\ForumWriter;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
+use Modules\Forum\Domain\ValueObjects\DiscussionTitle;
 use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
@@ -244,6 +245,24 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
 
         DB::table('forum_discussions')->where('author_id', $person->id)->update(['title' => 'Título de la moderación', 'title_by_moderation' => true]);
         $this->assertSame([null, null], array_column($this->personalDataSource()->exportFor($subject)->data['posts'], 'discussion_title'));
+    }
+
+    public function test_the_title_moderation_gave_to_a_discussion_split_off_is_not_the_persons(): void
+    {
+        [$person, $subject, $category] = $this->aPersonWithAPost('Hola');
+        [$theirs] = $this->aDiscussion($category, title: 'Charla');
+        $this->aPostOf($person->id, $theirs, 'Un aparte');
+
+        // The person's post opens the new discussion, so they are its author, but they did not name it
+        $split = app(ForumWriter::class)->splitDiscussion($theirs->id(), [2], $category->id(), new DiscussionTitle('Asunto reservado'), new DateTimeImmutable)->discussion;
+        $this->assertSame($person->id, $split->authorId());
+        $this->assertSame(['Sesión del viernes', 'Asunto reservado'], array_column($this->personalDataSource()->exportFor($subject)->data['posts'], 'discussion_title'));
+
+        DB::table('forum_discussions')->update(['is_hidden' => true]);
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertSame(['Sesión del viernes', null], array_column($export->data['posts'], 'discussion_title'));
+        $this->assertStringNotContainsString('Asunto reservado', (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE));
     }
 
     public function test_the_dice_the_person_threw_in_secret_are_told_to_them_alone(): void

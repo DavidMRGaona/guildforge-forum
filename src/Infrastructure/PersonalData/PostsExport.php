@@ -6,6 +6,7 @@ namespace Modules\Forum\Infrastructure\PersonalData;
 
 use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Application\PersonalData\DTOs\PersonalDataRecordDTO;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Content\Nodes\ImageNode;
@@ -52,10 +53,10 @@ final readonly class PostsExport
 
         $started = [];
         $titled = [];
-        $discussions = DiscussionModel::query()->where('author_id', $userId)->orderBy('created_at')->orderBy('id')->get(['id', 'number', 'title', 'title_by_moderation', 'created_at']);
-        $renamed = $this->places->discussions($userId, array_values(array_filter($discussions->where('title_by_moderation', true)->pluck('id')->all(), is_string(...))));
+        $discussions = DiscussionModel::query()->where('author_id', $userId)->orderBy('created_at')->orderBy('id')->get(['id', 'number', 'title', 'created_at']);
+        $named = $this->places->discussions($userId, $this->namedByModeration($userId));
         foreach ($discussions as $discussion) {
-            $place = $renamed[strtolower($discussion->id)] ?? ['number' => $discussion->number, 'title' => $discussion->title];
+            $place = $named[strtolower($discussion->id)] ?? ['number' => $discussion->number, 'title' => $discussion->title];
             $titled[strtolower($discussion->id)] = $place;
             $data['discussions'][] = ['number' => $place['number'], 'title' => $place['title'], 'started_at' => $this->text->iso($discussion->created_at)];
             PersonalDataText::add($started, PlaceNames::label($place), $this->text->when($discussion->created_at));
@@ -74,6 +75,29 @@ final readonly class PostsExport
         }
 
         return $records === [] ? PersonalDataExportDTO::nothing() : new PersonalDataExportDTO($data, $records);
+    }
+
+    /**
+     * The person's discussions whose title is not theirs: the ones moderation renamed, and the ones
+     * it split off from another. Those open with a post that left another discussion, and no others
+     * do: a merge adds posts after the ones there were, and a first post is never split off.
+     *
+     * @return list<string>
+     */
+    private function namedByModeration(string $userId): array
+    {
+        $ids = DB::table('forum_discussions as discussions')
+            ->where('discussions.author_id', $userId)
+            ->where(static fn (Builder $named): Builder => $named
+                ->where('discussions.title_by_moderation', true)
+                ->orWhereExists(static fn (Builder $split): Builder => $split
+                    ->from('forum_posts as posts')
+                    ->join('forum_post_redirects as redirects', 'redirects.post_id', '=', 'posts.id')
+                    ->whereColumn('posts.discussion_id', 'discussions.id')
+                    ->where('posts.number', 1)))
+            ->pluck('discussions.id');
+
+        return array_values(array_filter($ids->all(), is_string(...)));
     }
 
     /**

@@ -340,6 +340,8 @@ return [
             'posts' => ':count mensajes',
             'split' => '{1} Mensaje :numbers a ":title" (tema :number)|[2,*] :count mensajes (:numbers) a ":title" (tema :number)',
             'merged' => '{1} 1 mensaje a ":title" (tema :number)|[2,*] :count mensajes a ":title" (tema :number)',
+            'split_untitled' => '{1} Mensaje :numbers al tema :number|[2,*] :count mensajes (:numbers) al tema :number',
+            'merged_untitled' => '{1} 1 mensaje al tema :number|[2,*] :count mensajes al tema :number',
             'whole_discussion' => 'Con el tema entero',
             'post_number' => 'Mensaje :number',
             'resolved' => ':resolution (:count denuncias)',

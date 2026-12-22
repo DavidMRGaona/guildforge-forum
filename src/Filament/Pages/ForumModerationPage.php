@@ -643,16 +643,18 @@ final class ForumModerationPage extends Page implements HasTable
             return __('forum::personal_data.moderation.removed_details');
         }
 
+        $untitled = is_string($details['to_title'] ?? null) ? '' : '_untitled';
+
         $text = match ($record->action) {
             ModerationAction::DiscussionRenamed->value => __('forum::messages.moderation.details.renamed', ['from' => (string) $from, 'to' => (string) $to]),
             ModerationAction::DiscussionMoved->value => __('forum::messages.moderation.details.moved', ['from' => (string) $from, 'to' => (string) $to]),
             ModerationAction::DiscussionDeleted->value => __('forum::messages.moderation.details.posts', ['count' => (int) ($details['posts'] ?? 0)]),
-            ModerationAction::DiscussionSplit->value => trans_choice('forum::messages.moderation.details.split', (int) ($details['posts'] ?? 0), [
+            ModerationAction::DiscussionSplit->value => trans_choice('forum::messages.moderation.details.split'.$untitled, (int) ($details['posts'] ?? 0), [
                 'numbers' => (string) ($details['numbers'] ?? ''),
                 'title' => (string) ($details['to_title'] ?? ''),
                 'number' => (string) ($details['to_number'] ?? ''),
             ]),
-            ModerationAction::DiscussionMerged->value => trans_choice('forum::messages.moderation.details.merged', (int) ($details['posts'] ?? 0), [
+            ModerationAction::DiscussionMerged->value => trans_choice('forum::messages.moderation.details.merged'.$untitled, (int) ($details['posts'] ?? 0), [
                 'title' => (string) ($details['to_title'] ?? ''),
                 'number' => (string) ($details['to_number'] ?? ''),
             ]),

@@ -159,7 +159,7 @@ Modera un tema quien tiene `forum:forum.moderate` (todo el foro) o modera su cat
   - Cerrar, ocultar, mover, separar, unir y borrar admiten un motivo, que queda en el historial.
 - **En cada mensaje** (menú «Moderar» de su pie): ocultar con un motivo (300 caracteres), que leen su autor y la moderación, y mostrar; aprobar o rechazar lo pendiente (rechazar borra el mensaje y pide marcar una casilla). La moderación edita también los mensajes ajenos con el editor de siempre; la versión anterior queda en el historial del mensaje.
   - **Vaciar para siempre** (solo quien modera todo el foro, con diálogo y casilla que comprueba también el servidor) es para los datos personales: borra en el momento el texto, las versiones anteriores, las tiradas y las imágenes, sin los 30 días de un mensaje borrado, y deja «Mensaje borrado». El historial solo dice que se hizo. El diálogo avisa de cuántos mensajes lo citan o le responden, porque una cita guarda su propia copia del texto.
-  - Si el mensaje cambió desde que se abrió el editor (`version`), guardar responde 409 y no pisa nada: así una edición a medias no devuelve lo que otra persona acaba de quitar.
+  - Al editar un mensaje de una cuenta anonimizada, si cambió desde que se abrió el editor (`version`), guardar responde 409: un editor abierto antes devolvería lo que el borrado acaba de quitar. En los demás mensajes gana, como siempre, la última edición.
 - **Lo que hace la moderación es suyo** y el foro nunca lo deshace:
   - un tema que cierra la moderación no lo reabre el foro (`closed_by_system` se borra al cerrarlo a mano);
   - un título que pone la moderación ya no sigue al de la publicación (`title_by_moderation`);
@@ -178,7 +178,7 @@ Modera un tema quien tiene `forum:forum.moderate` (todo el foro) o modera su cat
   - Si no se pueden leer las suspensiones, nadie escribe (falla cerrada).
   - Al suspender se lanza `ForumUserSuspended` (tras guardarse), al levantarla a mano mientras seguía en vigor, `ForumUserSuspensionLifted` (una que termina sola no avisa), y al aprobar un mensaje, `ForumPostApproved`, para los avisos.
 - **Página «Moderación»** del foro (`/foro/moderacion`, enlace en la portada y en cada tema para quien modera algo): las denuncias pendientes y lo que espera aprobación en las categorías que la persona modera, para resolverlo sin el panel. Quien no modera nada recibe 404.
-- **Historial** (`forum_moderation_log`): quién hizo qué, a quién, dónde, cuándo y por qué. Solo se añaden filas: nadie lo cambia ni lo borra desde el foro ni desde el panel. Guarda el título y el número del tema, así que se lee aunque el tema ya no exista. Al anonimizar una cuenta, las filas sobre ella se quedan con la acción, la fecha y quién la hizo, sin los textos («Textos retirados al anonimizar la cuenta»).
+- **Historial** (`forum_moderation_log`): quién hizo qué, a quién, dónde, cuándo y por qué. Solo se añaden filas: nadie lo cambia ni lo borra desde el foro ni desde el panel. Guarda el título y el número del tema, así que se lee aunque el tema ya no exista. Al anonimizar una cuenta, las filas sobre ella se quedan con la acción, la fecha y quién la hizo, sin el motivo ni los demás textos sobre ella (en renombrados, títulos y personajes, los detalles dicen «Textos retirados al anonimizar la cuenta»).
 
 ### Endpoints de moderación (JSON, con sesión, 60 por minuto)
 

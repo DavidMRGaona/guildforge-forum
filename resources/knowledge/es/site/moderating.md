@@ -72,5 +72,5 @@ Los mensajes privados son del sitio, no del foro: la moderación del foro no ve 
 
 - **"No puedes mover el tema a esa categoría"**: solo puedes mover a categorías que moderas, y nunca a las del sistema.
 - **"El tema ya estaba así"**: otra persona lo cambió antes. Recarga la página.
-- **"El mensaje ha cambiado desde que lo abriste"**: su autor u otra persona lo editó, lo borró o lo vació mientras tenías el editor abierto. Recarga la página para partir de lo que hay ahora.
+- **"El mensaje ha cambiado desde que lo abriste"**: la cuenta de su autor se anonimizó, o alguien editó un mensaje suyo, mientras tenías el editor abierto. Recarga la página para partir de lo que hay ahora.
 - **"El tema espera aprobación"**: aprueba o rechaza primero su primer mensaje.

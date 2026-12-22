@@ -12,6 +12,8 @@ use RuntimeException;
  */
 final class ModerationRefusedException extends RuntimeException
 {
+    public const string POST_CHANGED = 'post_changed';
+
     private function __construct(string $message, public readonly string $reason)
     {
         parent::__construct($message);
@@ -60,6 +62,11 @@ final class ModerationRefusedException extends RuntimeException
     public static function awaitingApproval(string $discussionId): self
     {
         return new self("Discussion {$discussionId} is awaiting approval: approve or reject its first post.", 'awaiting_approval');
+    }
+
+    public static function postChanged(string $postId): self
+    {
+        return new self("Post {$postId} is not what the editor opened any more.", self::POST_CHANGED);
     }
 
     public static function notTitleable(string $id): self

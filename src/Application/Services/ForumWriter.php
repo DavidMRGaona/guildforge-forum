@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Content\DocumentReferences;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\DiscussionCarryOverInterface;
 use Modules\Forum\Application\Contracts\ForumCountersInterface;
 use Modules\Forum\Application\Contracts\ForumLiveSignalsInterface;
@@ -71,6 +72,9 @@ final readonly class ForumWriter
         private CharacterRepositoryInterface $characters,
         private ForumLiveSignalsInterface $live,
         private PostReferenceRepositoryInterface $references,
+        private FreshBody $fresh,
+        private AccountHoldsInterface $accounts,
+        private PostRenderer $renderer,
     ) {}
 
     /**
@@ -85,6 +89,7 @@ final readonly class ForumWriter
         for ($attempt = 1; ; $attempt++) {
             try {
                 $post = DB::transaction(function () use ($discussion, $firstPostId, $body, $needsApproval, $characterId): Post {
+                    $body = $this->fresh->settle($body, $discussion->authorId());
                     $this->categories->lockForWrite($discussion->categoryId());
 
                     // Numbered on a copy: a failed attempt leaves the caller's discussion as it was
@@ -132,6 +137,7 @@ final readonly class ForumWriter
     public function reply(DiscussionId $discussionId, PostId $postId, ?string $authorId, PostBody $body, DateTimeImmutable $at, bool $needsApproval, ?CharacterId $characterId = null): Post
     {
         return $this->withTargetsTold($this->announced(DB::transaction(function () use ($discussionId, $postId, $authorId, $body, $at, $needsApproval, $characterId): Post {
+            $body = $this->fresh->settle($body, $authorId);
             $discussion = $this->lockDiscussion($discussionId);
 
             $rolled = $this->rolls->settle($postId, $body, editing: false, at: $at, rolledBy: $authorId);
@@ -227,18 +233,25 @@ final readonly class ForumWriter
      *
      * @param  string|null  $editorId  who edits it: its author, or a moderator
      * @param  SpeakerChoice|null  $speaker  who it speaks as from now on (checked before); null keeps it
+     * @param  string|null  $basedOn  the fingerprint of the body the editor opened. Asked for in the posts of an erased account, where an old form would give back what the erasure took away (forum#184)
      *
      * @throws PostNotFoundException
      * @throws InvalidPostException once its author deleted it
+     * @throws ModerationRefusedException when the author was erased and the editor opened another version
      */
-    public function editPost(PostId $postId, PostBody $body, ?string $editorId, DateTimeImmutable $at, ?SpeakerChoice $speaker = null): Post
+    public function editPost(PostId $postId, PostBody $body, ?string $editorId, DateTimeImmutable $at, ?SpeakerChoice $speaker = null, ?string $basedOn = null): Post
     {
         $replaced = null;
         $pointedAt = [];
-        $post = DB::transaction(function () use ($postId, $body, $editorId, $at, $speaker, &$replaced, &$pointedAt): Post {
+        $post = DB::transaction(function () use ($postId, $body, $editorId, $at, $speaker, $basedOn, &$replaced, &$pointedAt): Post {
+            $body = $this->fresh->settle($body, $editorId);
+            $authorErased = $this->accounts->hold([$this->posts->findOrFail($postId)->authorId()]) !== [];
             $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
 
             $post = $this->posts->findOrFail($postId);
+            if ($authorErased && $basedOn !== $post->body()->fingerprint()) {
+                throw ModerationRefusedException::postChanged($postId->value);
+            }
             $characterId = $speaker instanceof SpeakerChoice && ! $speaker->keep ? $speaker->characterId : $post->characterId();
             // Its rolls first: the ones it already has are kept, new ones are thrown once
             $rolled = $this->rolls->settle($postId, $body, editing: true, at: $at, rolledBy: $editorId);
@@ -270,6 +283,30 @@ final readonly class ForumWriter
         }
 
         return $post;
+    }
+
+    /**
+     * Writes the plain text of a post again from its document and its rolls, as they are under the
+     * lock, once the change is made (a roll revealed). The post is not edited: no version, no edit mark.
+     *
+     * @param  Closure(): void  $change
+     *
+     * @throws PostNotFoundException
+     */
+    public function changePlainText(PostId $postId, Closure $change): Post
+    {
+        return DB::transaction(function () use ($postId, $change): Post {
+            // Whoever it mentions is held first, so the names read below are the ones that stay
+            $this->accounts->hold(DocumentReferences::of($this->posts->findOrFail($postId)->body())->mentionedAccountIds);
+            $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
+
+            $change();
+            $post = $this->posts->findOrFail($postId);
+            $this->posts->replacePlainText($postId, $this->renderer->plainText($post->body()->document, $this->rolls->shownIn($postId)));
+            $this->live->postChanged($post);
+
+            return $this->posts->findOrFail($postId);
+        }, self::ATTEMPTS);
     }
 
     /**

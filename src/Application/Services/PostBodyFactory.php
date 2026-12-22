@@ -114,7 +114,7 @@ final readonly class PostBodyFactory
 
         foreach ($this->renderer->quotations($document) as $quotation) {
             $original = $readable[$quotation['postId']] ?? null;
-            if (! $original instanceof Post || ! str_contains($this->words($original->body()->plainText), $this->words($quotation['text']))) {
+            if (! $original instanceof Post || ! QuotedWords::areIn($quotation['text'], $original->body()->plainText)) {
                 throw InvalidDocumentException::because(InvalidDocumentException::INVALID_QUOTE, '', 'A quotation does not match the quoted post');
             }
         }
@@ -147,10 +147,5 @@ final readonly class PostBodyFactory
         if ($readable !== count($postIds)) {
             throw InvalidDocumentException::because(InvalidDocumentException::UNKNOWN_POST, '', 'A referenced post cannot be read');
         }
-    }
-
-    private function words(string $text): string
-    {
-        return mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', $text) ?? '');
     }
 }

@@ -50,6 +50,13 @@ final class EloquentCharacterRepository implements CharacterRepositoryInterface
         return $this->find($id) ?? throw CharacterNotFoundException::withId($id->value);
     }
 
+    public function findForUpdate(CharacterId $id): Character
+    {
+        $model = CharacterModel::query()->whereKey($id->value)->lockForUpdate()->first();
+
+        return $model instanceof CharacterModel ? $this->toEntity($model) : throw CharacterNotFoundException::withId($id->value);
+    }
+
     public function findMany(array $ids): array
     {
         if ($ids === []) {

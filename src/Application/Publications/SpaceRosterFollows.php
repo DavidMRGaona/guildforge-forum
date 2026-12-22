@@ -8,6 +8,8 @@ use App\Application\Publications\Contracts\PublicationRosterInterface;
 use App\Application\Publications\DTOs\PublicationRosterDTO;
 use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\Contracts\ForumNoticesInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
@@ -34,6 +36,7 @@ final readonly class SpaceRosterFollows
         private FollowsInterface $follows,
         private ForumNoticesInterface $notices,
         private SystemAccountInterface $systemAccount,
+        private AccountHoldsInterface $holds,
     ) {}
 
     /**
@@ -81,7 +84,14 @@ final readonly class SpaceRosterFollows
                 continue;
             }
 
-            if (! $space->isReadOnly() && $this->follows->followCategory($accountId, $space->id(), CategoryFollowOrigin::Roster, $now)) {
+            if ($space->isReadOnly()) {
+                continue;
+            }
+
+            // A roster may still name an account erased since: nothing is followed for it
+            $follows = DB::transaction(fn (): bool => $this->holds->hold([$accountId]) === []
+                && $this->follows->followCategory($accountId, $space->id(), CategoryFollowOrigin::Roster, $now));
+            if ($follows) {
                 $this->notices->addedToSpace($space->id(), $accountId);
             }
         }

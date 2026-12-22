@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\Forum\Application\Services;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\DTOs\CharacterInputDTO;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Character;
@@ -36,6 +38,7 @@ final readonly class CharacterService
         private CharacterRules $rules,
         private CharacterPortraitUploader $portraits,
         private ModerationLogger $logger,
+        private AccountHoldsInterface $holds,
     ) {}
 
     /**
@@ -136,17 +139,18 @@ final readonly class CharacterService
 
         $categoryId = $owner ? $this->bindableCategory($actor, $input->categoryId, $character->categoryId()) : $character->categoryId();
         $now = CarbonImmutable::now();
-        $character->change($input->name, $input->description, $categoryId, $now);
+        $portrait = $input->portrait === null ? null : $this->portraits->upload($input->portrait);
 
-        if ($input->portrait !== null) {
-            $character->changePortrait($this->portraits->upload($input->portrait), $now);
-        } elseif ($input->removePortrait) {
-            $character->changePortrait(null, $now);
-        }
+        return $this->changeLogged($actor, $character->id(), ModerationAction::CharacterEdited, static function (Character $character, bool $ownerErased) use ($input, $categoryId, $portrait, $now): void {
+            // Of an erased account only the name is left: a form opened before does not give the rest back
+            $character->change($input->name, $ownerErased ? null : $input->description, $categoryId, $now);
 
-        $this->saveLogged($actor, $character, ModerationAction::CharacterEdited);
-
-        return $character;
+            if ($portrait !== null && ! $ownerErased) {
+                $character->changePortrait($portrait, $now);
+            } elseif ($input->removePortrait) {
+                $character->changePortrait(null, $now);
+            }
+        });
     }
 
     /**
@@ -160,10 +164,9 @@ final readonly class CharacterService
     {
         $character = $this->manageable($actor, $id);
         // Retired by someone who does not direct its campaign, a shared one stays retired for the directors
-        $character->retire(CarbonImmutable::now(), byModeration: $character->isNpc() ? ! $this->rules->leads($actor, $character) : ! $this->rules->owns($actor, $character));
-        $this->saveLogged($actor, $character, ModerationAction::CharacterRetired);
+        $byModeration = $character->isNpc() ? ! $this->rules->leads($actor, $character) : ! $this->rules->owns($actor, $character);
 
-        return $character;
+        return $this->changeLogged($actor, $character->id(), ModerationAction::CharacterRetired, static fn (Character $character) => $character->retire(CarbonImmutable::now(), $byModeration));
     }
 
     /**
@@ -179,10 +182,7 @@ final readonly class CharacterService
             throw ForumActionDeniedException::because('bring characters back');
         }
 
-        $character->restore(CarbonImmutable::now(), byModeration: $moderates);
-        $this->saveLogged($actor, $character, ModerationAction::CharacterRestored);
-
-        return $character;
+        return $this->changeLogged($actor, $character->id(), ModerationAction::CharacterRestored, static fn (Character $character) => $character->restore(CarbonImmutable::now(), $moderates));
     }
 
     /**
@@ -209,14 +209,25 @@ final readonly class CharacterService
     }
 
     /**
-     * Saves the character and, when moderation changed it (not its owner), logs what was done
-     * in the same transaction.
+     * Changes the character as it is under the lock, its owner's account held first, so what an
+     * erasure took away since it was read is not written back (forum#184). When moderation changed
+     * it (not its owner), what was done is logged in the same transaction.
+     *
+     * @param  Closure(Character, bool): void  $change  the character, and whether its owner was erased
+     *
+     * @throws CharacterNotFoundException when it was deleted meanwhile
      */
-    private function saveLogged(Authenticatable $actor, Character $character, ModerationAction $action): void
+    private function changeLogged(Authenticatable $actor, CharacterId $id, ModerationAction $action, Closure $change): Character
     {
-        DB::transaction(function () use ($actor, $character, $action): void {
+        return DB::transaction(function () use ($actor, $id, $action, $change): Character {
+            $ownerErased = $this->holds->hold([$this->characters->findOrFail($id)->ownerId()]) !== [];
+            $character = $this->characters->findForUpdate($id);
+            $change($character, $ownerErased);
+
             $this->characters->save($character);
             $this->logIfModeration($actor, $character, $action);
+
+            return $character;
         });
     }
 

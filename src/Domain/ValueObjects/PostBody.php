@@ -47,6 +47,14 @@ final readonly class PostBody
     }
 
     /**
+     * Tells one document from another: what an editor sends back to say which version it opened.
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', (string) json_encode($this->document, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
      * Whether both hold the same document (the plain text follows from it).
      */
     public function sameDocumentAs(self $other): bool

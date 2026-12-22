@@ -407,6 +407,7 @@ return [
             'title' => 'El título debe tener entre 3 y 120 caracteres.',
             'reason' => 'El motivo es demasiado largo.',
             'awaiting_approval' => 'El tema espera aprobación: primero aprueba o rechaza su primer mensaje.',
+            'post_changed' => 'El mensaje ha cambiado desde que lo abriste. Recarga la página y vuelve a editarlo.',
             'not_titleable' => 'No se puede poner título a esta persona: su cuenta ya no está activa o es la cuenta del foro.',
             'title_invalid' => 'El título debe ser una sola línea de 30 caracteres como mucho.',
             'not_suspendable' => 'No se puede suspender a esta persona: no existe, eres tú o es la cuenta del foro. A quien modera todo el foro solo lo suspende la administración.',

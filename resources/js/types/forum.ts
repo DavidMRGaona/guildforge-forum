@@ -157,6 +157,8 @@ export interface ForumPost {
     canDelete: boolean;
     /** The stored document, only for posts the reader may edit */
     document: JSONContent | null;
+    /** Which version of it that is, sent back with the edit */
+    version?: string | null;
     updateUrl: string | null;
     deleteUrl: string | null;
     likes: ForumPostLikes;

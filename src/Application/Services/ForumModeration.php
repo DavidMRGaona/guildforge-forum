@@ -408,13 +408,6 @@ final readonly class ForumModeration
     }
 
     /**
-     * Replaces what someone else's post says; the version it replaces stays in its history.
-     *
-     * @throws PostNotFoundException
-     * @throws ForumActionDeniedException
-     * @throws InvalidPostException once its author deleted it
-     */
-    /**
      * Checks the person may edit the post as its moderator, before anything is built from what
      * they sent: an answer about the body must never tell them about a post they may not edit.
      *
@@ -426,12 +419,22 @@ final readonly class ForumModeration
         $this->moderatedPost($moderator, $id);
     }
 
-    public function editPost(Authenticatable $moderator, PostId $id, PostBody $body): Post
+    /**
+     * Replaces what someone else's post says; the version it replaces stays in its history.
+     *
+     * @param  string|null  $basedOn  the fingerprint of the body the moderator opened (see ForumWriter::editPost())
+     *
+     * @throws PostNotFoundException
+     * @throws ForumActionDeniedException
+     * @throws InvalidPostException once its author deleted it
+     * @throws ModerationRefusedException when the author was erased and the moderator opened another version
+     */
+    public function editPost(Authenticatable $moderator, PostId $id, PostBody $body, ?string $basedOn = null): Post
     {
         [$post, $discussion] = $this->moderatedPost($moderator, $id);
 
-        return DB::transaction(function () use ($moderator, $id, $body, $post, $discussion): Post {
-            $edited = $this->writer->editPost($id, $body, ForumBrowser::accountId($moderator), CarbonImmutable::now());
+        return DB::transaction(function () use ($moderator, $id, $body, $basedOn, $post, $discussion): Post {
+            $edited = $this->writer->editPost($id, $body, ForumBrowser::accountId($moderator), CarbonImmutable::now(), basedOn: $basedOn);
 
             // The same document again changes nothing, and logs nothing
             if (! $post->body()->sameDocumentAs($edited->body())) {

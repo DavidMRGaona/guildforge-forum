@@ -11,6 +11,7 @@ use DateTimeImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Domain\Entities\Suspension;
 use Modules\Forum\Domain\Enums\ModerationAction;
@@ -42,6 +43,7 @@ final readonly class SuspensionService
         private SystemAccountInterface $systemAccount,
         private ForumSuspensions $current,
         private ModerationLogger $logger,
+        private AccountHoldsInterface $holds,
     ) {}
 
     /**
@@ -89,6 +91,11 @@ final readonly class SuspensionService
         $suspension = new Suspension(SuspensionId::generate(), $userId, ForumBrowser::accountId($moderator), $reason, $now, $endsAt);
 
         DB::transaction(function () use ($moderator, $suspension, $userId, $now): void {
+            // Erased since it was read above: nothing is written about it any more
+            if ($this->holds->hold([$userId]) !== []) {
+                throw ModerationRefusedException::notSuspendable($userId);
+            }
+
             $replaced = $this->suspensions->activeFor($userId, $now);
             if ($replaced instanceof Suspension) {
                 $replaced->lift(ForumBrowser::accountId($moderator), $now);

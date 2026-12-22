@@ -87,6 +87,13 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const editing = ref(false);
+/** The version the editor opened: the page may receive a newer one while it is open */
+const editedVersion = ref<string | null>(null);
+watch(editing, (open) => {
+    if (open) {
+        editedVersion.value = props.post.version ?? null;
+    }
+});
 const saving = ref(false);
 const error = ref<string | null>(null);
 const confirmDelete = ref(false);
@@ -512,7 +519,11 @@ async function save(document: JSONContent): Promise<void> {
     const answer = await sendJson(
         props.post.updateUrl,
         'PATCH',
-        isOwn.value && props.characters ? { document, character: speaker.value } : { document }
+        {
+            document,
+            version: editedVersion.value,
+            ...(isOwn.value && props.characters ? { character: speaker.value } : {}),
+        }
     );
     saving.value = false;
 
@@ -767,7 +778,7 @@ async function remove(): Promise<void> {
                     <PostEditor
                         :label="t('forum.posts.editLabel', { number: post.number ?? '' })"
                         :model-value="post.document"
-                        :draft-key="`forum-edit-${post.id}`"
+                        :draft-key="`forum-edit-${post.id}-${editedVersion ?? ''}`"
                         :mentions-url="mentionsUrl"
                         :upload-url="editor.uploadUrl"
                         :max-images="editor.maxImages"

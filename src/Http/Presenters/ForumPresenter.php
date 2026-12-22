@@ -456,6 +456,8 @@ final readonly class ForumPresenter
                 'canEdit' => $content->canEdit,
                 'canDelete' => $content->canDelete,
                 'document' => $editable[$post->id()->value] ?? null,
+                // Which version that document is, sent back with the edit (forum#184)
+                'version' => $content->canEdit ? $post->body()->fingerprint() : null,
                 'updateUrl' => $content->canEdit ? route('forum.posts.update', ['post' => $post->id()->value]) : null,
                 'deleteUrl' => $content->canDelete ? route('forum.posts.destroy', ['post' => $post->id()->value]) : null,
                 'hiddenReason' => $content->hiddenReason,

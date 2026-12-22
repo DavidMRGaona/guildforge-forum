@@ -16,14 +16,23 @@ final class EloquentReportRepository implements ReportRepositoryInterface
 {
     public function save(Report $report): void
     {
-        ReportModel::query()->updateOrCreate(['id' => $report->id()->value], [
+        // Settling one writes how it was settled and nothing else: an erasure may have taken away
+        // who filed it and their note meanwhile, or the whole report, which is not filed again
+        if (! $report->isOpen()) {
+            $stored = ReportModel::query()->find($report->id()->value);
+            if ($stored instanceof ReportModel) {
+                $stored->update(['resolution' => $report->resolution()?->value, 'resolved_by' => $report->resolvedBy(), 'resolved_at' => $report->resolvedAt()]);
+            }
+
+            return;
+        }
+
+        ReportModel::query()->create([
+            'id' => $report->id()->value,
             'post_id' => $report->postId()->value,
             'reporter_id' => $report->reporterId(),
             'reason' => $report->reason()->value,
             'note' => $report->note(),
-            'resolution' => $report->resolution()?->value,
-            'resolved_by' => $report->resolvedBy(),
-            'resolved_at' => $report->resolvedAt(),
             'created_at' => $report->createdAt(),
         ]);
     }

@@ -46,6 +46,7 @@ use Modules\Forum\Application\Content\Contracts\NodeTypeInterface;
 use Modules\Forum\Application\Content\DocumentSchema;
 use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\AccountEngagementStoreInterface;
 use Modules\Forum\Application\Contracts\CharacterPortraitStorageInterface;
 use Modules\Forum\Application\Contracts\DiscussionCarryOverInterface;
@@ -180,6 +181,7 @@ use Modules\Forum\Infrastructure\Services\CloudinaryCharacterPortraitStorage;
 use Modules\Forum\Infrastructure\Services\CloudinaryPostImageStorage;
 use Modules\Forum\Infrastructure\Services\DiscussionPostLinks;
 use Modules\Forum\Infrastructure\Services\EloquentAccountDirectory;
+use Modules\Forum\Infrastructure\Services\EloquentAccountHolds;
 use Modules\Forum\Infrastructure\Services\EloquentAccountEngagementStore;
 use Modules\Forum\Infrastructure\Services\EloquentDiscussionCarryOver;
 use Modules\Forum\Infrastructure\Services\EloquentDiscussionReads;
@@ -258,6 +260,7 @@ final class ForumServiceProvider extends ModuleServiceProvider
         // Remembers where each roll's post is for the request (its answers follow the access rules)
         $this->app->scoped(HiddenRolls::class);
         $this->app->bind(AccountDirectoryInterface::class, EloquentAccountDirectory::class);
+        $this->app->bind(AccountHoldsInterface::class, EloquentAccountHolds::class);
         $this->app->bind(AccountEngagementStoreInterface::class, EloquentAccountEngagementStore::class);
         $this->app->bind(MentionTextsInterface::class, EloquentMentionTexts::class);
         $this->app->bind(MentionCandidatesInterface::class, EloquentMentionCandidates::class);

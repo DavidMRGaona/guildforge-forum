@@ -158,6 +158,8 @@ Modera un tema quien tiene `forum:forum.moderate` (todo el foro) o modera su cat
   - **Borrar** es definitivo (el tema y todos sus mensajes): solo lo hace quien modera todo el foro, y pide marcar una casilla. Quien modera una categoría lo oculta.
   - Cerrar, ocultar, mover, separar, unir y borrar admiten un motivo, que queda en el historial.
 - **En cada mensaje** (menú «Moderar» de su pie): ocultar con un motivo (300 caracteres), que leen su autor y la moderación, y mostrar; aprobar o rechazar lo pendiente (rechazar borra el mensaje y pide marcar una casilla). La moderación edita también los mensajes ajenos con el editor de siempre; la versión anterior queda en el historial del mensaje.
+  - **Vaciar para siempre** (solo quien modera todo el foro, con diálogo y casilla que comprueba también el servidor) es para los datos personales: borra en el momento el texto, las versiones anteriores, las tiradas y las imágenes, sin los 30 días de un mensaje borrado, y deja «Mensaje borrado». El historial solo dice que se hizo. El diálogo avisa de cuántos mensajes lo citan o le responden, porque una cita guarda su propia copia del texto.
+  - Si el mensaje cambió desde que se abrió el editor (`version`), guardar responde 409 y no pisa nada: así una edición a medias no devuelve lo que otra persona acaba de quitar.
 - **Lo que hace la moderación es suyo** y el foro nunca lo deshace:
   - un tema que cierra la moderación no lo reabre el foro (`closed_by_system` se borra al cerrarlo a mano);
   - un título que pone la moderación ya no sigue al de la publicación (`title_by_moderation`);
@@ -176,7 +178,7 @@ Modera un tema quien tiene `forum:forum.moderate` (todo el foro) o modera su cat
   - Si no se pueden leer las suspensiones, nadie escribe (falla cerrada).
   - Al suspender se lanza `ForumUserSuspended` (tras guardarse), al levantarla a mano mientras seguía en vigor, `ForumUserSuspensionLifted` (una que termina sola no avisa), y al aprobar un mensaje, `ForumPostApproved`, para los avisos.
 - **Página «Moderación»** del foro (`/foro/moderacion`, enlace en la portada y en cada tema para quien modera algo): las denuncias pendientes y lo que espera aprobación en las categorías que la persona modera, para resolverlo sin el panel. Quien no modera nada recibe 404.
-- **Historial** (`forum_moderation_log`): quién hizo qué, a quién, dónde, cuándo y por qué. Solo se añaden filas: nada lo cambia ni lo borra. Guarda el título y el número del tema, así que se lee aunque el tema ya no exista.
+- **Historial** (`forum_moderation_log`): quién hizo qué, a quién, dónde, cuándo y por qué. Solo se añaden filas: nadie lo cambia ni lo borra desde el foro ni desde el panel. Guarda el título y el número del tema, así que se lee aunque el tema ya no exista. Al anonimizar una cuenta, las filas sobre ella se quedan con la acción, la fecha y quién la hizo, sin los textos («Textos retirados al anonimizar la cuenta»).
 
 ### Endpoints de moderación (JSON, con sesión, 60 por minuto)
 
@@ -184,7 +186,7 @@ Modera un tema quien tiene `forum:forum.moderate` (todo el foro) o modera su cat
 |---|---|
 | `POST /foro/temas/{tema}/moderacion` | `{"action": "pin" \| "unpin" \| "close" \| "reopen" \| "hide" \| "show" \| "rename" \| "move", "reason"?, "title"?, "category"?}` |
 | `DELETE /foro/temas/{tema}` | Borrar el tema, con `{"confirmed": true, "reason"?}` |
-| `POST /foro/mensajes/{mensaje}/moderacion` | `{"action": "hide" \| "show" \| "approve" \| "reject", "reason"?}` |
+| `POST /foro/mensajes/{mensaje}/moderacion` | `{"action": "hide" \| "show" \| "approve" \| "reject", "reason"?}`, o `{"action": "empty", "confirmed": true}` |
 | `POST /foro/mensajes/{mensaje}/denuncias` | Denunciar, con `{"reason", "note"?}` (10 por minuto) |
 | `POST /foro/mensajes/{mensaje}/denuncias/resolver` | `{"resolution": "hidden" \| "edited" \| "no_action", "reason"?}` |
 | `POST /foro/suspensiones` | Suspender, con `{"user", "reason", "days"?}` (sin `days`, sin fecha de fin) |
@@ -484,7 +486,7 @@ Cada cuenta escribe como sus personajes, para que las partidas se lean como una 
 - **Retirar en vez de borrar**: un personaje con mensajes (o con versiones de mensajes) no lo borra su dueño: se retira, nadie escribe ya como él y sus mensajes lo siguen mostrando, con «Retirado». Su dueño puede recuperarlo, salvo que lo retirara la moderación.
 - **Moderación**: quien modera el foro, o la categoría a la que está atado el personaje, puede editar su nombre, descripción y retrato (nunca su categoría), retirarlo (sin que su dueño pueda recuperarlo) y borrarlo aunque tenga mensajes, con una casilla de confirmación; entonces sus mensajes muestran la cuenta y su retrato deja de contar como uso. Lo hace desde el menú «Moderar» del mensaje. Cada edición, retirada, recuperación y borrado de la moderación queda en el historial de moderación con el nombre del personaje (`character_edited`, `character_retired`, `character_restored`, `character_deleted`); lo que hace el dueño con los suyos, no.
 - **Quién puede tenerlos**: ajuste «¿Quién puede tener personajes?»: nadie, cualquier cuenta con sesión (por defecto) o solo con `forum:characters.use`. Quien está suspendido en el foro no los crea ni escribe como ellos. Su dueño siempre puede verlos, retirarlos y borrarlos.
-- **Anonimización** (#15): `Character::stripPersonalDetails()` deja el nombre y quita la descripción y el retrato; falta llamarlo al anonimizar una cuenta.
+- **Anonimización**: un personaje con mensajes conserva el nombre, salvo que sea el de la persona («Personaje sin nombre»), y pierde la descripción y el retrato. Ver [Cuentas anonimizadas, desactivadas y restauradas](#cuentas-anonimizadas-desactivadas-y-restauradas).
 
 ## Mensajes privados
 
@@ -498,18 +500,27 @@ Desde la 2.0.0 (forum#177, core ≥ 3.100) los mensajes privados son los del cor
 
 ## Cuentas anonimizadas, desactivadas y restauradas
 
-El foro sigue los eventos de cuentas del core (`UserAnonymized`, `UserDeactivated`, `UserRestored`, `UserProfileUpdated`).
+Lo que el foro guarda de una persona lo exporta y lo borra el core a través de cinco fuentes de datos personales (`registerPersonalDataSources()`, contrato en `docs/modules/personal-data.md` del core). Están en `Infrastructure/PersonalData`:
 
-- **Anonimizar** (`AccountErasure`, en una transacción, repetible y en cola con reintentos):
-  - Los mensajes y temas se quedan, con el nombre anónimo de la web: el foro lee los nombres de la cuenta al pintar, así que también las menciones. El texto plano que guardan los mensajes que mencionan a la persona se reescribe con ese nombre (búsqueda y avisos). Nunca se muestra el avatar de un autor.
-  - Se borran sus «me gusta», seguimientos, marcas de lectura, preferencias y las denuncias que hizo. Sus avisos de la campana, silencios y preferencias de correo ya los borra el core.
-  - Los personajes pierden la descripción y el retrato (que dejan de contar como uso en la biblioteca de medios) y se retiran con bloqueo de moderación, así que nadie los usa aunque se restaure la cuenta. El nombre se queda en los mensajes.
-  - Las denuncias que recibieron sus mensajes, sus suspensiones y el historial de moderación se quedan. Las imágenes de los mensajes también.
-  - Los mensajes privados y los bloqueos de «Ignorar» son del core, que los borra al anonimizar la cuenta.
-  - La cuenta del sistema es un bot del core: nunca se anonimiza, ni desde el foro ni desde el core.
+| Fuente | Qué cubre | Al borrar |
+|---|---|---|
+| `forum.posts` | Temas y mensajes, versiones anteriores, tiradas, imágenes y las tarjetas de enlaces que solo usaban ellos | Lo que leen los demás se queda, sin su nombre. Lo que no lee nadie se vacía o se borra |
+| `forum.characters` | Personajes y retratos | Los que tienen mensajes se quedan sin descripción ni retrato, retirados y bloqueados. El resto se borra |
+| `forum.activity` | «Me gusta», seguimientos, marcas de lectura y preferencias | Se borra |
+| `forum.reports` | Denuncias que hizo y las que recibieron sus mensajes | Las suyas se borran si están resueltas. Las abiertas siguen, sin decir de quién son ni su comentario. Las recibidas pierden el comentario al resolverse |
+| `forum.moderation` | Título, suspensiones y lo que el historial dice de ella | El título se borra. Las suspensiones y el historial se quedan sin sus textos |
+
+- **Los mensajes que se quedan** (`PostsEraser`) son parte de conversaciones ajenas. Se muestran con el nombre anónimo de la web, y también las menciones y las citas. De su texto, del título de sus temas y de las citas que otros hicieron de sus mensajes solo se quitan su dirección de correo y su nombre completo (de dos palabras o más), cambiados por «[dato retirado]».
+- **Lo que no se ve desaparece**: los mensajes pendientes de aprobación se borran, y los ocultos, los borrados y todas las versiones anteriores se vacían. La numeración no cambia.
+- **La copia de los datos** (`PostsExport`) lleva sus mensajes con sus versiones, tiradas e imágenes. De los demás no lleva nada: una cita ajena sale como «[cita de otra persona]», una mención como «[persona mencionada]», y un tema que ya no puede leer, solo con su número. No dice si alguien denunció sus mensajes, ni el texto de los motivos del historial que no se le comunicaron (solo si había uno).
+- **Lo borrado no vuelve**: quien escribe en el foro comprueba, con la fila de la cuenta tomada (`AccountHoldsInterface`), que no se haya anonimizado mientras tanto. Los repositorios guardan solo lo que ha cambiado, y `FreshBody` vuelve a componer citas y menciones en ese momento. `eraseFor()` solo toca la base de datos: las imágenes se sueltan después de confirmar, porque el core también lo ejecuta para una vista previa que deshace.
+- **Cuentas anonimizadas antes** (`forum:clean-erased-accounts`, cada día a las 04:25): aplica las mismas fuentes a las cuentas anonimizadas de las que todavía quede algo, sin tocar lo que se haya escrito sobre ellas después. Con todo limpio no hace nada.
+- **Cuenta del sistema**: es un bot del core y nunca se anonimiza.
 - **Desactivar y restaurar**: el foro no guarda nada del estado. Quien tiene la cuenta desactivada (o anonimizada) cuenta como «impedida» (`ForumSuspensions::isBarred()`): no escribe, no da «me gusta», no denuncia, no modera, no usa personajes y no recibe avisos. Sus mensajes siguen visibles. Al restaurarla vuelve todo, salvo los personajes que retiró la moderación.
 - **Cambio de nombre o avatar**: no hace falta nada. Los nombres se leen al pintar y no hay cachés. La única copia es el texto plano de los mensajes que mencionan a alguien, que dice lo que era verdad al escribirlo (como una cita).
-- `tests/Integration/Persistence/AccountDataCoverageTest.php` falla si hay una tabla o una columna de persona sin decidir en `tests/Support/ErasedTables.php`.
+- **Lo que no se detecta**: lo que otras personas escribieron a mano sobre ella, un nombre público de una sola palabra, un apodo o un teléfono dentro de un mensaje que se queda. Para eso está «Vaciar para siempre» ([Moderación](#moderación)) o editar el mensaje.
+- **Copias que no son del foro**: las que el foro guardó de imágenes de otros sitios las comparten todos los mensajes que ponen la misma dirección, así que se quedan. Los avisos de la campana y los resúmenes por correo de otras personas son del core.
+- `tests/Integration/Persistence/AccountDataCoverageTest.php` falla si hay una tabla o una columna sin decidir en `tests/Support/ErasedTables.php`.
 
 ## Acceso al foro
 

@@ -507,12 +507,14 @@ final class ForumSearchIndexTest extends ModuleTestCase
     }
 
     /**
+     * The forum's own rows only: the core indexes types of its own too.
+     *
      * @return array<string, int>
      */
     private function counts(): array
     {
         /** @var array<string, int> $counts */
-        $counts = SearchDocumentModel::query()->toBase()->select('type')->selectRaw('COUNT(*) as total')->groupBy('type')->orderBy('type')->pluck('total', 'type')->map(static fn ($total): int => (int) $total)->all();
+        $counts = SearchDocumentModel::query()->toBase()->where('module', 'forum')->select('type')->selectRaw('COUNT(*) as total')->groupBy('type')->orderBy('type')->pluck('total', 'type')->map(static fn ($total): int => (int) $total)->all();
 
         return $counts;
     }

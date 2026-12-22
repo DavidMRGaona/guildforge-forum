@@ -144,7 +144,7 @@ final class ModerationNoticesTest extends ModuleTestCase
     public function test_a_suspension_reaches_the_person_on_the_site_and_by_mail_with_the_reason_and_the_end(): void
     {
         $suspended = $this->anAccount();
-        $endsAt = new CarbonImmutable('2026-12-20 18:00:00');
+        $endsAt = CarbonImmutable::now()->addDays(7)->startOfHour();
 
         $this->suspensions()->suspend($this->moderator, $suspended->id, 'Insultos reiterados', $endsAt);
 

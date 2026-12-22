@@ -17,7 +17,7 @@ Los ajustes del foro están en **Sistema** → **Configuración** → **Foro**. 
 
 ## Acceso al foro
 
-- **Solo vista previa**: el foro solo lo ve quien tenga el permiso **Ver el foro en vista previa**; la administración siempre. Para el resto no existe: no hay enlace en el menú, sus páginas no se abren, las fichas no muestran la conversación, no se anuncian temas nuevos y no se envían avisos. Es como empieza el foro, para prepararlo antes de abrirlo.
+- **Solo vista previa**: el foro solo lo ve quien tenga el permiso **Ver el foro en vista previa** y la administración, siempre. Para el resto no existe: no hay enlace en el menú, sus páginas no se abren, las fichas no muestran la conversación, no se anuncian temas nuevos y no se envían avisos. Es como empieza el foro, para prepararlo antes de abrirlo.
 - **Abierto a todo el sitio**: cada categoría decide quién la ve y quién escribe en ella.
 
 Al cambiarlo, el enlace **Foro** del menú se ajusta solo: en vista previa lo ve quien tenga el permiso, y al abrir el foro vuelve a mostrarse como estaba.
@@ -53,9 +53,9 @@ Solo suben imágenes quienes tengan el permiso **Subir imágenes al foro**. Aqu�
 ## Incrustaciones
 
 - **Servicios que se incrustan**: de los que el foro conoce (YouTube, Vimeo, Twitch, Reddit, X, Bluesky, Instagram y TikTok), los que se ofrecen en el editor. Al quitar uno, los mensajes que ya lo incrustan siguen mostrando su tarjeta, sin cargar su contenido. Si no activas ninguno, no hay incrustaciones.
-- **Categoría de cookies de (servicio)**: el contenido de un servicio solo se carga cuando quien lee lo pide o ya aceptó su categoría de cookies. Escribe aquí el identificador de la categoría del banner de cookies, por ejemplo `marketing`: minúsculas, cifras, guiones y guiones bajos. La persona que ya aceptó esa categoría ve el contenido sin pulsar nada; las demás ven una tarjeta con **Cargar contenido de (servicio)**.
+- **Categoría de cookies de (servicio)**: el contenido de un servicio solo se carga cuando quien lee lo pide o ya aceptó su categoría de cookies. Escribe aquí el identificador de la categoría del banner de cookies, por ejemplo `marketing`: minúsculas, cifras, guiones y guiones bajos. La persona que ya aceptó esa categoría ve el contenido sin pulsar nada. Las demás ven una tarjeta con **Cargar contenido de (servicio)**.
 
-Al activar un servicio, el sitio autoriza a sus reproductores en la política de seguridad del navegador; al quitarlo, la autorización desaparece.
+Al activar un servicio, el sitio autoriza a sus reproductores en la política de seguridad del navegador. Al quitarlo, la autorización desaparece.
 
 ## Avisos de temas nuevos
 
@@ -63,11 +63,11 @@ Al activar un servicio, el sitio autoriza a sus reproductores en la política de
 
 ## Personajes
 
-**¿Quién puede tener personajes?**: **Nadie**, **Cualquier cuenta con sesión** o **Solo con el permiso «Tener personajes en el foro»**. Al apagarlos, los mensajes ya escritos siguen mostrando su personaje. Quien modera el foro, o la categoría de un personaje, puede editarlo, retirarlo o borrarlo.
+**¿Quién puede tener personajes?**: **Nadie**, **Cualquier cuenta con sesión** o **Solo con el permiso "Tener personajes en el foro"**. Al apagarlos, los mensajes ya escritos siguen mostrando su personaje. Quien modera el foro, o la categoría de un personaje, puede editarlo, retirarlo o borrarlo.
 
 ## Si algo no sale bien
 
-- **Un campo no deja guardar**: cada uno muestra su rango; corrige el que esté marcado en rojo.
+- **Un campo no deja guardar**: cada uno muestra su rango. Corrige el que esté marcado en rojo.
 - **Un servicio aparece pero no carga su contenido**: revisa su **Categoría de cookies** y que el banner de cookies tenga esa categoría.
 - **Una ficha no muestra la conversación**: revisa el valor de su tipo en **Conversación en las fichas**. Tampoco sale si la ficha aún no tiene tema en el foro o si quien la mira no puede leer su categoría.
 - **Alguien no ve el foro**: si el acceso está en **Solo vista previa**, dale el permiso **Ver el foro en vista previa** o abre el foro.

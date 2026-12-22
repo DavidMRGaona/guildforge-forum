@@ -142,7 +142,7 @@ final class MergedDiscussionOpenPageTest extends ModuleTestCase
             ->assertStatus(410)
             ->assertJsonPath('mergedInto.title', 'Destino')
             ->assertJsonPath('mergedInto.url', '/foro/t/2-destino')
-            ->assertJsonPath('message', 'Este tema se ha unido a «Destino».');
+            ->assertJsonPath('message', 'Este tema se ha unido a "Destino".');
     }
 
     #[DataProvider('readerActions')]

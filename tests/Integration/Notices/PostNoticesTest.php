@@ -108,7 +108,7 @@ final class PostNoticesTest extends ModuleTestCase
         $this->assertSame([[strtolower($this->follower->id), ReplyPostedNotification::class]], $this->mailed);
 
         $notice = $this->latest($this->follower);
-        $this->assertSame('Ana ha respondido en «La tumba»', $notice->title);
+        $this->assertSame('Ana ha respondido en "La tumba"', $notice->title);
         $this->assertSame('Nos vemos el viernes', $notice->body);
         $this->assertStringStartsWith('/foro/t/', $notice->url);
     }
@@ -121,7 +121,7 @@ final class PostNoticesTest extends ModuleTestCase
         app(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), strtolower($this->author->id), $this->body('Se vende todo'), CarbonImmutable::now(), needsApproval: false, characterId: $shared->id());
 
         $notice = $this->latest($this->follower);
-        $this->assertSame('Mercader ha respondido en «La tumba»', $notice->title);
+        $this->assertSame('Mercader ha respondido en "La tumba"', $notice->title);
         $this->assertStringNotContainsString('Ana', $notice->title.$notice->body);
         $line = DB::table('user_mail_digest_items')->where('user_id', $this->follower->id)->sole();
         $this->assertNull($line->actor_id);
@@ -135,7 +135,7 @@ final class PostNoticesTest extends ModuleTestCase
         app(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), strtolower($this->author->id), $this->body('Llego al alba'), CarbonImmutable::now(), needsApproval: false, characterId: $arwen->id());
 
         $notice = $this->latest($this->follower);
-        $this->assertSame('Arwen ha respondido en «La tumba»', $notice->title);
+        $this->assertSame('Arwen ha respondido en "La tumba"', $notice->title);
         $this->assertStringNotContainsString('Ana', $notice->title.$notice->body);
         $line = DB::table('user_mail_digest_items')->where('user_id', $this->follower->id)->sole();
         $this->assertNull($line->actor_id);
@@ -148,7 +148,7 @@ final class PostNoticesTest extends ModuleTestCase
 
         app(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), strtolower($this->author->id), $this->body('Llego al alba'), CarbonImmutable::now(), needsApproval: false, characterId: $arwen->id());
 
-        $this->assertSame('Anita ha respondido en «La tumba»', $this->latest($this->follower)->title);
+        $this->assertSame('Anita ha respondido en "La tumba"', $this->latest($this->follower)->title);
     }
 
     public function test_a_reply_line_of_the_digest_names_who_wrote_and_goes_when_that_account_is_anonymized(): void
@@ -231,7 +231,7 @@ final class PostNoticesTest extends ModuleTestCase
         $this->assertCount(1, $this->mailsTo($this->follower));
         $notice = $this->latest($this->follower);
         $this->assertSame(2, $notice->count);
-        $this->assertSame('Eva y otra persona han respondido en «La tumba»', $notice->title);
+        $this->assertSame('Eva y otra persona han respondido en "La tumba"', $notice->title);
         $this->assertSame(1, app(SiteNotificationServiceInterface::class)->unreadCount($this->follower));
 
         // Once they read up to the latest reply, the next one mails again
@@ -259,7 +259,7 @@ final class PostNoticesTest extends ModuleTestCase
         $this->assertSame([MentionedNotification::class], array_column($this->mailsTo($this->follower), 1));
         $this->assertSame([MentionedNotification::class], array_column($this->mailsTo($friend), 1));
         $this->assertSame(1, app(SiteNotificationServiceInterface::class)->total($this->follower));
-        $this->assertSame('Ana te ha mencionado en «La tumba»', $this->latest($friend)->title);
+        $this->assertSame('Ana te ha mencionado en "La tumba"', $this->latest($friend)->title);
     }
 
     public function test_a_mention_of_someone_who_may_not_read_the_discussion_tells_them_nothing(): void
@@ -278,7 +278,7 @@ final class PostNoticesTest extends ModuleTestCase
         $this->replyBy($this->follower, 'Eso', extra: [$quote]);
 
         $this->assertSame([MentionedNotification::class], array_column($this->mailsTo($this->author), 1));
-        $this->assertSame('Luis ha citado tu mensaje en «La tumba»', $this->latest($this->author)->title);
+        $this->assertSame('Luis ha citado tu mensaje en "La tumba"', $this->latest($this->author)->title);
     }
 
     public function test_an_edit_tells_only_who_it_newly_mentions(): void
@@ -309,7 +309,7 @@ final class PostNoticesTest extends ModuleTestCase
         foreach ([$parentFollower, $childFollower] as $user) {
             $this->assertSame([DiscussionStartedNotification::class], array_column($this->mailsTo($user), 1));
         }
-        $this->assertSame('Ana ha abierto «Nueva campaña» en Hija', $this->latest($childFollower)->title);
+        $this->assertSame('Ana ha abierto "Nueva campaña" en Hija', $this->latest($childFollower)->title);
         // Followers of the discussion where nothing new was posted hear nothing
         $this->assertNothingFor($this->follower);
     }
@@ -325,7 +325,7 @@ final class PostNoticesTest extends ModuleTestCase
         $this->assertSame([], $this->mailed);
         $notice = $this->latest($this->author);
         $this->assertSame(2, $notice->count);
-        $this->assertSame('A Eva y a otra persona les ha gustado tu mensaje en «La tumba»', $notice->title);
+        $this->assertSame('A Eva y a otra persona les ha gustado tu mensaje en "La tumba"', $notice->title);
     }
 
     public function test_a_like_taken_back_before_its_notice_arrives_tells_nothing(): void

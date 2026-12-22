@@ -42,7 +42,7 @@ Una suspensión en el foro tampoco afecta a los mensajes privados: quien está s
 Los mensajes que esperan aprobación: los de quien tiene pocos mensajes en el foro, según la **Aprobación previa** de cada categoría. Si el mensaje abre un tema, se marca como **tema nuevo**.
 
 - **Aprobar** lo publica. Si abre un tema, el tema se anuncia como cualquier otro, y su autor recibe un aviso.
-- **Rechazar** lo borra para siempre, y con él el tema, si es el primer mensaje. Pide marcar «Entiendo que el mensaje se borra y que no se puede deshacer» y admite un **Motivo (opcional)**, que queda en el historial.
+- **Rechazar** lo borra para siempre, y con él el tema, si es el primer mensaje. Pide marcar "Entiendo que el mensaje se borra y que no se puede deshacer" y admite un **Motivo (opcional)**, que queda en el historial.
 
 Un tema con el primer mensaje pendiente no admite respuestas hasta que se resuelva.
 
@@ -50,7 +50,7 @@ Un tema con el primer mensaje pendiente no admite respuestas hasta que se resuel
 
 La lista de quién ha estado suspendido, con su **Estado**: **En vigor**, **Terminada** o **Levantada**.
 
-- **Suspender** (arriba, o desde el menú de un mensaje en el foro) pide la **Persona**, un **Motivo** (que ve la persona) y la **Duración**: 1, 3, 7, 30 o 90 días, o **Sin fecha de fin**. Durante la suspensión la persona puede leer, pero no escribir en el foro, dar «me gusta», denunciar ni moderar. Sus mensajes privados no cambian. Se levanta sola al terminar, sin avisar.
+- **Suspender** (arriba, o desde el menú de un mensaje en el foro) pide la **Persona**, un **Motivo** (que ve la persona) y la **Duración**: 1, 3, 7, 30 o 90 días, o **Sin fecha de fin**. Durante la suspensión la persona puede leer, pero no escribir en el foro, dar "me gusta", denunciar ni moderar. Sus mensajes privados no cambian. Se levanta sola al terminar, sin avisar.
 - **Levantar** la termina antes de tiempo, y la persona recibe un aviso.
 
 No se puede suspender a la cuenta del foro ni a uno mismo. A quien modera todo el foro solo lo suspende la administración, y solo la administración levanta esa suspensión.
@@ -71,5 +71,5 @@ Se hace desde el foro, no desde esta página: mira la guía de moderar desde el 
 ## Si algo no sale bien
 
 - **No veo la página**: hace falta el permiso **Moderar todo el foro**, y no estar suspendido en el foro.
-- **«No se ha podido hacer: puede que otra persona ya lo haya resuelto»**: recarga la lista.
-- **«No se puede suspender a esta persona»**: es la cuenta del foro, eres tú, o es otra persona que modera todo el foro.
+- **"No se ha podido hacer: puede que otra persona ya lo haya resuelto"**: recarga la lista.
+- **"No se puede suspender a esta persona"**: es la cuenta del foro, eres tú, o es otra persona que modera todo el foro.

@@ -59,19 +59,19 @@ Lo que ves en la pantalla cuenta como leído cuando llegas a ello. Si dejas un t
 
 ## Mensajes nuevos sin recargar
 
-Mientras tienes abierto un tema, los mensajes nuevos llegan solos. Cuando hay alguno, aparece un aviso («2 mensajes nuevos») con el botón **Ver**, que los añade al final sin recargar la página ni mover lo que estás leyendo. En las listas, lo que tiene novedades se marca con **Con novedades** y el botón **Actualizar la lista** las pone al día.
+Mientras tienes abierto un tema, los mensajes nuevos llegan solos. Cuando hay alguno, aparece un aviso ("2 mensajes nuevos") con el botón **Ver**, que los añade al final sin recargar la página ni mover lo que estás leyendo. En las listas, lo que tiene novedades se marca con **Con novedades** y el botón **Actualizar la lista** las pone al día.
 
 Si el sitio tiene activadas las novedades al momento:
 
 - Los mensajes llegan en cuanto se publican, y la marca del menú cambia en cuanto hay algo sin leer en lo que sigues.
-- Los cambios en los mensajes que ya ves (una edición, un «me gusta», una tirada revelada o un mensaje que la moderación oculta) se ponen al día en su sitio.
-- En la última página de un tema ves quién está escribiendo una respuesta, por ejemplo «Ana está escribiendo…», y el resto ve cuándo escribes tú. No se guarda nada: solo lo ven quienes tienen el tema abierto en ese momento.
+- Los cambios en los mensajes que ya ves (una edición, un "me gusta", una tirada revelada o un mensaje que la moderación oculta) se ponen al día en su sitio.
+- En la última página de un tema ves quién está escribiendo una respuesta, por ejemplo "Ana está escribiendo…", y el resto ve cuándo escribes tú. No se guarda nada: solo lo ven quienes tienen el tema abierto en ese momento.
 
 Si no las tiene, o si se corta la conexión, el foro mira de vez en cuando si hay novedades y se pone al día en cuanto vuelve la conexión. No comprueba nada mientras la pestaña está oculta y se pone al día en cuanto vuelves a ella.
 
 ## El indicador del menú
 
-Si sigues temas del foro y alguno tiene mensajes que no has leído, el enlace **Foro** del menú muestra una marca, por ejemplo «2 temas sin leer». Desaparece al leerlos. Los mensajes privados sin leer se ven en el sobre de la cabecera del sitio.
+Si sigues temas del foro y alguno tiene mensajes que no has leído, el enlace **Foro** del menú muestra una marca, por ejemplo "2 temas sin leer". Desaparece al leerlos. Los mensajes privados sin leer se ven en el sobre de la cabecera del sitio.
 
 ## Mensajes privados
 
@@ -86,4 +86,4 @@ Los mensajes privados son del sitio, no del foro: están en el sobre de la cabec
 
 - **No veo una categoría**: puede que no tengas acceso a ella, o que dependa de algo que la web ya no ofrece.
 - **No me llegan las novedades sin recargar**: recarga la página una vez. Si tu sesión caducó, inicia sesión de nuevo.
-- **Me han suspendido**: mientras dura puedes leer, pero no escribir, dar «me gusta» ni denunciar. Un aviso en el foro dice hasta cuándo y por qué.
+- **Me han suspendido**: mientras dura puedes leer, pero no escribir, dar "me gusta" ni denunciar. Un aviso en el foro dice hasta cuándo y por qué.

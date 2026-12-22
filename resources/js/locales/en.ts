@@ -25,7 +25,7 @@ export default {
             hidden: 'Hidden',
             startedBy: 'Started by {name}',
             replies: 'Replies',
-            lastPostOf: 'Last post of “{title}”',
+            lastPostOf: 'Last post of "{title}"',
             unreadCount: 'No new posts | 1 unread post | {count} unread posts',
             empty: 'No discussions',
             emptyForum: 'No discussion has been started yet.',
@@ -89,7 +89,7 @@ export default {
         preferences: {
             tabLabel: 'Forum',
             title: 'Forum',
-            intro: 'The discussions and categories you follow. Notices reach the bell and your mail as set in the «Notices» tab.',
+            intro: 'The discussions and categories you follow. Notices reach the bell and your mail as set in the "Notices" tab.',
             autoFollow: 'Follow the discussions I start or reply to',
             autoFollowHint:
                 'You will hear about every new reply in them. You can change it in each discussion.',
@@ -159,7 +159,7 @@ export default {
             delete: 'Delete',
             deleteTitle: 'Delete the post',
             deleteMessage:
-                'The post will no longer show and “Post deleted” will stand in its place. This cannot be undone.',
+                'The post will no longer show and "Post deleted" will stand in its place. This cannot be undone.',
             pagesTop: 'Discussion pages',
             pagesBottom: 'Discussion pages (bottom)',
             first: 'First',
@@ -252,7 +252,7 @@ export default {
                 split: 'Split posts off',
                 splitChoosing: 'Choose the posts that go to a new discussion',
                 splitChoosingHelp:
-                    'Tick their boxes; you may change pages without losing the choice. The first post stays.',
+                    'Tick their boxes. You may change pages without losing the choice. The first post stays.',
                 splitPick: 'Choose post #{number}',
                 splitChosen: 'No post chosen | 1 post chosen | {count} posts chosen',
                 splitContinue: 'Split off…',
@@ -268,7 +268,7 @@ export default {
                 mergeMessage:
                     'Its posts will go to the end of the other discussion and this one will be gone. Its links will lead there.',
                 mergeLookup: 'Find',
-                mergeFound: 'It will join «{title}»',
+                mergeFound: 'It will join "{title}"',
                 mergeFoundIn: 'in {category}',
                 mergeConfirm: 'Merge',
                 mergeConfirmation:
@@ -279,7 +279,7 @@ export default {
                 hide: 'Hide',
                 hideTitle: 'Hide the post',
                 hideMessage:
-                    'It will read «Post hidden by moderation». Its author will see the reason.',
+                    'It will read "Post hidden by moderation". Its author will see the reason.',
                 hiddenReason: 'Reason: {reason}',
                 show: 'Show',
                 approve: 'Approve',
@@ -482,7 +482,7 @@ export default {
                 hiddenAuthor: 'Campaign NPC',
                 button: 'Campaign NPCs',
                 title: 'Campaign NPCs',
-                intro: 'Characters the campaign’s directors share. Any of them can write as one in this space. Their posts show the NPC; only the directors and moderation see who wrote them.',
+                intro: 'Characters the campaign’s directors share. Any of them can write as one in this space. Their posts show the NPC. Only the directors and moderation see who wrote them.',
                 off: 'Characters are off right now: you cannot create new NPCs or write as them.',
                 loading: 'Loading the NPCs…',
                 loadError: 'The NPCs could not be loaded.',
@@ -615,7 +615,7 @@ export default {
                 hidden_hint:
                     'Hidden roll: only whoever throws it, moderation and, in a campaign, its direction will see the result. It can be revealed later, never hidden again.',
                 thrown_hidden_hint:
-                    'It is already thrown and hidden. For everyone to see it, use «Reveal» on the post.',
+                    'It is already thrown and hidden. For everyone to see it, use "Reveal" on the post.',
             },
             mentions: {
                 label: 'People you can mention',

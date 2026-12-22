@@ -159,7 +159,7 @@ describe('a compact post', () => {
         expect(label('Citar')).toBeUndefined();
     });
 
-    it('lets the date, «editado» and «pendiente» wrap instead of widening the page', () => {
+    it('lets the date, "editado" and "pendiente" wrap instead of widening the page', () => {
         const meta = mounted(aPost({ editedLabel: '12/11/2026 10:05', status: 'pending' })).get(
             '[data-testid="post-meta"]'
         );
@@ -199,7 +199,7 @@ describe('a compact post', () => {
         );
     });
 
-    it('keeps a few letters of a character name next to «Retirado»', () => {
+    it('keeps a few letters of a character name next to "Retirado"', () => {
         const wrapper = mounted(
             aPost({
                 character: {

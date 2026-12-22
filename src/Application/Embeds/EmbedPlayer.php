@@ -59,7 +59,7 @@ final readonly class EmbedPlayer
     ) {
         foreach ($sandbox as $token) {
             if (! in_array($token, self::ALLOWED_SANDBOX, true)) {
-                throw new InvalidArgumentException("A player cannot get the sandbox token «{$token}».");
+                throw new InvalidArgumentException("A player cannot get the sandbox token \"{$token}\".");
             }
         }
 

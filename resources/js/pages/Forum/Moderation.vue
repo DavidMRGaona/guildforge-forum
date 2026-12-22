@@ -143,7 +143,7 @@ async function confirm(fields: ModerationDialogFields): Promise<void> {
                         class="mt-2 space-y-1 text-sm text-base-secondary"
                     >
                         <li v-for="(note, index) in item.notes" :key="index" class="break-words">
-                            «{{ note }}»
+                            "{{ note }}"
                         </li>
                     </ul>
                     <div class="mt-3 flex flex-wrap gap-2">

@@ -207,7 +207,7 @@ describe('the roll in the post editor', () => {
         return wrapper;
     }
 
-    it('offers the «Tirada de dados» button, which adds a roll to fill in', async () => {
+    it('offers the "Tirada de dados" button, which adds a roll to fill in', async () => {
         const wrapper = await mountEditor();
 
         const button = wrapper.find('[data-toolbar-item="roll"]');
@@ -244,7 +244,7 @@ describe('the roll in the post editor', () => {
         });
     });
 
-    it('makes a new roll hidden with «Oculta», and says who will see it', async () => {
+    it('makes a new roll hidden with "Oculta", and says who will see it', async () => {
         const wrapper = await mountEditor();
         await wrapper.find('[data-toolbar-item="roll"]').trigger('click');
         await flushPromises();
@@ -262,7 +262,7 @@ describe('the roll in the post editor', () => {
         expect(wrapper.find('[data-forum-roll]').text()).toContain('Tirada oculta');
     });
 
-    it('locks «Oculta» once the roll is thrown: a thrown roll stays as it is', async () => {
+    it('locks "Oculta" once the roll is thrown: a thrown roll stays as it is', async () => {
         const wrapper = await mountEditor({
             type: 'doc',
             content: [
@@ -276,7 +276,7 @@ describe('the roll in the post editor', () => {
         const box = wrapper.find('[data-roll-hidden]');
         expect(box.attributes('disabled')).toBeDefined();
         expect((box.element as HTMLInputElement).checked).toBe(true);
-        expect(wrapper.find('[data-forum-roll]').text()).toContain('«Revelar»');
+        expect(wrapper.find('[data-forum-roll]').text()).toContain('"Revelar"');
     });
 
     it('locks the expression of a roll the post already has: another expression is another roll', async () => {

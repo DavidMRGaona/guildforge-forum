@@ -223,7 +223,7 @@ describe('MergeDialog', () => {
         expect(element<HTMLButtonElement>('merge-submit').disabled).toBe(true);
         type('merge-target', '/foro/t/9-destino');
         element<HTMLButtonElement>('merge-lookup').click();
-        await vi.waitFor(() => expect(element('merge-found').textContent).toContain('«Destino»'));
+        await vi.waitFor(() => expect(element('merge-found').textContent).toContain('"Destino"'));
 
         expect(fetch.mock.calls[0]?.[0]).toBe(
             '/foro/temas/d-1/unir/destino?tema=%2Fforo%2Ft%2F9-destino'

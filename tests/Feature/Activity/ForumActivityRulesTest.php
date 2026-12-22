@@ -434,7 +434,7 @@ final class ForumActivityRulesTest extends ModuleTestCase
             foreach (['nonsense', base64_encode('forum.post:not-an-id'), ''] as $cursor) {
                 try {
                     $source->history($cursor, 10);
-                    $this->fail("{$source->type()} read the cursor «{$cursor}».");
+                    $this->fail("{$source->type()} read the cursor \"{$cursor}\".");
                 } catch (InvalidArgumentException) {
                     $this->addToAssertionCount(1);
                 }

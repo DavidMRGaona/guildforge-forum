@@ -23,7 +23,7 @@ import type {
  */
 
 const MERGED: ForumMergedInto = { title: 'Destino', url: '/foro/t/2-destino' };
-const MESSAGE = 'Este tema se ha unido a «Destino».';
+const MESSAGE = 'Este tema se ha unido a "Destino".';
 
 function gone(): Response {
     return new Response(JSON.stringify({ message: MESSAGE, mergedInto: MERGED }), {

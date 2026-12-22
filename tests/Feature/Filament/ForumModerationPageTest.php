@@ -173,8 +173,8 @@ final class ForumModerationPageTest extends ModuleTestCase
 
         Livewire::test(ForumModerationPage::class)->set('activeTab', ForumModerationPage::TAB_HISTORY)
             ->assertTableColumnFormattedStateSet('action', 'Mensajes separados', ModerationLogModel::query()->where('action', ModerationAction::DiscussionSplit->value)->sole())
-            ->assertTableColumnStateSet('details', '2 mensajes (2, 3) a «Otro asunto» (tema 2)', ModerationLogModel::query()->where('action', ModerationAction::DiscussionSplit->value)->sole())
-            ->assertTableColumnStateSet('details', '2 mensajes a «Destino» (tema 3)', ModerationLogModel::query()->where('action', ModerationAction::DiscussionMerged->value)->sole());
+            ->assertTableColumnStateSet('details', '2 mensajes (2, 3) a "Otro asunto" (tema 2)', ModerationLogModel::query()->where('action', ModerationAction::DiscussionSplit->value)->sole())
+            ->assertTableColumnStateSet('details', '2 mensajes a "Destino" (tema 3)', ModerationLogModel::query()->where('action', ModerationAction::DiscussionMerged->value)->sole());
     }
 
     public function test_the_history_says_how_a_title_changed(): void
@@ -188,8 +188,8 @@ final class ForumModerationPageTest extends ModuleTestCase
 
         Livewire::test(ForumModerationPage::class)->set('activeTab', ForumModerationPage::TAB_HISTORY)
             ->assertTableColumnFormattedStateSet('action', 'Título cambiado', $entries[0])
-            ->assertTableColumnStateSet('details', 'De «sin título» a «Bardo»', $entries[0])
-            ->assertTableColumnStateSet('details', 'De «Bardo» a «sin título»', $entries[1]);
+            ->assertTableColumnStateSet('details', 'De "sin título" a "Bardo"', $entries[0])
+            ->assertTableColumnStateSet('details', 'De "Bardo" a "sin título"', $entries[1]);
     }
 
     public function test_a_link_opens_its_tab(): void

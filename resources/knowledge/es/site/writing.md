@@ -28,7 +28,7 @@ Pulsa **Citar** debajo del mensaje al que respondes. Para citar solo una parte, 
 
 Escribe **#** seguido del número de un mensaje del tema, como `#12`, para referirte a él. Al publicar, el número se convierte en un enlace. Quien lo pulse ve ese mensaje desplegado justo debajo, sin salir de la página, y con otra pulsación se pliega. Con Ctrl o Cmd se abre en su sitio, como cualquier enlace.
 
-- El número tiene que ir separado del resto del texto: `#12` o `(#12)` sí; `abc#12` o `#12a` no. Dentro de código, de enlaces y de citas se queda como lo escribiste.
+- El número tiene que ir separado del resto del texto: `#12` o `(#12)` sí, pero `abc#12` o `#12a` no. Dentro de código, de enlaces y de citas se queda como lo escribiste.
 - Solo se convierten los mensajes que puedes leer. Quien no pueda leer el mensaje al que te refieres verá el número sin enlace.
 - La referencia sigue apuntando al mismo mensaje aunque el tema se separe o se una a otro y los mensajes cambien de número.
 - Bajo cada mensaje que ha recibido referencias o citas aparece **N respuestas**: púlsalo para ver esas respuestas desplegadas, de la más antigua a la más reciente.
@@ -39,12 +39,12 @@ Escribe @ y las primeras letras de un nombre: el editor te propone a las persona
 
 ## Borradores
 
-Mientras escribes, el editor guarda el borrador en tu navegador. Si cierras la página sin enviar, al volver verás «Hemos recuperado el borrador que dejaste a medias», con el botón **Descartarlo**.
+Mientras escribes, el editor guarda el borrador en tu navegador. Si cierras la página sin enviar, al volver verás "Hemos recuperado el borrador que dejaste a medias", con el botón **Descartarlo**.
 
 ## Editar y borrar lo tuyo
 
-- **Editar** (debajo de tu mensaje) abre el editor con su texto. Al guardar, el mensaje pasa a decir «editado el…». La moderación puede ver las versiones anteriores.
-- **Borrar** quita el mensaje, y en su lugar queda «Mensaje borrado». No se puede deshacer. Su contenido se guarda 30 días, visible solo para la moderación, y después se elimina del todo.
+- **Editar** (debajo de tu mensaje) abre el editor con su texto. Al guardar, el mensaje pasa a decir "editado el…". La moderación puede ver las versiones anteriores.
+- **Borrar** quita el mensaje, y en su lugar queda "Mensaje borrado". No se puede deshacer. Su contenido se guarda 30 días, visible solo para la moderación, y después se elimina del todo.
 
 Solo puedes editar o borrar tus mensajes mientras el tema siga admitiendo respuestas.
 
@@ -54,6 +54,6 @@ Para evitar el exceso de mensajes, el foro limita cuántos puedes publicar por m
 
 ## Si algo no sale bien
 
-- **«El mensaje está vacío»**: escribe texto, o añade algo más que formato.
-- **«La cita no coincide con el mensaje citado»**: vuelve a citar con el botón **Citar** en lugar de escribir la cita a mano.
+- **"El mensaje está vacío"**: escribe texto, o añade algo más que formato.
+- **"La cita no coincide con el mensaje citado"**: vuelve a citar con el botón **Citar** en lugar de escribir la cita a mano.
 - **El mensaje no se publica**: puede que el tema se haya unido a otro mientras escribías. Copia tu texto y publícalo en el tema destino.

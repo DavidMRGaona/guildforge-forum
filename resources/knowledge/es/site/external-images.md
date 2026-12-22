@@ -18,7 +18,7 @@ Puedes poner en tus mensajes imágenes que están en otro sitio, siempre que ese
 
 1. Abre la imagen en su sitio y copia **la dirección de la imagen**, no la de la página que la muestra. Suele terminar en .png, .jpg o similar.
 2. En el editor, pulsa **Imagen de otro sitio**.
-3. Pega la dirección y pulsa **Añadir**. Verás «Trayendo la imagen…» y, al terminar, «Imagen añadida».
+3. Pega la dirección y pulsa **Añadir**. Verás "Trayendo la imagen…" y, al terminar, "Imagen añadida".
 4. Publica el mensaje.
 
 El propio editor te dice qué sitios se admiten, en el texto de ayuda del cuadro.
@@ -32,6 +32,6 @@ El foro descarga la imagen una vez y guarda su propia copia, sin metadatos y con
 
 ## Si algo no sale bien
 
-- **«Solo se pueden poner imágenes con dirección https de estos sitios»**: la dirección no es https o su sitio no está en la lista.
-- **«No se ha podido traer la imagen»**: comprueba que la dirección es la de la imagen y no la de su página.
-- **«La imagen pesa más de lo que permite el foro»**: usa una más pequeña.
+- **"Solo se pueden poner imágenes con dirección https de estos sitios"**: la dirección no es https o su sitio no está en la lista.
+- **"No se ha podido traer la imagen"**: comprueba que la dirección es la de la imagen y no la de su página.
+- **"La imagen pesa más de lo que permite el foro"**: usa una más pequeña.

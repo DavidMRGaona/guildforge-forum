@@ -1,7 +1,7 @@
 ---
 id: forum.panel.categories
 title: Gestionar las categorías del foro
-summary: Crear, ordenar y borrar categorías, decidir quién las ve, quién escribe y quién las modera, y entender la insignia «Sin el módulo que la alimenta».
+summary: Crear, ordenar y borrar categorías, decidir quién las ve, quién escribe y quién las modera, y entender la insignia "Sin el módulo que la alimenta".
 category: content
 audience: panel
 order: 150
@@ -24,7 +24,7 @@ Arrastra las filas para cambiar el orden: es el orden en que se muestran en el f
 El formulario tiene cuatro secciones.
 
 **General**
-- **Nombre** y **Dirección** (la parte de la web que identifica la categoría, en minúsculas, números y guiones: «partidas-por-foro»; se rellena sola desde el nombre).
+- **Nombre** y **Dirección** (la parte de la web que identifica la categoría, en minúsculas, números y guiones: "partidas-por-foro", y se rellena sola desde el nombre).
 - **Descripción corta**.
 - **Categoría madre**: solo hay un nivel de subcategorías. Una categoría con subcategorías no puede ser a su vez subcategoría.
 
@@ -43,16 +43,16 @@ El formulario tiene cuatro secciones.
 
 ## Borrar una categoría
 
-**Borrar** pide elegir **Mover sus temas a** otra categoría (si tiene temas) y marcar «Entiendo que no se puede deshacer». No se puede borrar una categoría con subcategorías: muévelas o bórralas antes. Las categorías **Del sistema** no se pueden borrar.
+**Borrar** pide elegir **Mover sus temas a** otra categoría (si tiene temas) y marcar "Entiendo que no se puede deshacer". No se puede borrar una categoría con subcategorías: muévelas o bórralas antes. Las categorías **Del sistema** no se pueden borrar.
 
 ## Categorías del sistema y de publicaciones
 
 El foro crea solo algunas categorías y subcategorías:
 
 - **Mesas**, **Campañas** y **Eventos**: un tema por cada mesa, campaña o evento publicado. Se pueden renombrar y restilar, nunca borrar.
-- El **espacio de cada campaña**: una subcategoría privada para su plantilla y su dirección, que no se edita a mano. En su formulario solo cambia la moderación y el interruptor **Solo lectura**; si la puso el foro porque la campaña terminó, se quita sola si vuelve a estar en marcha.
+- El **espacio de cada campaña**: una subcategoría privada para su plantilla y su dirección, que no se edita a mano. En su formulario solo cambia la moderación y el interruptor **Solo lectura**. Si la puso el foro porque la campaña terminó, se quita sola si vuelve a estar en marcha.
 
-### La insignia «Sin el módulo que la alimenta»
+### La insignia "Sin el módulo que la alimenta"
 
 Estas categorías dependen de que el sitio tenga el módulo que publica mesas, campañas o eventos. Si ese módulo se deshabilita o se desinstala, su categoría pasa a mostrar en **Disponibilidad** la insignia **Sin el módulo que la alimenta**:
 
@@ -65,6 +65,6 @@ Se puede editar mientras tanto. Si no vas a volver a usar el módulo, cuenta con
 
 ## Si algo no sale bien
 
-- **«Una subcategoría no puede verla más gente que su categoría madre»**: abre la madre a más gente o cierra la subcategoría.
-- **«Para escribir hace falta una cuenta»**: la categoría no puede ser de escritura abierta a cualquiera.
+- **"Una subcategoría no puede verla más gente que su categoría madre"**: abre la madre a más gente o cierra la subcategoría.
+- **"Para escribir hace falta una cuenta"**: la categoría no puede ser de escritura abierta a cualquiera.
 - **No veo mi categoría nueva en el foro**: puede que la vean solo algunos roles o que dependa de un módulo que falta. Mira su **Disponibilidad**.

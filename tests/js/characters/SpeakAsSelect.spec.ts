@@ -84,7 +84,7 @@ describe('SpeakAsSelect', () => {
         expect(wrapper.emitted('update:modelValue')).toEqual([[null]]);
     });
 
-    it('opens the form instead of choosing «Nuevo personaje…»', async () => {
+    it('opens the form instead of choosing "Nuevo personaje…"', async () => {
         const wrapper = mount(SpeakAsSelect, {
             props: { modelValue: null, picker: aPicker() },
             attachTo: document.body,

@@ -89,7 +89,7 @@ final class SpaceRosterFollowsTest extends ModuleTestCase
             $this->assertSame(CategoryFollowOrigin::Roster, $this->follows()->categoryFollowOrigin(strtolower($user->id), $this->space()->id()));
             $items = app(SiteNotificationServiceInterface::class)->latest($user, 5);
             $this->assertCount(1, $items);
-            $this->assertSame('Te han añadido a la campaña «La caída de Arrakis»: ya puedes entrar en su espacio del foro', $items[0]->title);
+            $this->assertSame('Te han añadido a la campaña "La caída de Arrakis": ya puedes entrar en su espacio del foro', $items[0]->title);
         }
     }
 

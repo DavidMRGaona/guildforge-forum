@@ -73,7 +73,7 @@ function select(wrapper: VueWrapper, text: string): void {
         .flatMap((element) => [...element.childNodes])
         .find((child) => child.nodeType === Node.TEXT_NODE && child.textContent?.includes(text));
     if (!node) {
-        throw new Error(`No text «${text}» in the post`);
+        throw new Error(`No text "${text}" in the post`);
     }
     const start = node.textContent!.indexOf(text);
     const selection = window.getSelection()!;
@@ -100,7 +100,7 @@ afterEach(() => {
 });
 
 describe('quoting a selection with the floating button', () => {
-    it('offers «Citar» over a selection that fits and quotes only it', async () => {
+    it('offers "Citar" over a selection that fits and quotes only it', async () => {
         const wrapper = mounted(aPost());
         select(wrapper, 'abordaje');
         await wrapper.vm.$nextTick();

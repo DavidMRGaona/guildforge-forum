@@ -16,8 +16,8 @@ El foro te avisa de lo que pasa en lo que sigues, en la campana de la cabecera y
 
 En Ajustes de la cuenta, en la pestaña **Avisos**, el foro tiene su propia sección **Foro**. Estos son los cuatro tipos de los temas:
 
-- **Respuestas en temas que sigues**: cuando alguien responde en un tema que sigues. Por correo llega uno por tema hasta que lo vuelves a leer, para no llenarte la bandeja; en la campana, las respuestas de un mismo tema se agrupan en una.
-- **Temas nuevos y espacios de campaña**: temas nuevos en las categorías que sigues y los espacios de campaña a los que te añaden. El aviso «Te han añadido a la campaña…» sale solo en la campana.
+- **Respuestas en temas que sigues**: cuando alguien responde en un tema que sigues. Por correo llega uno por tema hasta que lo vuelves a leer, para no llenarte la bandeja. En la campana, las respuestas de un mismo tema se agrupan en una.
+- **Temas nuevos y espacios de campaña**: temas nuevos en las categorías que sigues y los espacios de campaña a los que te añaden. El aviso "Te han añadido a la campaña…" sale solo en la campana.
 - **Menciones y citas**: cuando alguien te menciona o cita un mensaje tuyo. Llegan siempre al momento.
 - **Me gusta**: cuando a alguien le gusta un mensaje tuyo. Solo en la campana, nunca por correo.
 

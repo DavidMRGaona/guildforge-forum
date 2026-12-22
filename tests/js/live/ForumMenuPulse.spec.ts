@@ -63,7 +63,7 @@ describe('ForumMenuPulse', () => {
         expect(badge()).toBeUndefined();
     });
 
-    it('asks at once, marks the «Foro» link and announces it politely', async () => {
+    it('asks at once, marks the "Foro" link and announces it politely', async () => {
         signIn();
         const fetchMock = serve(3);
         const wrapper = mount(ForumMenuPulse);
@@ -103,7 +103,7 @@ describe('ForumMenuPulse', () => {
         expect(wrapper.get('[role="status"]').text()).toBe('');
     });
 
-    it('says «many» instead of a number at the cap', async () => {
+    it('says "many" instead of a number at the cap', async () => {
         signIn();
         serve(100);
         const wrapper = mount(ForumMenuPulse);

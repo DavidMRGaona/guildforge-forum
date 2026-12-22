@@ -15,7 +15,7 @@ El foro trae siete permisos. Ninguno se da a un rol por defecto: cada asociació
 
 | Permiso | Qué permite |
 |---------|-------------|
-| **Moderar todo el foro** | Ocultar, aprobar, mover, cerrar y fijar temas y mensajes en cualquier categoría; suspender; usar la página de moderación del panel. |
+| **Moderar todo el foro** | Ocultar, aprobar, mover, cerrar y fijar temas y mensajes en cualquier categoría, suspender y usar la página de moderación del panel. |
 | **Ver el foro en vista previa** | Entrar en el foro mientras su acceso está en **Solo vista previa**. Sin él, el foro no aparece en el sitio hasta que se abra. |
 | **Gestionar las categorías del foro** | Crear, editar, ordenar y borrar categorías, y decidir quién ve, escribe y modera en cada una. |
 | **Configurar el foro** | Cambiar los ajustes del foro. |
@@ -37,5 +37,5 @@ El foro trae siete permisos. Ninguno se da a un rol por defecto: cada asociació
 
 ## Si algo no sale bien
 
-- **Una persona debería moderar y no ve el menú «Moderar»**: comprueba que su rol tiene el permiso (o modera esa categoría), que no esté suspendida y que la categoría esté disponible.
-- **No veo la pestaña «Foro» en el editor de roles**: el módulo debe estar habilitado.
+- **Una persona debería moderar y no ve el menú "Moderar"**: comprueba que su rol tiene el permiso (o modera esa categoría), que no esté suspendida y que la categoría esté disponible.
+- **No veo la pestaña "Foro" en el editor de roles**: el módulo debe estar habilitado.

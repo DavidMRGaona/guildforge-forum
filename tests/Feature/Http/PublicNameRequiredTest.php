@@ -17,6 +17,7 @@ use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeForumAccess;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
 
@@ -99,9 +100,12 @@ final class PublicNameRequiredTest extends ModuleTestCase
         $this->actingAs($this->named)->postJson($this->replyUrl(), ['document' => $this->messageDocument()])->assertCreated();
     }
 
-    public function test_a_blank_public_name_counts_as_none(): void
+    #[TestWith(['   '])]
+    #[TestWith(["\u{A0}"])]
+    #[TestWith(["\t\u{A0}\u{3000} "])]
+    public function test_a_blank_public_name_counts_as_none(string $blank): void
     {
-        $this->nameless->forceFill(['display_name' => '   '])->save();
+        $this->nameless->forceFill(['display_name' => $blank])->save();
 
         $this->simulatingAs($this->nameless, function (): void {
             $this->postJson($this->replyUrl(), ['document' => $this->messageDocument()])

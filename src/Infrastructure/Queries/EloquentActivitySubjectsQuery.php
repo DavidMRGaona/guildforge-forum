@@ -6,6 +6,7 @@ namespace Modules\Forum\Infrastructure\Queries;
 
 use App\Application\Services\SettingsServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Profiles\PublicName;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
@@ -79,10 +80,8 @@ final readonly class EloquentActivitySubjectsQuery implements ActivitySubjectsQu
         $where->where(static function (Builder $outOfCharacter) use ($post): void {
             $outOfCharacter->whereNull("{$post}.character_id")->where("{$post}.character_removed", false);
         })->orWhere(static function (Builder $named): void {
-            // PHP's trim() (AccountDirectory, PublicProfileDTO::hasPublicName()) also drops tabs,
-            // line breaks and vertical tabs, which SQL's trim() keeps
-            $named->whereNotNull('u.display_name')
-                ->whereRaw("trim(replace(replace(replace(replace(u.display_name, ?, ''), ?, ''), ?, ''), ?, '')) <> ''", ["\t", "\n", "\r", "\x0B"]);
+            // PublicName::isMissing(), null included
+            $named->whereRaw('trim(u.display_name, ?) <> ?', [PublicName::BLANK_CHARACTERS, '']);
         });
     }
 

@@ -59,7 +59,7 @@ Ocultar un mensaje no borra nada: la moderación lo sigue viendo. Y si lo editas
 
 1. Si hace falta que el resto del mensaje se siga leyendo, publica o pide que se publique de nuevo sin ese dato.
 2. En el menú **Moderar** del mensaje, pulsa **Vaciar para siempre** y marca la casilla.
-3. Si el diálogo avisa de que hay mensajes que lo citan o le responden, revísalos. Cuenta también los ocultos y los de otros temas: una cita guarda su propia copia del texto. Vacíalos también si lo repiten.
+3. Si el diálogo avisa de que hay mensajes que lo citan o le responden, revísalos. Cuenta también los ocultos y los de otros temas: una cita guarda su propia copia del texto. Vacíalos también si lo repiten. El recuento no incluye las versiones anteriores de otros mensajes: si alguno lo citaba y se editó después, la cita sigue en su historial de ediciones.
 4. Si el dato está en el título del tema, cámbialo con **Renombrar**. El historial de moderación guarda el título anterior.
 
 No hace falta hacerlo con cada mensaje cuando alguien borra su cuenta: su nombre y lo que ya no se veía se quitan sin que hagas nada.

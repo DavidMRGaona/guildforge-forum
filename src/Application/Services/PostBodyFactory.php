@@ -39,7 +39,7 @@ final readonly class PostBodyFactory
     ) {}
 
     /**
-     * @param  PostBody|null  $previous  what the post said before, when it is an edit: images from other sites, quotations and references it already had are kept without checking them again
+     * @param  PostBody|null  $previous  what the post said before, when it is an edit: images from other sites, mentions, quotations and references it already had are kept without checking them again
      * @param  DiscussionId|null  $discussionId  where the post is written, so «#N» there becomes a reference; null for a discussion's first post
      *
      * @throws InvalidDocumentException
@@ -52,14 +52,14 @@ final readonly class PostBodyFactory
         $this->externalImages->assertAllowed($document, $author, $previous);
         $this->embeds->assertAllowed($document, $previous);
 
-        $mentioned = $document->mentionedAccountIds();
-        if (array_diff($mentioned, $this->accounts->mentionable($mentioned)) !== []) {
+        // Only the mentions the post did not have: an edit keeps the ones it had, whatever became of
+        // the account since. They hold its id alone, so they show the name it has now
+        $kept = $previous instanceof PostBody ? DocumentReferences::of($previous)->mentionedAccountIds : [];
+        $added = array_values(array_diff($document->mentionedAccountIds(), $kept));
+        if (array_diff($added, $this->accounts->mentionable($added)) !== []) {
             throw InvalidDocumentException::because(InvalidDocumentException::UNKNOWN_ACCOUNT, '', 'A mentioned account cannot be mentioned');
         }
-        // A new mention paints the account's name: only accounts with a public name (an edit keeps
-        // the mentions the post already had, whatever the account chose since)
-        $kept = $previous instanceof PostBody ? $this->mentionsOf($previous) : [];
-        $added = array_values(array_diff($mentioned, $kept));
+        // A new mention paints the account's name: only accounts with a public name
         if (array_diff($added, $this->accounts->withPublicName($added)) !== []) {
             throw InvalidDocumentException::because(InvalidDocumentException::UNKNOWN_ACCOUNT, '', 'A mentioned account has no public name');
         }
@@ -73,18 +73,6 @@ final readonly class PostBodyFactory
         }
 
         return new PostBody($document->toArray(), $text);
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function mentionsOf(PostBody $body): array
-    {
-        try {
-            return $this->schema->validate($body->document)->mentionedAccountIds();
-        } catch (InvalidDocumentException) {
-            return [];
-        }
     }
 
     /**

@@ -22,6 +22,7 @@ use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\Services\FollowService;
 use Modules\Forum\Application\Services\ForumMailSubjects;
 use Modules\Forum\Application\Services\ForumWriter;
+use Modules\Forum\Application\Services\PostBodyFactory;
 use Modules\Forum\Application\Services\PostLikeService;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -292,6 +293,23 @@ final class PostNoticesTest extends ModuleTestCase
 
         $this->assertSame([], $this->mailsTo($this->follower));
         $this->assertSame([MentionedNotification::class], array_column($this->mailsTo($friend), 1));
+    }
+
+    public function test_an_edit_that_keeps_a_mention_of_an_account_gone_since_tells_nobody_again(): void
+    {
+        $friend = UserModel::factory()->create();
+        $this->access->letRead($friend);
+        $reply = $this->replyBy($this->author, 'Hola', mentions: [$this->follower, $friend]);
+        DB::table('users')->where('id', $this->follower->id)->update(['name' => 'Anónimo', 'display_name' => null, 'anonymized_at' => now()]);
+        $this->mailed = [];
+        $notices = DB::table('site_notifications')->count();
+        $body = app(PostBodyFactory::class)->fromInput($this->body('Hola de nuevo', [$this->follower, $friend])->document, $this->author, $reply->body(), $this->discussion->id());
+
+        $edited = app(ForumWriter::class)->editPost($reply->id(), $body, strtolower($this->author->id), CarbonImmutable::now());
+
+        $this->assertStringContainsString('@Anónimo', $edited->body()->plainText);
+        $this->assertSame([], $this->mailed);
+        $this->assertSame($notices, DB::table('site_notifications')->count());
     }
 
     public function test_a_new_discussion_reaches_who_follows_its_category_or_the_category_above(): void

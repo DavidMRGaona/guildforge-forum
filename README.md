@@ -139,6 +139,7 @@ Las funciones propias del foro (dados, personajes, apartes fuera de personaje, m
 - Todo pasa por la cola: `ForumWriter` entrega cada mensaje que recibe número (respuestas, temas nuevos, aprobaciones y los mensajes de la cuenta del sistema) a `DeliverPostNoticesJob`, que decide a quién avisar (`PostNoticePlanner`), y cada aviso vuelve a comprobar al entregarse (`PostNoticeContext`) que la persona puede leer el tema en ese momento (`ForumAccessInterface`), que el mensaje sigue visible y que la cuenta está activa.
 - Nunca se avisa a quien escribió el mensaje, a cuentas desactivadas o anonimizadas, ni a la cuenta del sistema.
 - Los avisos tratan del tema (los de temas nuevos y espacios, de la categoría), así que silenciarlo desde el correo los calla también en la web. Al borrar un tema o una categoría se llama a `forgetSubject()`, que borra sus silencios y sus avisos.
+- El nombre que tiene ahora una categoría silenciada lo da `CategoryMailSubjectTitleSource` (core#1229), solo a quien puede leerla. El de un tema lo da su fuente de actividad.
 - Los nombres que van al correo pasan por `EscapesMarkdown`.
 - **Avisos de moderación** (`NotifyPostAuthorOfApproval`, `NotifyUserOfSuspension` y `NotifyModeratorsOfReport`, oyentes en cola de los tres eventos de la moderación):
   - La aprobación avisa al autor desde el evento. A los seguidores, menciones y citas los avisa `ForumWriter::approvePost()` y el planificador nunca incluye al autor, así que nadie recibe dos avisos.

@@ -11,6 +11,7 @@ use App\Application\Analytics\DTOs\UsagePropertyDTO;
 use App\Application\AnnouncedContent\Contracts\AnnouncedContentSourceInterface;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
+use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
 use App\Application\Modules\DTOs\ModuleRouteDTO;
@@ -135,6 +136,7 @@ use Modules\Forum\Infrastructure\Listeners\NotifyUserOfSuspension;
 use Modules\Forum\Infrastructure\Listeners\QueuePublicationDiscussionSync;
 use Modules\Forum\Infrastructure\Listeners\QueueSpaceRosterSync;
 use Modules\Forum\Infrastructure\Listeners\SyncPublicationsOnModuleChange;
+use Modules\Forum\Infrastructure\Mail\CategoryMailSubjectTitleSource;
 use Modules\Forum\Infrastructure\Media\CharacterPortraitMediaSource;
 use Modules\Forum\Infrastructure\Media\PostImageMediaSource;
 use Modules\Forum\Infrastructure\Media\RefreshForumImagesOnActivity;
@@ -481,6 +483,16 @@ final class ForumServiceProvider extends ModuleServiceProvider
     public function registerActivitySources(): array
     {
         return [PostActivitySource::class, DiscussionActivitySource::class];
+    }
+
+    /**
+     * What the categories somebody muted are called now (core#1229). An older core never asks for it.
+     *
+     * @return list<class-string<MailSubjectTitleSourceInterface>>
+     */
+    public function registerMailSubjectTitleSources(): array
+    {
+        return [CategoryMailSubjectTitleSource::class];
     }
 
     /**

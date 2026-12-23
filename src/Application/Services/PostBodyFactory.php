@@ -39,7 +39,7 @@ final readonly class PostBodyFactory
     ) {}
 
     /**
-     * @param  PostBody|null  $previous  what the post said before, when it is an edit: images from other sites and references it already had are kept without checking them again
+     * @param  PostBody|null  $previous  what the post said before, when it is an edit: images from other sites, quotations and references it already had are kept without checking them again
      * @param  DiscussionId|null  $discussionId  where the post is written, so «#N» there becomes a reference; null for a discussion's first post
      *
      * @throws InvalidDocumentException
@@ -64,7 +64,7 @@ final readonly class PostBodyFactory
             throw InvalidDocumentException::because(InvalidDocumentException::UNKNOWN_ACCOUNT, '', 'A mentioned account has no public name');
         }
 
-        $this->assertQuotesHold($document, $author);
+        $this->assertQuotesHold($document, $author, $previous);
         $this->assertReferencesHold($document, $author, $previous);
 
         $text = $this->renderer->toText($document);
@@ -91,32 +91,40 @@ final readonly class PostBodyFactory
      * Every quoted post exists, is visible and is in a discussion the author may read, and
      * every quotation holds words of that post: a quote shows who wrote the original, so it
      * cannot put words in someone else's mouth. Only letters and digits are compared, so
-     * formatting and spacing do not matter.
+     * formatting and spacing do not matter. The quotations the post already had stay while they say
+     * the same: the quoted post may be deleted or changed since, and that must not stop an edit.
      *
      * @throws InvalidDocumentException
      */
-    private function assertQuotesHold(PostDocument $document, Authenticatable $author): void
+    private function assertQuotesHold(PostDocument $document, Authenticatable $author, ?PostBody $previous): void
     {
-        $postIds = $document->quotedPostIds();
+        $quotations = $this->renderer->quotations($document);
+        if ($quotations === []) {
+            return;
+        }
 
         /** @var array<string, Post> $readable */
         $readable = [];
-        foreach ($this->posts->findMany(array_map(PostId::fromString(...), $postIds)) as $post) {
+        foreach ($this->posts->findMany(array_map(PostId::fromString(...), $document->quotedPostIds())) as $post) {
             $discussion = $this->discussions->find($post->discussionId());
             if ($post->isVisible() && $discussion instanceof Discussion && $this->access->canRead($author, $discussion)) {
                 $readable[$post->id()->value] = $post;
             }
         }
+        $kept = new KeptQuotations($previous instanceof PostBody ? $this->renderer->quotationsIn($previous->document) : []);
 
-        if (count($readable) !== count($postIds)) {
-            throw InvalidDocumentException::because(InvalidDocumentException::UNKNOWN_POST, '', 'A quoted post cannot be read');
-        }
-
-        foreach ($this->renderer->quotations($document) as $quotation) {
-            $original = $readable[$quotation['postId']] ?? null;
-            if (! $original instanceof Post || ! QuotedWords::areIn($quotation['text'], $original->body()->plainText)) {
-                throw InvalidDocumentException::because(InvalidDocumentException::INVALID_QUOTE, '', 'A quotation does not match the quoted post');
+        foreach ($quotations as $quotation) {
+            $original = $readable[strtolower($quotation['postId'])] ?? null;
+            if ($original instanceof Post && QuotedWords::areIn($quotation['text'], $original->body()->plainText)) {
+                continue;
             }
+            if ($kept->take($quotation['postId'], $quotation['text'])) {
+                continue;
+            }
+
+            throw $original instanceof Post
+                ? InvalidDocumentException::because(InvalidDocumentException::INVALID_QUOTE, '', 'A quotation does not match the quoted post')
+                : InvalidDocumentException::because(InvalidDocumentException::UNKNOWN_POST, '', 'A quoted post cannot be read');
         }
     }
 

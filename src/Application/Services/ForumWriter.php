@@ -245,7 +245,7 @@ final readonly class ForumWriter
         $replaced = null;
         $pointedAt = [];
         $post = DB::transaction(function () use ($postId, $body, $editorId, $at, $speaker, $basedOn, &$replaced, &$pointedAt): Post {
-            $body = $this->fresh->settle($body, $editorId);
+            $body = $this->fresh->settle($body, $editorId, $postId);
             $authorErased = $this->accounts->hold([$this->posts->findOrFail($postId)->authorId()]) !== [];
             $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
 

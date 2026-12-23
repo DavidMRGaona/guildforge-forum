@@ -15,6 +15,7 @@ use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\Repositories\PostRevisionRepositoryInterface;
+use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeForumAccess;
 use Symfony\Component\HttpFoundation\Response;
@@ -269,6 +270,98 @@ final class PostEndpointsTest extends ModuleTestCase
         $this->actingAs($this->author)->getJson($url.'?q=')->assertOk()->assertJsonCount(0, 'data');
         $this->actingAs($this->author)->getJson($url.'?q=100%25')->assertOk()->assertJsonCount(0, 'data');
         $this->actingAs(UserModel::factory()->create())->getJson($url.'?q=ana')->assertNotFound();
+    }
+
+    public function test_a_post_that_quotes_one_deleted_since_can_still_be_edited(): void
+    {
+        $quoted = $this->aReply($this->discussion, '2026-11-10 18:30:00');
+        $quote = $this->quote($quoted, 'Respuesta');
+        $post = $this->replied([$quote, $this->said('De acuerdo')]);
+        app(ForumWriter::class)->deletePostByAuthor($quoted->id(), new DateTimeImmutable('2026-11-10 18:40:00'));
+
+        $this->edit($post, [$quote, $this->said('De acuerdo en todo')])->assertOk();
+        // As its words, not as its format, like any quotation
+        $this->edit($post, [$this->quote($quoted, 'RESPUESTA'), $this->said('Sí')])->assertOk();
+
+        // Emptied for good: nothing is left to compare it with
+        app(ForumWriter::class)->emptyPost($quoted->id(), new DateTimeImmutable('2026-11-10 18:50:00'));
+        $this->edit($post, [$quote, $this->said('Lo mantengo')])->assertOk();
+        $this->assertSame("> Respuesta\nLo mantengo", $this->posts()->findOrFail(PostId::fromString($post))->body()->plainText);
+
+        // Taken out, it is like any other quotation of a post nobody reads
+        $this->edit($post, [$this->said('Lo mantengo')])->assertOk();
+        $this->edit($post, [$quote, $this->said('Lo mantengo')])->assertUnprocessable()->assertJsonPath('reason', 'unknown_post');
+    }
+
+    public function test_an_edit_neither_changes_nor_repeats_a_quotation_that_cannot_be_checked(): void
+    {
+        $quoted = $this->aReply($this->discussion, '2026-11-10 18:30:00');
+        $other = $this->aReply($this->discussion, '2026-11-10 18:31:00', text: 'Otra cosa');
+        $quote = $this->quote($quoted, 'Respuesta');
+        $post = $this->replied([$quote]);
+        foreach ([$quoted, $other] as $deleted) {
+            app(ForumWriter::class)->deletePostByAuthor($deleted->id(), new DateTimeImmutable('2026-11-10 18:40:00'));
+        }
+
+        foreach ([
+            'other words' => [$this->quote($quoted, 'Lo dicho')],
+            'words added' => [$this->quote($quoted, 'Respuesta y más')],
+            'words taken out' => [$this->quote($quoted, 'Resp')],
+            'repeated' => [$quote, $quote],
+            'changed besides' => [$quote, $this->quote($quoted, 'Lo dicho')],
+            'someone else' => [$this->quote($other, 'Respuesta')],
+        ] as $case => $content) {
+            $this->assertSame('unknown_post', $this->edit($post, $content)->assertUnprocessable()->json('reason'), $case);
+        }
+        $this->assertSame('> Respuesta', $this->posts()->findOrFail(PostId::fromString($post))->body()->plainText);
+    }
+
+    public function test_a_quotation_stays_when_the_quoted_post_says_something_else_now(): void
+    {
+        $quoted = $this->aReply($this->discussion, '2026-11-10 18:30:00');
+        $quote = $this->quote($quoted, 'Respuesta');
+        $post = $this->replied([$quote]);
+        app(ForumWriter::class)->editPost($quoted->id(), self::aBody('Me lo he pensado'), null, new DateTimeImmutable('2026-11-10 18:40:00'));
+
+        $this->edit($post, [$quote, $this->quote($quoted, 'Me lo he pensado')])->assertOk();
+        $this->edit($post, [$this->quote($quoted, 'Lo dicho')])->assertUnprocessable()->assertJsonPath('reason', 'invalid_quote');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function quote(Post $post, string $text): array
+    {
+        return ['type' => 'postQuote', 'attrs' => ['postId' => $post->id()->value], 'content' => [$this->said($text)]];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function said(string $text): array
+    {
+        return $this->paragraph([['type' => 'text', 'text' => $text]]);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $content
+     * @return string the id of the post
+     */
+    private function replied(array $content): string
+    {
+        $id = $this->reply($this->doc($content))->assertCreated()->json('post.id');
+        $this->assertIsString($id);
+
+        return $id;
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $content
+     * @return TestResponse<Response>
+     */
+    private function edit(string $post, array $content): TestResponse
+    {
+        return $this->actingAs($this->author)->patchJson("/foro/mensajes/{$post}", ['document' => $this->doc($content)]);
     }
 
     /**

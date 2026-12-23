@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\Services;
 
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\MentionCandidatesInterface;
@@ -43,7 +44,8 @@ final readonly class EloquentMentionCandidates implements MentionCandidatesInter
         foreach ([$escaped.'%', '%'.$escaped.'%'] as $pattern) {
             $users = UserModel::query()
                 ->whereNull('anonymized_at')
-                ->whereNotNull('display_name')
+                // PublicName::isMissing(), null included
+                ->whereRaw('trim(display_name, ?) <> ?', [PublicName::BLANK_CHARACTERS, ''])
                 ->whereRaw("{$name} LIKE ? ESCAPE '\\'", [$pattern])
                 ->whereKeyNot(array_keys($found))
                 ->orderByRaw($name)

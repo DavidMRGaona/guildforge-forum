@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Infrastructure\Services;
 
 use App\Application\Bots\Services\BotsInterface;
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
@@ -66,9 +67,8 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
 
         $names = [];
         foreach (UserModel::query()->withTrashed()->whereKey($ids)->get(['id', 'name', 'display_name', 'anonymized_at']) as $user) {
-            $public = is_string($user->display_name) ? trim($user->display_name) : '';
-            if ($public !== '') {
-                $names[strtolower($user->id)] = $user->display_name;
+            if (! PublicName::isMissing($user->display_name)) {
+                $names[strtolower($user->id)] = (string) $user->display_name;
             } elseif ($user->anonymized_at !== null) {
                 $names[strtolower($user->id)] = $user->name;
             }
@@ -132,7 +132,7 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
 
         $named = [];
         foreach (UserModel::query()->whereKey($ids)->whereNull('anonymized_at')->get(['id', 'display_name']) as $user) {
-            if (is_string($user->display_name) && trim($user->display_name) !== '') {
+            if (! PublicName::isMissing($user->display_name)) {
                 $named[] = strtolower($user->id);
             }
         }
@@ -142,7 +142,7 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
 
     public static function nameOf(UserModel $user): string
     {
-        return $user->display_name !== null && $user->display_name !== '' ? $user->display_name : $user->name;
+        return PublicName::isMissing($user->display_name) ? $user->name : (string) $user->display_name;
     }
 
     /**

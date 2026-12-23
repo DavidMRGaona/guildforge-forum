@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\Activity;
 
+use App\Domain\Profiles\PublicName;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\Log;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\CategoryModel;
@@ -111,7 +112,7 @@ final class ForumActivityObserver
 
     private static function named(mixed $displayName): bool
     {
-        return is_string($displayName) && trim($displayName) !== '';
+        return is_string($displayName) && ! PublicName::isMissing($displayName);
     }
 
     /**

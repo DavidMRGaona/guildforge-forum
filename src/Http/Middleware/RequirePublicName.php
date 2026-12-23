@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Http\Middleware;
 
+use App\Domain\Profiles\PublicName;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -21,9 +22,7 @@ final readonly class RequirePublicName
 
     public function handle(Request $request, Closure $next): Response
     {
-        $name = $request->user()?->display_name;
-
-        if (is_string($name) && trim($name) !== '') {
+        if (! PublicName::isMissing($request->user()?->display_name)) {
             return $next($request);
         }
 

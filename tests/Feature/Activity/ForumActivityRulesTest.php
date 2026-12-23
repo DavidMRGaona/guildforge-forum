@@ -45,6 +45,7 @@ use Modules\Forum\Infrastructure\Jobs\PublishForumActivityJob;
 use Modules\Forum\Infrastructure\Services\SettingsStoredForumAccess;
 use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\BuildsForumContent;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
@@ -642,13 +643,49 @@ final class ForumActivityRulesTest extends ModuleTestCase
         $access->current();
     }
 
-    public function test_a_public_name_of_tabs_and_line_breaks_is_no_public_name(): void
+    #[TestWith(["\t\n \r\v\f"])]
+    #[TestWith(["\u{A0}"])]
+    #[TestWith([" \u{2003}\u{A0}\t\u{3000}"])]
+    public function test_a_public_name_of_nothing_but_blanks_is_no_public_name(string $name): void
     {
-        $blank = strtolower((string) UserModel::factory()->create(['display_name' => "\t\n \r"])->id);
-        [$discussion] = $this->aDiscussion($this->general, authorId: $blank);
-        $inCharacter = $this->replyBy($discussion, $blank, '2026-11-11 09:30:00', characterId: $this->aCharacterOf($blank)->id());
+        $blank = strtolower((string) UserModel::factory()->create(['display_name' => $name])->id);
+        $character = $this->aCharacterOf($blank);
+        [$discussion, $opening] = $this->aDiscussion($this->general, authorId: $blank);
+        $this->speakAs($opening, $character->id());
+        $inCharacter = $this->replyBy($discussion, $blank, '2026-11-11 09:30:00', characterId: $character->id());
 
         $this->assertSame([], $this->postFacts($inCharacter));
+        $this->assertSame([], $this->discussionFacts($discussion));
+    }
+
+    public function test_a_public_name_with_special_spaces_around_it_is_one(): void
+    {
+        $named = strtolower((string) UserModel::factory()->create(['display_name' => "\u{A0}Ana\u{A0}"])->id);
+        [$discussion] = $this->aDiscussion($this->general, authorId: $named);
+        $inCharacter = $this->replyBy($discussion, $named, '2026-11-11 09:30:00', characterId: $this->aCharacterOf($named)->id());
+
+        $this->assertSame([$named], $this->authorsOf($this->postFacts($inCharacter)));
+    }
+
+    public function test_a_public_name_of_special_spaces_is_told_like_having_none(): void
+    {
+        $user = UserModel::factory()->create(['display_name' => null]);
+        $nameless = strtolower((string) $user->id);
+        [$discussion] = $this->aDiscussion($this->general, authorId: $nameless);
+        $inCharacter = $this->replyBy($discussion, $nameless, '2026-11-11 09:30:00', characterId: $this->aCharacterOf($nameless)->id());
+
+        // From none to blank nothing changes
+        $this->fakeActivity();
+        $user->update(['display_name' => "\u{A0}"]);
+        Event::assertNotDispatched(ActivityRecorded::class);
+
+        $this->fakeActivity();
+        $user->update(['display_name' => 'Ana']);
+        $this->assertPublished(self::POST, $inCharacter->id()->value);
+
+        $this->fakeActivity();
+        $user->update(['display_name' => "\u{A0}"]);
+        $this->assertPublished(self::POST, $inCharacter->id()->value);
     }
 
     public function test_approving_a_discussion_queues_its_posts(): void

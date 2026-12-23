@@ -25,6 +25,7 @@ return [
         'category' => 'Los temas y mensajes que has escrito, con sus versiones anteriores, imágenes y tiradas de dados',
         'purpose' => 'Que participes en las conversaciones del foro. Al borrar tus datos, lo que leen los demás se queda sin tu nombre para no dejar huecos en sus conversaciones',
         'discussions_record' => 'Temas que has empezado',
+        'removed_title' => 'Título retirado',
         'others_quote' => '[cita de otra persona]',
         'mention' => '[persona mencionada]',
         'fields' => [

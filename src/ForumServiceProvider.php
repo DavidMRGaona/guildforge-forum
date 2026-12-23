@@ -204,9 +204,6 @@ use Throwable;
 
 final class ForumServiceProvider extends ModuleServiceProvider
 {
-    /**
-     * Permission names, stored by the loader as "forum:<name>".
-     */
     /** @var list<class-string<AccountPersonalDataSource>> */
     public const array PERSONAL_DATA_SOURCES = [
         PostsPersonalDataSource::class,
@@ -216,6 +213,9 @@ final class ForumServiceProvider extends ModuleServiceProvider
         ModerationPersonalDataSource::class,
     ];
 
+    /**
+     * Permission names, stored by the loader as "forum:<name>".
+     */
     private const array PERMISSIONS = ['forum.moderate', 'forum.preview', 'categories.manage', 'settings.manage', 'posts.upload_images', 'posts.external_images', 'characters.use'];
 
     /**

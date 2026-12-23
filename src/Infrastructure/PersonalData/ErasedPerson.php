@@ -7,6 +7,7 @@ namespace Modules\Forum\Infrastructure\PersonalData;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Normalizer;
+use RuntimeException;
 use SensitiveParameter;
 
 /**
@@ -14,7 +15,8 @@ use SensitiveParameter;
  *
  * Only what can be nobody else's words is looked for: their address, and their account's name or
  * public name when it has two words or more. Whole words, whatever their capitals and accents. A
- * public name is only taken as it is written: «Sol» is a word like any other, and «El Lobo» two.
+ * public name is only taken as it is written, and so is an account's name used in public too:
+ * «Sol» is a word like any other, and «El Lobo» two.
  * A web address that holds any of it goes whole: half of one leads nowhere.
  */
 final readonly class ErasedPerson
@@ -53,14 +55,17 @@ final readonly class ErasedPerson
 
         $fullNames = [];
         $everyName = [];
+        // An account named as it is seen in public may be named with ordinary words
+        $asWritten = $name !== null && $publicName !== null && self::plain($this->tidy($name)) === self::plain($this->tidy($publicName));
         foreach ([$name, $publicName] as $index => $candidate) {
+            $exact = $asWritten || $index === 1;
             $words = preg_split('/\s+/u', trim((string) $candidate), -1, PREG_SPLIT_NO_EMPTY) ?: [];
             if ($words !== []) {
                 $everyName[] = self::plain(implode(' ', $words));
             }
             if (count($words) > 1) {
-                $written = array_map(static fn (string $word): string => $index === 0 ? self::anyAccent($word) : preg_quote($word, '/'), $words);
-                $patterns[] = '/(?<![\p{L}\p{N}])'.implode('\s+', $written).'(?![\p{L}\p{N}\p{M}])/'.($index === 0 ? 'iu' : 'u');
+                $written = array_map(static fn (string $word): string => $exact ? preg_quote($word, '/') : self::anyAccent($word), $words);
+                $patterns[] = '/(?<![\p{L}\p{N}])'.implode('\s+', $written).'(?![\p{L}\p{N}\p{M}])/'.($exact ? 'u' : 'iu');
                 $fullNames[] = self::plain(implode(' ', $words));
             }
         }
@@ -85,10 +90,8 @@ final readonly class ErasedPerson
     {
         $found = $this->webAddressesIn($text);
         foreach ($this->patterns as $pattern) {
-            if (preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE) > 0) {
-                foreach ($matches[0] as [$match, $offset]) {
-                    $found[] = [$offset, strlen($match)];
-                }
+            foreach ($this->all($pattern, $text) as [$match, $offset]) {
+                $found[] = [$offset, strlen($match)];
             }
         }
         // The longest of the ones that start together
@@ -125,7 +128,7 @@ final readonly class ErasedPerson
      */
     public function isCalled(string $name, bool $evenOneWord = false): bool
     {
-        return in_array(self::plain(trim((string) preg_replace('/\s+/u', ' ', $name))), $evenOneWord ? $this->everyName : $this->fullNames, true);
+        return in_array(self::plain($this->tidy($name)), $evenOneWord ? $this->everyName : $this->fullNames, true);
     }
 
     /**
@@ -135,23 +138,58 @@ final readonly class ErasedPerson
      */
     private function webAddressesIn(string $text): array
     {
-        if ($this->patterns === [] || preg_match_all(self::WEB_ADDRESS, $text, $matches, PREG_OFFSET_CAPTURE) < 1) {
+        if ($this->patterns === []) {
             return [];
         }
 
         $found = [];
-        foreach ($matches[0] as [$address, $offset]) {
+        foreach ($this->all(self::WEB_ADDRESS, $text) as [$address, $offset]) {
             $address = rtrim($address, '.,;:!?)]}\'');
-            foreach ([$address, rawurldecode($address), urldecode($address)] as $read) {
-                if (array_any($this->patterns, static fn (string $pattern): bool => preg_match($pattern, $read) === 1)) {
-                    $found[] = [$offset, strlen($address)];
-
-                    break;
-                }
+            if ($this->isNamedInAddress($address)) {
+                $found[] = [$offset, strlen($address)];
             }
         }
 
         return $found;
+    }
+
+    /**
+     * Whether an address (a link's, an image's) names the person, encoded or not. In doubt it does:
+     * one that cannot be read is worth less than what it may tell.
+     */
+    public function isNamedInAddress(string $address): bool
+    {
+        foreach ([$address, rawurldecode($address), urldecode($address)] as $read) {
+            // Encoded by an old page: a lone %E9 is an «é»
+            $read = mb_check_encoding($read, 'UTF-8') ? $read : mb_convert_encoding($read, 'UTF-8', 'ISO-8859-1');
+            foreach ($this->patterns as $pattern) {
+                if (preg_match($pattern, $read) !== 0) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Every match of a pattern, with where it starts. A search that cannot be made stops the
+     * erasure, which is tried again: never taken for a text that names nobody.
+     *
+     * @return list<array{string, int}>
+     */
+    private function all(string $pattern, string $text): array
+    {
+        if (preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE) === false) {
+            throw new RuntimeException('A text of the forum could not be searched for what names the person.');
+        }
+
+        return $matches[0];
+    }
+
+    private function tidy(string $text): string
+    {
+        return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 
     /** A pattern for the word whatever accents it is written with, as one letter or with the mark apart */

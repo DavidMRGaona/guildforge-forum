@@ -43,6 +43,7 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
     public function __construct(
         private readonly ErasedPeople $people,
         private readonly PersonalDataText $text,
+        private readonly HiddenByModeration $hidden,
     ) {}
 
     public function key(): string
@@ -98,7 +99,20 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             ->pluck('log.subject_user_id')
             ->all();
 
-        return array_values(array_unique(array_filter([...$titled, ...$suspended, ...$logged], is_string(...))));
+        // The title of a hidden discussion of theirs, in entries about anybody's posts
+        $copied = HiddenByModeration::notLater(DB::table('forum_moderation_log as log')
+            ->join('forum_discussions as discussions', 'discussions.id', '=', 'log.discussion_id')
+            ->join('users', 'users.id', '=', 'discussions.author_id')
+            ->whereNotNull('users.anonymized_at')
+            ->whereNull('users.bot_key')
+            ->where('discussions.is_hidden', true)
+            ->whereColumn('log.created_at', '<=', 'users.anonymized_at')
+            ->whereRaw('CAST(log.details AS TEXT) LIKE ?', ['%"discussion_title":"%']), 'discussion_id', 'discussions.id', ModerationAction::DiscussionHidden)
+            ->distinct()
+            ->pluck('discussions.author_id')
+            ->all();
+
+        return array_values(array_unique(array_filter([...$titled, ...$suspended, ...$logged, ...$copied], is_string(...))));
     }
 
     protected function exportForAccount(string $userId): PersonalDataExportDTO
@@ -164,15 +178,20 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             ->toBase()
             ->update(['reason' => $this->removedReason()]);
 
+        $hidden = $this->hidden->discussions($person);
         $person->until(ModerationLogModel::query()->where('subject_user_id', $userId), 'created_at')
             ->lazyById(self::CHUNK)
-            ->each(function (ModerationLogModel $entry) use ($person): void {
-                $details = $this->withoutWords($entry, $person);
+            ->each(function (ModerationLogModel $entry) use ($person, $hidden): void {
+                if (($entry->details[self::ERASED] ?? false) === true) {
+                    return;
+                }
+                $details = $this->withoutWords($entry, $person, $hidden);
                 if ($entry->reason !== null || $details !== $entry->details) {
                     $entry->forceFill(['reason' => null, 'details' => $details])->save();
                 }
             });
 
+        $this->forgetHiddenTitles($person, $hidden);
         $this->unnameTitles($person);
 
         $left = DB::table('forum_suspensions')->where('user_id', $userId)->exists()
@@ -183,11 +202,13 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
 
     /**
      * What a log entry keeps besides what was done: numbers, dates and the categories a discussion
-     * moved between. A discussion's title stays while the discussion does, since everybody reads it.
+     * moved between. A discussion's title stays while people read it there; never the one of a
+     * discussion that is gone, still awaits approval or is hidden.
      *
+     * @param  array<string, true>  $hidden
      * @return array<string, mixed>
      */
-    private function withoutWords(ModerationLogModel $entry, ErasedPerson $person): array
+    private function withoutWords(ModerationLogModel $entry, ErasedPerson $person, array $hidden): array
     {
         $details = $entry->details ?? [];
         unset($details['character_name'], $details['to_title']);
@@ -197,12 +218,54 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
 
         $title = $details['discussion_title'] ?? null;
         if (is_string($title)) {
-            $details['discussion_title'] = $entry->discussion_id !== null && DB::table('forum_discussions')->where('id', $entry->discussion_id)->exists()
+            $details['discussion_title'] = $entry->discussion_id !== null && ! isset($hidden[strtolower($entry->discussion_id)]) && DB::table('forum_discussions')->where('id', $entry->discussion_id)->where('awaiting_approval', false)->exists()
                 ? $person->redact($title)
                 : null;
         }
 
         return [...$details, self::ERASED => true];
+    }
+
+    /**
+     * The titles of the person's hidden discussions, where the log copies them about anybody's posts.
+     *
+     * @param  array<string, true>  $hidden
+     */
+    private function forgetHiddenTitles(ErasedPerson $person, array $hidden): void
+    {
+        $own = DB::table('forum_discussions')->where('author_id', $person->userId)->where('is_hidden', true)->pluck('number', 'id')
+            ->filter(static fn (mixed $number, int|string $id): bool => isset($hidden[strtolower((string) $id)]))
+            ->all();
+        if ($own === []) {
+            return;
+        }
+
+        $forget = static fn (): null => null;
+        foreach (array_chunk(array_map(strval(...), array_keys($own)), self::CHUNK) as $chunk) {
+            $this->changeDetails($person->until(ModerationLogModel::query()->whereIn('discussion_id', $chunk), 'created_at'), ['discussion_title'], $forget);
+        }
+        $this->changeDetails($person->until($this->moves(), 'created_at'), ['to_title'], $forget, $this->into($own));
+    }
+
+    /**
+     * Where posts went is told by number and title in the entry of the discussion they left.
+     *
+     * @return EloquentBuilder<ModerationLogModel>
+     */
+    private function moves(): EloquentBuilder
+    {
+        return ModerationLogModel::query()->whereIn('action', [ModerationAction::DiscussionSplit->value, ModerationAction::DiscussionMerged->value]);
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $numbers
+     * @return Closure(array<string, mixed>): bool
+     */
+    private function into(array $numbers): Closure
+    {
+        $numbers = array_fill_keys(array_map(intval(...), array_filter($numbers, is_numeric(...))), true);
+
+        return static fn (array $details): bool => isset($numbers[(int) ($details['to_number'] ?? 0)]);
     }
 
     /**
@@ -216,20 +279,17 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             return;
         }
 
-        [$ids, $numbers] = $this->discussionsOf($person->userId);
-        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
-            $this->redactDetails(ModerationLogModel::query()->whereIn('discussion_id', $chunk), ['discussion_title', 'from', 'to'], $person);
+        $numbers = $this->discussionsOf($person->userId);
+        foreach (array_chunk(array_map(strval(...), array_keys($numbers)), self::CHUNK) as $chunk) {
+            $this->changeDetails(ModerationLogModel::query()->whereIn('discussion_id', $chunk), ['discussion_title', 'from', 'to'], $person->redact(...));
         }
-
-        // Where posts went is told by number and title in the entry of the discussion they left
-        $moves = ModerationLogModel::query()->whereIn('action', [ModerationAction::DiscussionSplit->value, ModerationAction::DiscussionMerged->value]);
-        $this->redactDetails($moves, ['to_title'], $person, static fn (array $details): bool => isset($numbers[(int) ($details['to_number'] ?? 0)]));
+        $this->changeDetails($this->moves(), ['to_title'], $person->redact(...), $this->into($numbers));
     }
 
     /**
      * The discussions the person started: the ones there are, and the ones the log tells were theirs.
      *
-     * @return array{list<string>, array<int, true>} their ids and their numbers
+     * @return array<array-key, mixed> their numbers by id
      */
     private function discussionsOf(string $userId): array
     {
@@ -248,15 +308,16 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             }
         }
 
-        return [array_map(strval(...), array_keys($numbers)), array_fill_keys(array_map(intval(...), array_filter($numbers, is_numeric(...))), true)];
+        return $numbers;
     }
 
     /**
      * @param  EloquentBuilder<ModerationLogModel>  $entries
      * @param  list<string>  $keys
+     * @param  Closure(string): ?string  $change
      * @param  (Closure(array<string, mixed>): bool)|null  $only
      */
-    private function redactDetails(EloquentBuilder $entries, array $keys, ErasedPerson $person, ?Closure $only = null): void
+    private function changeDetails(EloquentBuilder $entries, array $keys, Closure $change, ?Closure $only = null): void
     {
         foreach ($entries->whereNotNull('details')->select(['id', 'details'])->lazyById(self::CHUNK) as $entry) {
             $details = $entry->details ?? [];
@@ -266,7 +327,7 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
 
             foreach ($keys as $key) {
                 if (is_string($details[$key] ?? null)) {
-                    $details[$key] = $person->redact($details[$key]);
+                    $details[$key] = $change($details[$key]);
                 }
             }
             if ($details !== $entry->details) {

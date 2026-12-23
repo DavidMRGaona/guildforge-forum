@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\Forum\Infrastructure\PersonalData;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Content\DocumentReferences;
 use Modules\Forum\Application\Content\Nodes\EmbedNode;
 use Modules\Forum\Application\Content\Rendering\DocumentRenderer;
+use Modules\Forum\Application\Contracts\ForumCountersInterface;
 use Modules\Forum\Application\Contracts\ForumNoticesInterface;
 use Modules\Forum\Application\Services\PostRenderer;
 use Modules\Forum\Application\Services\PostUploads;
@@ -33,13 +35,14 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  *   conversations. Only the person's address and full name are taken out of their own posts, the
  *   titles of their discussions and the quotations of those posts.
  * - What readers do not see goes: posts awaiting approval, and the words of those they deleted, of
- *   those moderation hid and of every earlier version. The numbering keeps its place.
+ *   those moderation hid, on their own or with their whole discussion, and of every earlier version.
+ *   The numbering keeps its place. The title of a hidden discussion of theirs goes too.
  * - The plain text of whoever mentions them is written again. The core renames the account after
  *   this, so the anonymous name is given here instead of read from the account.
  *
  * The posts that stay as they are are only read, however many. The discussions of the ones that
  * change are held in id order, as whoever writes in them does, and never their categories: nothing
- * here changes a counter, which only count what readers see.
+ * here changes what a category counts, which is only what readers see.
  */
 final readonly class PostsEraser
 {
@@ -52,26 +55,41 @@ final readonly class PostsEraser
         private DiceRollRepositoryInterface $rolls,
         private ForumNoticesInterface $notices,
         private PostUploads $uploads,
+        private HiddenByModeration $hidden,
+        private ForumCountersInterface $counters,
     ) {}
 
     public function erase(ErasedPerson $person): void
     {
-        [$own, $changing, $cards] = $this->readOwn($person);
+        $hidden = $this->hidden->discussions($person);
+        $later = $this->hidden->laterPosts($person);
+        [$own, $changing, $cards] = $this->readOwn($person, $hidden, $later);
         $unopened = $this->unopenedDiscussions($person);
-        $titles = $this->titlesNaming($person);
+        $hiddenTitles = $this->hiddenTitles($person, $hidden);
+        $titles = array_values(array_diff($this->titlesNaming($person), $hiddenTitles));
         $others = $this->othersNaming($person, $own);
 
-        $this->hold([...$unopened, ...$titles, ...$this->discussionsOf([...$changing, ...$others['posts'], ...$others['revised']])]);
+        $changed = $this->discussionsOf($changing);
+        $this->hold([...$unopened, ...$titles, ...$hiddenTitles, ...$changed, ...$this->discussionsOf([...$others['posts'], ...$others['revised']])]);
+        // Shown again while they were waited for, readers see them: what they say stays
+        $hidden = array_intersect_key($hidden, $this->hidden->discussions($person));
 
         $images = $this->dropRevisions($person);
         foreach ($unopened as $id) {
             $images = [...$images, ...$this->dropDiscussion($id)];
         }
         foreach ($changing as $id) {
-            $images = [...$images, ...$this->settle($id, $person)];
+            $images = [...$images, ...$this->settle($id, $person, $hidden, $later)];
+        }
+        // Its own count: a hidden discussion's posts were still counted in it
+        foreach (array_filter($changed, static fn (string $id): bool => isset($hidden[strtolower($id)])) as $id) {
+            $this->counters->refreshDiscussion(DiscussionId::fromString($id));
         }
         foreach ($titles as $id) {
-            $this->retitle($id, $person);
+            $this->retitle($id, static fn (string $title): string => $person->redact($title));
+        }
+        foreach (array_filter($hiddenTitles, static fn (string $id): bool => isset($hidden[strtolower($id)])) as $id) {
+            $this->retitle($id, static fn (): string => self::removedTitle());
         }
         foreach ($others['posts'] as $id) {
             $this->rewriteOthers(PostModel::query()->find($id), $person, $own);
@@ -88,10 +106,12 @@ final readonly class PostsEraser
 
     /**
      * Whether a post is no longer for readers, so its words go: awaiting approval, deleted by its
-     * author or hidden by moderation (before the account was anonymized: later it is somebody's
-     * decision about a post that names nobody).
+     * author or hidden by moderation, on its own or with its discussion (HiddenByModeration).
+     *
+     * @param  array<string, true>  $hidden  discussions
+     * @param  array<string, true>  $later  posts hidden once the account was anonymized
      */
-    private function isOutOfSight(PostModel $post, ErasedPerson $person): bool
+    private function isOutOfSight(PostModel $post, array $hidden, array $later): bool
     {
         if ($post->content_purged_at !== null) {
             return false;
@@ -99,23 +119,25 @@ final readonly class PostsEraser
 
         return match (PostStatus::from($post->status)) {
             PostStatus::Pending, PostStatus::Deleted => true,
-            PostStatus::Hidden => $person->anonymizedAt === null || (string) $post->getRawOriginal('updated_at') <= $person->anonymizedAt,
-            PostStatus::Visible => false,
+            PostStatus::Hidden => ! isset($later[strtolower($post->id)]),
+            PostStatus::Visible => isset($hidden[strtolower($post->discussion_id)]),
         };
     }
 
     /**
      * The person's posts, the ones among them that change, and the embedded posts they show.
      *
+     * @param  array<string, true>  $hidden
+     * @param  array<string, true>  $later
      * @return array{array<string, true>, list<string>, array<string, true>}
      */
-    private function readOwn(ErasedPerson $person): array
+    private function readOwn(ErasedPerson $person, array $hidden, array $later): array
     {
         $own = [];
         $changing = [];
         $cards = [];
         $embed = (new EmbedNode)->name();
-        foreach (PostModel::query()->where('author_id', $person->userId)->select(['id', 'status', 'body', 'content_purged_at', 'updated_at'])->lazyById(self::CHUNK) as $post) {
+        foreach (PostModel::query()->where('author_id', $person->userId)->select(['id', 'discussion_id', 'status', 'body', 'content_purged_at'])->lazyById(self::CHUNK) as $post) {
             $own[strtolower($post->id)] = true;
             if ($person->isKnown()) {
                 foreach ($this->documents->attributesOf($post->body, [$embed])[$embed] ?? [] as $attributes) {
@@ -124,7 +146,7 @@ final readonly class PostsEraser
                     }
                 }
             }
-            if ($this->isOutOfSight($post, $person)) {
+            if ($this->isOutOfSight($post, $hidden, $later)) {
                 $changing[] = $post->id;
             } elseif ($person->isKnown() && $this->names->redact($post->body, $person) !== $post->body) {
                 $changing[] = $post->id;
@@ -157,6 +179,32 @@ final readonly class PostsEraser
             ->filter(static fn (mixed $title): bool => is_string($title) && $person->namedIn($title) !== [])
             ->keys()
             ->all());
+    }
+
+    /**
+     * The person's hidden discussions whose title is still the one they wrote.
+     *
+     * @param  array<string, true>  $hidden
+     * @return list<string>
+     */
+    private function hiddenTitles(ErasedPerson $person, array $hidden): array
+    {
+        $titles = DiscussionModel::query()
+            ->where('author_id', $person->userId)
+            ->where('is_hidden', true)
+            ->where('awaiting_approval', false)
+            ->where('title', '!=', self::removedTitle())
+            ->pluck('id')
+            ->all();
+        $later = $this->hidden->laterTitles($person);
+
+        return array_values(array_filter($this->ids($titles), static fn (string $id): bool => isset($hidden[strtolower($id)]) && ! isset($later[strtolower($id)])));
+    }
+
+    /** What a hidden discussion is called once its author is erased */
+    public static function removedTitle(): string
+    {
+        return __('forum::personal_data.posts.removed_title');
     }
 
     /**
@@ -255,16 +303,18 @@ final readonly class PostsEraser
     /**
      * One of the person's posts, as it is now that its discussion is held.
      *
+     * @param  array<string, true>  $hidden
+     * @param  array<string, true>  $later
      * @return list<string> the images it no longer shows
      */
-    private function settle(string $id, ErasedPerson $person): array
+    private function settle(string $id, ErasedPerson $person, array $hidden, array $later): array
     {
         $post = PostModel::query()->find($id);
         if (! $post instanceof PostModel) {
             return [];
         }
 
-        if (! $this->isOutOfSight($post, $person)) {
+        if (! $this->isOutOfSight($post, $hidden, $later)) {
             $this->store($post, $this->names->redact($post->body, $person), $person);
 
             return [];
@@ -293,7 +343,10 @@ final readonly class PostsEraser
         return $images;
     }
 
-    private function retitle(string $id, ErasedPerson $person): void
+    /**
+     * @param  Closure(string): string  $title  the new title from the one it has now
+     */
+    private function retitle(string $id, Closure $title): void
     {
         $discussion = DiscussionModel::query()->find($id);
         if (! $discussion instanceof DiscussionModel) {
@@ -301,7 +354,7 @@ final readonly class PostsEraser
         }
 
         $discussion->timestamps = false;
-        $discussion->update(['title' => mb_substr($person->redact($discussion->title), 0, DiscussionTitle::MAX_LENGTH)]);
+        $discussion->update(['title' => mb_substr($title($discussion->title), 0, DiscussionTitle::MAX_LENGTH)]);
     }
 
     /**

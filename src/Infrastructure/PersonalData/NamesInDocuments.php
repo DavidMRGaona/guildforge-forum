@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Modules\Forum\Infrastructure\PersonalData;
 
 use Modules\Forum\Application\Content\DocumentSchema;
+use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Application\Content\Nodes\PostQuoteNode;
 
 /**
  * Takes what names a person out of a stored document (forum#184): in its text, also when the name
  * is split by formatting («Ana **Pérez**»), in the links that hold it and in the descriptions of
- * images and rolls. Nothing else of the document changes.
+ * images and rolls. An image from an address that names them goes whole. Nothing else of the
+ * document changes.
  */
 final class NamesInDocuments
 {
@@ -82,12 +84,30 @@ final class NamesInDocuments
 
             array_push($content, ...$this->text($run, $person));
             $run = [];
-            $content[] = is_array($child) ? $this->node($child, $person) : $child;
+            $content[] = match (true) {
+                ! is_array($child) => $child,
+                $this->isImageNaming($child, $person) => ['type' => 'paragraph', 'content' => [['type' => DocumentSchema::TEXT, 'text' => ErasedPerson::placeholder()]]],
+                default => $this->node($child, $person),
+            };
         }
         array_push($content, ...$this->text($run, $person));
         $node['content'] = $content;
 
         return $node;
+    }
+
+    /**
+     * An image from another site keeps the address it came from, and readers see it.
+     *
+     * @param  array<array-key, mixed>  $node
+     */
+    private function isImageNaming(array $node, ErasedPerson $person): bool
+    {
+        $attributes = $node['attrs'] ?? null;
+
+        return ($node['type'] ?? null) === (new ImageNode)->name() && is_array($attributes)
+            && ($attributes['origin'] ?? null) === ImageNode::ORIGIN_EXTERNAL && is_string($attributes['src'] ?? null)
+            && $person->isNamedInAddress($attributes['src']);
     }
 
     /**
@@ -130,7 +150,8 @@ final class NamesInDocuments
     }
 
     /**
-     * A link to the person's address («mailto:…») goes; its text is looked at like any other.
+     * A link to the person's address («mailto:…»), or that holds it or their name, goes; its text is
+     * looked at like any other.
      *
      * @param  array<array-key, mixed>  $node
      * @return array<array-key, mixed>
@@ -144,7 +165,7 @@ final class NamesInDocuments
         $marks = array_values(array_filter($node['marks'], static function (mixed $mark) use ($person): bool {
             $address = is_array($mark) && is_array($mark['attrs'] ?? null) ? ($mark['attrs']['href'] ?? null) : null;
 
-            return ! is_string($address) || $person->namedIn(rawurldecode($address)) === [];
+            return ! is_string($address) || ! $person->isNamedInAddress($address);
         }));
 
         if (count($marks) === count($node['marks'])) {

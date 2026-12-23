@@ -250,15 +250,102 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
     {
         [$person, $subject, , $discussion] = $this->aPersonWithAPost('Hola');
         $before = $this->aPostOf($person->id, $discussion, 'Oculto antes');
+        $untold = $this->aPostOf($person->id, $discussion, 'Oculto sin que conste');
         $after = $this->aPostOf($person->id, $discussion, 'Oculto después');
-        DB::table('forum_posts')->where('id', $before->id()->value)->update(['status' => 'hidden', 'updated_at' => '2026-11-12 10:00:00']);
+        // When it was hidden is what the log says: the post may have changed since (moved, for one)
+        DB::table('forum_posts')->whereIn('id', [$before->id()->value, $untold->id()->value, $after->id()->value])->update(['status' => 'hidden', 'updated_at' => '2026-11-15 10:00:00']);
         DB::table('users')->where('id', $person->id)->update(['anonymized_at' => '2026-11-13 10:00:00']);
-        DB::table('forum_posts')->where('id', $after->id()->value)->update(['status' => 'hidden', 'updated_at' => '2026-11-14 10:00:00']);
+        $this->aLogEntry(['subject_user_id' => $person->id, 'post_id' => $before->id()->value, 'created_at' => '2026-11-12 10:00:00']);
+        $this->aLogEntry(['subject_user_id' => $person->id, 'post_id' => $after->id()->value, 'created_at' => '2026-11-14 10:00:00']);
+        $this->assertSame([$person->id], $this->source()->accountsLeftBehind());
 
         $this->personalDataSource()->eraseFor($subject);
 
         $this->assertSame('', $this->row($before)->plain_text);
+        $this->assertSame('', $this->row($untold)->plain_text);
         $this->assertSame('Oculto después', $this->row($after)->plain_text);
+        $this->assertSame([], $this->source()->accountsLeftBehind());
+    }
+
+    public function test_what_the_person_wrote_in_discussions_moderation_hid_goes(): void
+    {
+        [$person, , $category, $discussion, $opening] = $this->aPersonWithAPost('Vivo en la calle Mayor');
+        [$theirs] = $this->aDiscussion($category, title: 'De otra persona');
+        $reply = $this->aPostOf($person->id, $theirs, 'Y yo');
+        $others = $this->aReply($discussion, '2026-11-10 23:00:00');
+        DB::table('forum_discussions')->update(['is_hidden' => true]);
+
+        $this->erase($person);
+
+        foreach ([$opening, $reply] as $post) {
+            $this->assertSame(['deleted', ''], [$this->row($post)->status, $this->row($post)->plain_text]);
+        }
+        $this->assertSame('Respuesta', $this->row($others)->plain_text);
+        $this->assertSame('Título retirado', DB::table('forum_discussions')->where('id', $discussion->id()->value)->value('title'));
+        $this->assertSame('De otra persona', DB::table('forum_discussions')->where('id', $theirs->id()->value)->value('title'));
+        $this->assertSame(1, (int) DB::table('forum_discussions')->where('id', $discussion->id()->value)->value('post_count'));
+    }
+
+    public function test_the_nightly_cleaning_finds_hidden_discussions_and_leaves_what_moderation_did_since(): void
+    {
+        [$person, , $category, $discussion, $opening] = $this->aPersonWithAPost('Vivo en la calle Mayor');
+        [$later, $kept] = $this->aDiscussion($category, authorId: $person->id, title: 'Oculto después');
+        [$renamed] = $this->aDiscussion($category, authorId: $person->id, title: 'Título de la moderación');
+        DB::table('users')->where('id', $person->id)->update(['anonymized_at' => '2026-11-13 10:00:00']);
+        DB::table('forum_discussions')->update(['is_hidden' => true]);
+        $this->aLogEntry(['action' => 'discussion_hidden', 'discussion_id' => $discussion->id()->value, 'created_at' => '2026-11-12 10:00:00']);
+        $this->aLogEntry(['action' => 'discussion_hidden', 'discussion_id' => $later->id()->value, 'created_at' => '2026-11-14 10:00:00']);
+        $this->aLogEntry(['action' => 'discussion_renamed', 'discussion_id' => $renamed->id()->value, 'created_at' => '2026-11-14 10:00:00']);
+        $this->assertSame([$person->id], $this->source()->accountsLeftBehind());
+
+        $this->erase($person);
+
+        $this->assertSame('', $this->row($opening)->plain_text);
+        $this->assertSame('Primer mensaje', $this->row($kept)->plain_text);
+        $this->assertSame(
+            ['Oculto después', 'Título de la moderación', 'Título retirado'],
+            DB::table('forum_discussions')->orderBy('title')->pluck('title')->all(),
+        );
+        $this->assertSame([], $this->source()->accountsLeftBehind());
+    }
+
+    public function test_a_name_of_ordinary_words_used_in_public_goes_only_as_it_is_written(): void
+    {
+        $person = UserModel::factory()->create(['name' => 'Buen Día', 'display_name' => 'Buen Día', 'email' => 'dia@example.test']);
+        [, $post] = $this->aDiscussion($this->aCategory(), authorId: $person->id);
+        $text = 'Que tengáis buen día. Firmado, Buen Día';
+        $this->rewrite($post->id()->value, self::aBody($text)->document, $text);
+
+        $this->erase($person);
+
+        $this->assertSame('Que tengáis buen día. Firmado, [dato retirado]', $this->row($post)->plain_text);
+    }
+
+    public function test_an_address_that_names_the_person_goes_however_it_is_encoded(): void
+    {
+        [$person, , , , $opening] = $this->aPersonWithAPost('Hola');
+        $link = static fn (string $href, string $text): array => ['type' => 'text', 'text' => $text, 'marks' => [['type' => 'link', 'attrs' => ['href' => $href]]]];
+        $copy = 'forum/external/2026/11/0b6f1d7e-3c1a-4f0e-9a51-6f1e2d3c4b5a.webp';
+        $this->rewrite($opening->id()->value, ['type' => 'doc', 'content' => [
+            ['type' => 'paragraph', 'content' => [
+                $link('https://ejemplo.test/%E9?para=ana@example.test', 'uno'),
+                $link('https://ejemplo.test/P%E9rez/caf%E9', ' dos'),
+                $link('https://ejemplo.test/?q=Ana%20P%E9rez', ' tres'),
+                $link('mailto:ana%40example.test', ' cuatro'),
+            ]],
+            ['type' => 'image', 'attrs' => ['origin' => 'external', 'src' => 'https://ejemplo.test/ana%40example.test.png?u=ana@example.test', 'path' => $copy, 'alt' => 'Foto']],
+            ['type' => 'image', 'attrs' => ['origin' => 'external', 'src' => 'https://ejemplo.test/mesa.png', 'path' => $copy, 'alt' => 'Mesa']],
+        ]], 'uno dos tres cuatro');
+
+        $this->erase($person);
+
+        $body = (string) $this->row($opening)->body;
+        $stored = json_decode($body, true);
+        $links = array_filter($stored['content'][0]['content'], static fn (array $node): bool => isset($node['marks']));
+        $this->assertSame([' dos'], array_column(array_values($links), 'text'));
+        $this->assertStringNotContainsString('example.test"', $body);
+        $this->assertSame(['paragraph', 'paragraph', 'image'], array_column($stored['content'], 'type'));
+        $this->assertSame('uno dos tres cuatro', implode('', array_column($stored['content'][0]['content'], 'text')));
     }
 
     public function test_the_images_of_what_goes_are_let_go_and_the_ones_readers_see_stay(): void
@@ -373,6 +460,11 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->rewrite($opening->id()->value, self::aBody($text)->document, $text);
 
         return [$person, PersonalDataSubject::forAccount($person->id, $person->email), $category, $discussion, $opening];
+    }
+
+    private function source(): PostsPersonalDataSource
+    {
+        return $this->app->make(PostsPersonalDataSource::class);
     }
 
     private function aPostOf(string $userId, Discussion $discussion, string $text, bool $pending = false): Post

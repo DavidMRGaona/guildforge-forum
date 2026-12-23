@@ -10,6 +10,7 @@ use App\Application\PersonalData\DTOs\PersonalDataExportDTO;
 use App\Domain\PersonalData\PersonalDataLegalBasis;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Domain\Enums\PostStatus;
 
 /**
@@ -56,15 +57,30 @@ final class PostsPersonalDataSource extends AccountPersonalDataSource
         $unread = $posts()->whereNull('posts.content_purged_at')
             ->where(static fn (Builder $state): Builder => $state
                 ->whereIn('posts.status', [PostStatus::Pending->value, PostStatus::Deleted->value])
-                // Hidden later, it is moderation's decision about a post that names nobody
-                ->orWhere(static fn (Builder $hidden): Builder => $hidden
-                    ->where('posts.status', PostStatus::Hidden->value)
-                    ->whereColumn('posts.updated_at', '<=', 'users.anonymized_at')))
+                ->orWhere(static fn (Builder $hidden): Builder => HiddenByModeration::notLater(
+                    $hidden->where('posts.status', PostStatus::Hidden->value), 'post_id', 'posts.id', ModerationAction::PostHidden,
+                )))
             ->pluck('posts.author_id')
             ->all();
+        $inHidden = HiddenByModeration::notLater(
+            $posts()->join('forum_discussions as discussions', 'discussions.id', '=', 'posts.discussion_id')
+                ->where('discussions.is_hidden', true)
+                ->where('posts.status', PostStatus::Visible->value),
+            'discussion_id', 'discussions.id', ModerationAction::DiscussionHidden,
+        )->pluck('posts.author_id')->all();
+        $titled = HiddenByModeration::notLater(
+            DB::table('forum_discussions as discussions')
+                ->join('users', 'users.id', '=', 'discussions.author_id')
+                ->whereNotNull('users.anonymized_at')
+                ->whereNull('users.bot_key')
+                ->where('discussions.is_hidden', true)
+                ->where('discussions.awaiting_approval', false)
+                ->where('discussions.title', '!=', PostsEraser::removedTitle()),
+            'discussion_id', 'discussions.id', ModerationAction::DiscussionHidden, ModerationAction::DiscussionRenamed,
+        )->distinct()->pluck('discussions.author_id')->all();
         $revised = $posts()->join('forum_post_revisions as revisions', 'revisions.post_id', '=', 'posts.id')->pluck('posts.author_id')->all();
 
-        return array_values(array_unique(array_filter([...$unread, ...$revised], is_string(...))));
+        return array_values(array_unique(array_filter([...$unread, ...$inHidden, ...$titled, ...$revised], is_string(...))));
     }
 
     protected function exportForAccount(string $userId): PersonalDataExportDTO

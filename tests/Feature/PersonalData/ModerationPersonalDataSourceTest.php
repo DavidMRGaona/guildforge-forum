@@ -85,4 +85,29 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertEquals(['discussion_title' => 'Sesión del viernes', 'discussion_number' => 1, 'from' => 'General', 'to' => 'Rol', 'erased' => true], json_decode((string) $row->details, true));
         $this->assertEquals(['discussion_title' => null, 'posts' => 3, 'erased' => true], json_decode((string) DB::table('forum_moderation_log')->where('id', $gone)->value('details'), true));
     }
+
+    public function test_titles_nobody_reads_go_from_the_log_and_a_second_erasure_changes_nothing(): void
+    {
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $id = $this->accountOf($subject);
+        $category = $this->aCategory();
+        [$waiting] = $this->aDiscussion($category, authorId: $id, needsApproval: true, title: 'Nunca aprobado');
+        [$hidden] = $this->aDiscussion($category, authorId: $id, title: 'Vivo en la calle Mayor');
+        DB::table('forum_discussions')->where('id', $hidden->id()->value)->update(['is_hidden' => true]);
+        $this->aLogEntry(['subject_user_id' => $id, 'discussion_id' => $waiting->id()->value, 'action' => 'discussion_pinned', 'details' => json_encode(['discussion_title' => 'Nunca aprobado'])]);
+        $this->aLogEntry(['subject_user_id' => $id, 'discussion_id' => $hidden->id()->value, 'action' => 'discussion_hidden', 'details' => json_encode(['discussion_title' => 'Vivo en la calle Mayor'])]);
+        // About somebody else's post in it
+        $this->aLogEntry(['subject_user_id' => $this->anAccount()->id, 'discussion_id' => $hidden->id()->value, 'details' => json_encode(['discussion_title' => 'Vivo en la calle Mayor'])]);
+
+        $this->personalDataSource()->eraseFor($subject);
+
+        $after = DB::table('forum_moderation_log')->orderBy('id')->pluck('details', 'id')->all();
+        foreach ($after as $details) {
+            $this->assertNull(json_decode((string) $details, true)['discussion_title']);
+        }
+
+        DB::table('forum_discussions')->where('id', $waiting->id()->value)->delete();
+        $this->personalDataSource()->eraseFor($subject);
+        $this->assertSame($after, DB::table('forum_moderation_log')->orderBy('id')->pluck('details', 'id')->all());
+    }
 }

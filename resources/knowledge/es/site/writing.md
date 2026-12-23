@@ -63,4 +63,5 @@ Para evitar el exceso de mensajes, el foro limita cuántos puedes publicar por m
 
 - **"El mensaje está vacío"**: escribe texto, o añade algo más que formato.
 - **"La cita no coincide con el mensaje citado"**: vuelve a citar con el botón **Citar** en lugar de escribir la cita a mano.
+- **"Citas un mensaje que no existe o que no puedes ver"**: el mensaje citado se ha borrado u ocultado. Si la cita ya estaba en tu mensaje, déjala como estaba o quítala entera.
 - **El mensaje no se publica**: puede que el tema se haya unido a otro mientras escribías. Copia tu texto y publícalo en el tema destino.

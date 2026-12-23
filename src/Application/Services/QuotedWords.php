@@ -15,6 +15,11 @@ final class QuotedWords
         return str_contains(self::words($original), self::words($quotation));
     }
 
+    public static function areTheSame(string $quotation, string $other): bool
+    {
+        return self::words($quotation) === self::words($other);
+    }
+
     private static function words(string $text): string
     {
         return mb_strtolower(preg_replace('/[^\p{L}\p{N}]+/u', '', $text) ?? '');

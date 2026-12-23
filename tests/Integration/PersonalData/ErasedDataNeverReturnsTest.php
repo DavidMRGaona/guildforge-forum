@@ -121,6 +121,57 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
         app(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), null, $quote, new DateTimeImmutable, needsApproval: false);
     }
 
+    public function test_an_edit_keeps_the_quotation_an_erasure_left_and_never_the_one_it_changed(): void
+    {
+        $quoting = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $this->store($quoting->id(), $this->quoting('Escribid a [dato retirado]'));
+        $this->anonymize();
+        // Emptied by the erasure, since readers did not see it
+        $this->store($this->personsPost->id(), PostBody::empty());
+
+        $edited = app(ForumWriter::class)->editPost($quoting->id(), $this->quoting('Escribid a [dato retirado]', 'Vale'), null, new DateTimeImmutable);
+        $this->assertStringContainsString('Vale', $edited->body()->plainText);
+
+        $this->expectException(InvalidDocumentException::class);
+
+        app(ForumWriter::class)->editPost($quoting->id(), $this->quoting('Escribid a ana@example.test', 'Vale'), null, new DateTimeImmutable);
+    }
+
+    /** The edit was built from what the post said before the erasure went through it */
+    #[DataProvider('whatTheErasureLeavesOfTheQuotedPost')]
+    public function test_an_edit_that_waited_for_the_erasure_does_not_bring_the_quoted_words_back(bool $deleted): void
+    {
+        $quoted = app(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), $this->person->id, self::aBody('Escribid a ana@example.test'), new DateTimeImmutable('2026-11-10 18:00:00'), needsApproval: false);
+        $quoting = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $this->store($quoting->id(), $this->quoting('Escribid a ana@example.test', of: $quoted));
+        $body = $this->quoting('Escribid a ana@example.test', 'Vale', $quoted);
+        $this->whenTheNextTransactionStarts(function () use ($quoting, $quoted, $deleted): void {
+            $this->anonymize();
+            $this->store($quoting->id(), $this->quoting('Escribid a [dato retirado]', of: $quoted));
+            $deleted
+                ? DB::table('forum_posts')->where('id', $quoted->id()->value)->delete()
+                : $this->store($quoted->id(), PostBody::empty());
+        });
+
+        try {
+            app(ForumWriter::class)->editPost($quoting->id(), $body, null, new DateTimeImmutable);
+            $this->fail('An edit gave back the words the erasure took out of a quotation');
+        } catch (InvalidDocumentException $exception) {
+            $this->assertSame(InvalidDocumentException::INVALID_QUOTE, $exception->reason);
+        }
+
+        $this->assertStringNotContainsString('Vale', (string) DB::table('forum_posts')->where('id', $quoting->id()->value)->value('body'));
+    }
+
+    /**
+     * @return iterable<string, array{bool}>
+     */
+    public static function whatTheErasureLeavesOfTheQuotedPost(): iterable
+    {
+        yield 'its place' => [false];
+        yield 'nothing' => [true];
+    }
+
     public function test_the_person_writes_nothing_once_erased(): void
     {
         $this->anonymizeWhenTheNextTransactionStarts();
@@ -360,9 +411,23 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
         ]]]], $text);
     }
 
+    private function quoting(string $words, ?string $said = null, ?Post $of = null): PostBody
+    {
+        $paragraph = static fn (string $text): array => ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]];
+
+        return new PostBody(['type' => 'doc', 'content' => [
+            ['type' => 'postQuote', 'attrs' => ['postId' => ($of ?? $this->personsPost)->id()->value], 'content' => [$paragraph($words)]],
+            ...($said === null ? [] : [$paragraph($said)]),
+        ]], "> {$words}".($said === null ? '' : "\n{$said}"));
+    }
+
     private function rewrite(PostId $id, string $text): void
     {
-        $body = self::aBody($text);
+        $this->store($id, self::aBody($text));
+    }
+
+    private function store(PostId $id, PostBody $body): void
+    {
         DB::table('forum_posts')->where('id', $id->value)->update(['body' => json_encode($body->document), 'plain_text' => $body->plainText]);
     }
 

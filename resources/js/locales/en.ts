@@ -89,7 +89,7 @@ export default {
         preferences: {
             tabLabel: 'Forum',
             title: 'Forum',
-            intro: 'The discussions and categories you follow. Notices reach the bell and your mail as set in the "Notices" tab.',
+            intro: 'The discussions and categories you follow. Notices reach the bell and your mail as set in the "Notifications" tab.',
             autoFollow: 'Follow the discussions I start or reply to',
             autoFollowHint:
                 'You will hear about every new reply in them. You can change it in each discussion.',
@@ -124,8 +124,7 @@ export default {
             save: 'Save public name',
             required: 'Enter the public name you want to use.',
             tooMany: 'Too many attempts. Wait a moment and try again.',
-            emailProblem:
-                'It could not be saved: check the email address in your account settings.',
+            emailProblem: 'It could not be saved: check the email address in Account settings.',
             saveError: 'The public name could not be saved. Try again.',
         },
         posts: {
@@ -146,7 +145,7 @@ export default {
             closedNotice: 'This discussion is closed: it takes no more replies.',
             cannotReply: 'You cannot reply in this category.',
             deletedAccount: 'Deleted account',
-            starter: '(topic starter)',
+            starter: '(discussion starter)',
             edited: 'edited on {at}',
             pendingBadge: 'awaiting approval',
             permalink: 'Link to post {number}',
@@ -168,10 +167,10 @@ export default {
             last: 'Last',
             pageOf: 'Page {page} of {count}',
             authorFilter: {
-                showing: 'Showing one message by {name} | Showing {count} messages by {name}',
+                showing: 'Showing one post by {name} | Showing {count} posts by {name}',
                 pendingOnly:
-                    'There is only one message by {name} awaiting approval. | There are only {count} messages by {name} awaiting approval.',
-                none: 'This discussion has no visible messages by that person.',
+                    'There is only one post by {name} awaiting approval. | There are only {count} posts by {name} awaiting approval.',
+                none: 'This discussion has no visible posts by that person.',
                 clear: 'View the whole discussion',
             },
             errors: {
@@ -213,8 +212,8 @@ export default {
             settleNoAction: 'No action',
             menu: 'Moderation actions',
             awaitingApproval:
-                'This discussion is waiting for moderation to approve its first post. Until then only you and moderation can see it.',
-            awaitingReplies: 'The discussion will take replies once moderation approves it.',
+                'This discussion is waiting for the moderators to approve its first post. Until then only you and the moderators can see it.',
+            awaitingReplies: 'The discussion will take replies once the moderators approve it.',
             fields: {
                 title: 'New title',
                 titleHelp: 'Between {min} and {max} characters.',
@@ -241,7 +240,8 @@ export default {
                 moveTitle: 'Move the discussion',
                 hide: 'Hide',
                 hideTitle: 'Hide the discussion',
-                hideMessage: 'Only moderation will see it, and it will leave the lists.',
+                hideMessage:
+                    'Only the moderators will see it, and it will no longer appear in the lists.',
                 show: 'Show',
                 delete: 'Delete',
                 deleteTitle: 'Delete the discussion',
@@ -272,14 +272,14 @@ export default {
                 mergeFoundIn: 'in {category}',
                 mergeConfirm: 'Merge',
                 mergeConfirmation:
-                    'I understand this discussion is gone into the other and that it cannot be undone',
+                    'I understand this discussion disappears into the other one and that it cannot be undone',
             },
             post: {
                 menu: 'Moderate',
                 hide: 'Hide',
                 hideTitle: 'Hide the post',
                 hideMessage:
-                    'It will read "Post hidden by moderation". Its author will see the reason.',
+                    'It will read "Post hidden by the moderators". Its author will see the reason.',
                 hiddenReason: 'Reason: {reason}',
                 show: 'Show',
                 approve: 'Approve',
@@ -291,7 +291,7 @@ export default {
                 empty: 'Empty for good',
                 emptyTitle: 'Empty the post for good',
                 emptyMessage:
-                    'Its text, its earlier versions and its rolls are deleted, and its images are no longer shown in the forum. It will read "Post deleted". Nobody can bring it back, moderation included.',
+                    'Its text, its earlier versions and its rolls are deleted, and its images are no longer shown in the forum. It will read "Post deleted". Nobody can bring it back, not even the moderators.',
                 emptyQuoted:
                     '1 post replies to it or quotes it, maybe a hidden one or in another discussion. If it copied its text, check it too. | {count} posts reply to it or quote it, counting hidden ones and those in other discussions. If they copied its text, check them too.',
                 emptyConfirmation: 'I understand the post is emptied and that it cannot be undone',
@@ -333,12 +333,12 @@ export default {
             loading: 'Loading…',
             failed: 'The card could not be loaded. Try again.',
             memberSince: 'Member since {date}',
-            member: 'Member',
+            member: 'Association member',
             posts: 'No posts in the forum | 1 post in the forum | {count} posts in the forum',
             profile: 'View profile',
             message: 'Private message',
             topicPosts:
-                'No posts in this topic | See their post in this topic | See their {count} posts in this topic',
+                'No posts in this discussion | See their post in this discussion | See their {count} posts in this discussion',
             ignore: 'Ignore',
             unignore: 'Stop ignoring',
             ignoreHint:
@@ -354,7 +354,7 @@ export default {
             action: 'Report',
             title: 'Report post {number}',
             message:
-                'Moderation will review it. Whoever wrote the post will not know who reported it.',
+                'The moderators will review it. Whoever wrote the post will not know who reported it.',
             reason: 'Reason',
             reasons: {
                 spam: 'Spam or advertising',
@@ -363,18 +363,19 @@ export default {
                 personal_data: "Someone else's personal data",
                 other: 'Another reason',
             },
-            note: 'A note for moderation (optional)',
+            note: 'A note for the moderators (optional)',
             send: 'Send the report',
-            sent: 'You reported this post. Moderation will review it.',
+            sent: 'You reported this post. The moderators will review it.',
         },
         suspensions: {
             title: 'Suspend {name} in the forum',
             title_self: 'You are suspended in the forum',
-            message: 'They will read, but not post, like or report. The suspension ends by itself.',
+            message:
+                'They will be able to read, but not post, like or report. The suspension ends by itself.',
             reason: 'Reason (they will see it)',
             duration: 'Length',
             days: '1 day | {n} days',
-            forever: 'No end',
+            forever: 'No end date',
             submit: 'Suspend',
             done: 'Its author is now suspended in the forum.',
             noticeUntil:
@@ -392,13 +393,13 @@ export default {
         live: {
             newPosts: 'One new post | {count} new posts',
             view: 'View',
-            listChanged: 'One discussion has news | {count} discussions have news',
+            listChanged: 'One discussion has new activity | {count} discussions have new activity',
             merged: 'This discussion was merged into "{title}".',
             mergedGo: 'Go to the discussion',
             mergedReply:
-                'This discussion was merged into "{title}" and your message was not published. It is still in the editor: copy it and post it in the other discussion.',
+                'This discussion was merged into "{title}" and your post was not published. It is still in the editor: copy it and post it in the other discussion.',
             refreshList: 'Refresh the list',
-            updated: 'Has news',
+            updated: 'New activity',
             unreadFollowed:
                 'One discussion you follow in the forum is unread | {count} discussions you follow in the forum are unread',
             unreadFollowedMany: 'Many discussions you follow in the forum are unread',
@@ -469,7 +470,7 @@ export default {
                 category: 'Category',
                 anyCategory: 'Any category',
                 categoryHelp:
-                    'Tied to a category, it is offered only there and in its subcategories, and only whoever reads it sees it.',
+                    'Tied to a category, it is offered only there and in its subcategories, and only people who can read that category see it.',
                 pausedCategory: '{name} (paused)',
                 pausedUnknownCategory: 'Category you cannot read (paused)',
                 pausedHelp:
@@ -489,7 +490,7 @@ export default {
                 hiddenAuthor: 'Campaign NPC',
                 button: 'Campaign NPCs',
                 title: 'Campaign NPCs',
-                intro: 'Characters the campaign’s directors share. Any of them can write as one in this space. Their posts show the NPC. Only the directors and moderation see who wrote them.',
+                intro: "Characters the campaign's directors share. Any of them can write as one in this space. Their posts show the NPC. Only the directors and the moderators see who wrote them.",
                 off: 'Characters are off right now: you cannot create new NPCs or write as them.',
                 loading: 'Loading the NPCs…',
                 loadError: 'The NPCs could not be loaded.',
@@ -497,7 +498,7 @@ export default {
                 create: 'New NPC',
                 full: 'The campaign already has {max} NPCs. Delete one without posts to create another.',
                 empty: 'The campaign has no NPCs yet.',
-                retiredByModeration: 'Retired by moderation',
+                retiredByModeration: 'Retired by the moderators',
                 hasPosts: 'It has posts: it is retired instead of deleted.',
                 deleteTitle: 'Delete {name}?',
                 deleteMessage: 'The NPC has no posts. It is deleted for good.',
@@ -521,7 +522,7 @@ export default {
                 intro: 'Write in the forum as your characters. Those with posts are retired instead of deleted.',
                 off: 'You cannot create characters or write as them right now.',
                 empty: 'You have no characters yet.',
-                retiredByModeration: 'Retired by moderation',
+                retiredByModeration: 'Retired by the moderators',
                 tiedElsewhere: 'Tied to a category',
                 anyCategory: 'Any category',
                 pausedBadge: 'Paused',
@@ -556,7 +557,7 @@ export default {
             oocLabel: 'Out of character',
             submit_hint: 'Ctrl + Enter to send',
             toolbar: {
-                label: 'Message formatting',
+                label: 'Post formatting',
                 bold: 'Bold',
                 italic: 'Italic',
                 strike: 'Strikethrough',
@@ -615,14 +616,14 @@ export default {
                 reason: 'Reason for the roll (optional)',
                 reason_placeholder: 'Reason (optional)',
                 remove: 'Remove the roll',
-                hint: 'The server throws it when you publish, and no one can choose the result. Examples: 2d6+3, 4d6kh3, 5d10>=7, 3d6!',
+                hint: 'The server rolls it when you publish, and no one can choose the result. Examples: 2d6+3, 4d6kh3, 5d10>=7, 3d6!',
                 thrown_hint:
-                    'It is already thrown and will show as it came out. To throw another, remove it and add a new one.',
+                    'It is already rolled and will show as it came out. To roll another, remove it and add a new one.',
                 hidden: 'Hidden',
                 hidden_hint:
-                    'Hidden roll: only whoever throws it, moderation and, in a campaign, its direction will see the result. It can be revealed later, never hidden again.',
+                    'Hidden roll: only whoever rolls it, the moderators and, in a campaign, its directors will see the result. It can be revealed later, never hidden again.',
                 thrown_hidden_hint:
-                    'It is already thrown and hidden. For everyone to see it, use "Reveal" on the post.',
+                    'It is already rolled and hidden. For everyone to see it, use "Reveal" on the post.',
             },
             mentions: {
                 label: 'People you can mention',
@@ -637,7 +638,7 @@ export default {
                 link: 'Links must go to a web address (http or https) or an email address (mailto).',
                 upload: 'The image could not be uploaded. Try again.',
                 session: 'Your session expired. Reload the page to go on.',
-                too_many_images: 'A message can hold {max} images at most.',
+                too_many_images: 'A post can have {max} images at most.',
                 external_host: 'Images can only come from https addresses on these sites: {sites}.',
                 external_fetch: 'The image could not be fetched. Try again.',
                 embed: 'The link could not be read. Try again.',

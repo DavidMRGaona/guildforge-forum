@@ -6,6 +6,7 @@ namespace Modules\Forum\Tests\Feature\Http;
 
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Testing\TestResponse;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
@@ -18,6 +19,7 @@ use Modules\Forum\Domain\Repositories\PostRevisionRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeForumAccess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
@@ -108,6 +110,52 @@ final class PostEndpointsTest extends ModuleTestCase
         $this->reply($this->doc([$this->paragraph([['type' => 'mention', 'attrs' => ['id' => '00000000-0000-4000-8000-000000000000']]])]))
             ->assertUnprocessable()
             ->assertJsonPath('reason', 'unknown_account');
+    }
+
+    /**
+     * @param  array<string, mixed>  $gone  what becomes of the mentioned account
+     */
+    #[DataProvider('accountsThatCanNoLongerBeMentioned')]
+    public function test_a_post_that_mentions_an_account_gone_since_can_still_be_edited(array $gone, string $name): void
+    {
+        $person = UserModel::factory()->create(['name' => 'Berta Ruiz', 'display_name' => 'Berta']);
+        $other = UserModel::factory()->create(['anonymized_at' => now()]);
+        $mention = static fn (UserModel $user): array => ['type' => 'mention', 'attrs' => ['id' => strtolower($user->id)]];
+        $post = $this->replied([$this->paragraph([$mention($person)]), $this->said('Hola')]);
+        DB::table('users')->where('id', $person->id)->update($gone);
+
+        $html = $this->edit($post, [$this->said('Hola a todos'), $this->paragraph([$mention($person)])])->assertOk()->json('post.html');
+
+        $this->assertIsString($html);
+        $this->assertStringContainsString("@{$name}</span>", $html);
+        $this->assertSame("Hola a todos\n@{$name}", $this->posts()->findOrFail(PostId::fromString($post))->body()->plainText);
+
+        // One the post did not have is still checked, on its own or next to the one that stays
+        $this->edit($post, [$this->paragraph([$mention($person), $mention($other)])])->assertUnprocessable()->assertJsonPath('reason', 'unknown_account');
+        // Taken out, it is a new one like any other
+        $this->edit($post, [$this->said('Hola')])->assertOk();
+        $this->edit($post, [$this->paragraph([$mention($person)])])->assertUnprocessable()->assertJsonPath('reason', 'unknown_account');
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function accountsThatCanNoLongerBeMentioned(): iterable
+    {
+        yield 'anonymized' => [['name' => 'Anónimo', 'display_name' => null, 'anonymized_at' => '2026-11-10 19:00:00'], 'Anónimo'];
+        yield 'deactivated' => [['deleted_at' => '2026-11-10 19:00:00'], 'Berta'];
+    }
+
+    public function test_an_editor_cannot_send_the_name_of_a_mention(): void
+    {
+        $person = UserModel::factory()->create(['name' => 'Berta Ruiz', 'display_name' => 'Berta']);
+        $id = strtolower($person->id);
+        $post = $this->replied([$this->paragraph([['type' => 'mention', 'attrs' => ['id' => $id]]])]);
+        DB::table('users')->where('id', $person->id)->update(['name' => 'Anónimo', 'display_name' => null, 'anonymized_at' => now()]);
+
+        $this->edit($post, [$this->paragraph([['type' => 'mention', 'attrs' => ['id' => $id, 'label' => 'Berta']]])])->assertUnprocessable();
+
+        $this->assertStringNotContainsString('Berta', (string) DB::table('forum_posts')->where('id', $post)->value('body'));
     }
 
     public function test_quotes_must_point_at_posts_the_author_may_read(): void

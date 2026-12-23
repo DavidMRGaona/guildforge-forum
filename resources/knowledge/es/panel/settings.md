@@ -59,7 +59,7 @@ Al activar un servicio, el sitio autoriza a sus reproductores en la política de
 
 ## Avisos de temas nuevos
 
-**Categorías que se anuncian**: los temas que se abran en ellas se anuncian en los canales del sitio (Telegram y los demás que estén configurados). Solo aparecen las categorías que se leen sin sesión. Los temas de mesas, campañas y eventos se anuncian con su publicación. Sin ninguna marcada, no se anuncia nada.
+**Categorías que se anuncian**: los temas que se abran en ellas se anuncian en los canales del sitio (Telegram y los demás que estén configurados). Solo aparecen las categorías que se leen sin sesión. Los temas de mesas, campañas y eventos se anuncian con su publicación. Sin ninguna marcada, no se anuncia nada. Si un tema se oculta o se borra antes de que salga su aviso, no se anuncia.
 
 ## Personajes
 

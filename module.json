@@ -1,7 +1,7 @@
 {
   "name": "forum",
   "displayName": "Foro",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "repository": "DavidMRGaona/guildforge-forum",
   "namespace": "Modules\\Forum",
   "provider": "ForumServiceProvider",

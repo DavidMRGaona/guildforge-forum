@@ -10,6 +10,7 @@ use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use App\Domain\Forum\Events\ForumDiscussionStarted;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\Event;
+use Modules\Forum\Application\Contracts\ForumUrlsInterface;
 use Modules\Forum\Application\Publications\PublicationAvailability;
 use Modules\Forum\Application\Services\DiscussionAnnouncer;
 use Modules\Forum\Application\Services\ForumModeration;
@@ -62,10 +63,11 @@ final class DiscussionAnnouncedContentSourceTest extends AnnouncedContentSourceT
     public function test_a_deleted_discussion_no_longer_goes_out(): void
     {
         $id = $this->createAnnounceableContent();
+        $url = $this->announcedContentUrl($id);
 
         $this->app->make(DiscussionRepositoryInterface::class)->delete(new DiscussionId($id));
 
-        $this->assertSame(AnnouncedContentStatus::Withdrawn, $this->announcedContentStatus($id));
+        $this->assertSame(AnnouncedContentStatus::Withdrawn, $this->announcedContentStatus($id, $url));
     }
 
     /** Its text goes in the announcement, though the discussion is still there */
@@ -119,6 +121,17 @@ final class DiscussionAnnouncedContentSourceTest extends AnnouncedContentSourceT
         $this->assertSame(AnnouncedContentStatus::Withdrawn, $this->announcedContentStatus($id));
     }
 
+    public function test_a_renamed_discussion_still_goes_out_with_the_address_it_had(): void
+    {
+        $id = $this->createAnnounceableContent();
+        $announced = $this->announcedContentUrl($id);
+
+        $this->moderation()->rename($this->aModerator(), new DiscussionId($id), 'Otro título');
+
+        $this->assertNotSame($announced, $this->announcedContentUrl($id));
+        $this->assertSame(AnnouncedContentStatus::Announceable, $this->announcedContentStatus($id, $announced));
+    }
+
     public function test_a_closed_discussion_still_goes_out(): void
     {
         $id = $this->createAnnounceableContent();
@@ -161,6 +174,11 @@ final class DiscussionAnnouncedContentSourceTest extends AnnouncedContentSourceT
         [$discussion] = $this->aDiscussion($this->general);
 
         return $discussion->id()->value;
+    }
+
+    protected function announcedContentUrl(string $id): string
+    {
+        return $this->app->make(ForumUrlsInterface::class)->discussion($this->app->make(DiscussionRepositoryInterface::class)->findOrFail(new DiscussionId($id)), absolute: true);
     }
 
     protected function withdrawAnnounceableContent(string $id): void

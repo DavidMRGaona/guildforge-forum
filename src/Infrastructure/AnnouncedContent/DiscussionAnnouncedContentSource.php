@@ -19,7 +19,7 @@ use Modules\Forum\Domain\ValueObjects\DiscussionId;
 /**
  * Whether an announced discussion can still be announced (core#1169): by the rule that announced it
  * (DiscussionAnnouncer), and while its first post can be read, since the announcement carries an
- * excerpt of it.
+ * excerpt of it. Its address goes by its number, so it still leads there after a new title.
  */
 final readonly class DiscussionAnnouncedContentSource implements AnnouncedContentSourceInterface
 {
@@ -38,7 +38,7 @@ final readonly class DiscussionAnnouncedContentSource implements AnnouncedConten
         return self::TYPE;
     }
 
-    public function isAnnounceable(string $id): bool
+    public function isAnnounceable(string $id, string $url): bool
     {
         // PostgreSQL refuses anything else in the query
         $discussion = Str::isUuid($id) ? $this->discussions->find(new DiscussionId($id)) : null;

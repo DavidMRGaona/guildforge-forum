@@ -478,20 +478,26 @@ final readonly class ForumWriter
     /**
      * Deletes the discussion with every post in it.
      *
+     * @return Discussion the discussion as it was when it went
+     *
      * @throws DiscussionNotFoundException
      */
-    public function deleteDiscussion(DiscussionId $discussionId): void
+    public function deleteDiscussion(DiscussionId $discussionId): Discussion
     {
-        DB::transaction(function () use ($discussionId): void {
+        $deleted = DB::transaction(function () use ($discussionId): Discussion {
             $discussion = $this->lockDiscussion($discussionId);
 
             $this->discussions->delete($discussionId);
 
             $this->counters->refreshCategory($discussion->categoryId());
+
+            return $discussion;
         }, self::ATTEMPTS);
 
         $this->notices->forgetDiscussion($discussionId);
         $this->live->discussionChanged($discussionId);
+
+        return $deleted;
     }
 
     /**
@@ -573,7 +579,7 @@ final readonly class ForumWriter
                     $this->refresh($newId, $categories);
                     $this->live->discussionChanged($fromId);
 
-                    return new PostsMovedDTO($new, $map);
+                    return new PostsMovedDTO($new, $map, $from);
                 }, self::ATTEMPTS);
             } catch (UniqueConstraintViolationException $exception) {
                 // Another discussion took the number meanwhile: tried again with the next one
@@ -631,7 +637,7 @@ final readonly class ForumWriter
             $this->live->discussionChanged($absorbedId);
             $this->live->discussionChanged($intoId);
 
-            return new PostsMovedDTO($into, $map, count($pending));
+            return new PostsMovedDTO($into, $map, $absorbed, count($pending));
         }, self::ATTEMPTS);
     }
 

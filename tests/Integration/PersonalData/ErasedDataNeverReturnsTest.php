@@ -35,6 +35,7 @@ use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Domain\ValueObjects\SuspensionId;
 use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\BuildsForumContent;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
@@ -220,6 +221,126 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
         $stored = app(CharacterRepositoryInterface::class)->findOrFail($character->id());
         $this->assertNull($stored->description());
         $this->assertTrue($stored->isRetirementLocked());
+    }
+
+    public function test_an_open_form_does_not_give_an_erased_character_its_name_back(): void
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        $character = $this->aCharacterOf($this->person->id, 'Personaje sin nombre');
+        $this->anonymize();
+
+        app(CharacterService::class)->update($moderator, $character->id()->value, new CharacterInputDTO('Ana Pérez', null, null, null, false));
+
+        $this->assertSame('Personaje sin nombre', app(CharacterRepositoryInterface::class)->findOrFail($character->id())->name());
+        $this->assertNothingLoggedNames('Ana');
+    }
+
+    public function test_deleting_a_character_erased_meanwhile_logs_the_name_it_was_left_with(): void
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        $character = $this->aCharacterOf($this->person->id, 'Ana Pérez');
+        $this->whenTheNextTransactionStarts(function (): void {
+            $this->anonymize();
+            DB::table('forum_characters')->update(['name' => 'Personaje sin nombre']);
+        });
+
+        app(CharacterService::class)->delete($moderator, $character->id()->value);
+
+        $this->assertSame(1, DB::table('forum_moderation_log')->count());
+        $this->assertNothingLoggedNames('Ana');
+    }
+
+    public function test_a_rename_opened_before_the_erasure_is_refused(): void
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        $moderation = app(ForumModeration::class);
+        $this->eraseTitle();
+
+        foreach (['Mesa de Ana Pérez', null] as $from) {
+            try {
+                $moderation->rename($moderator, $this->discussion->id(), 'Mesa de Ana Pérez (viernes)', $from);
+                $this->fail('An old form gave the title its name back');
+            } catch (ModerationRefusedException $exception) {
+                $this->assertSame(ModerationRefusedException::TITLE_CHANGED, $exception->reason);
+            }
+        }
+        $this->assertSame('Mesa de [dato retirado]', DB::table('forum_discussions')->value('title'));
+
+        $renamed = $moderation->rename($moderator, $this->discussion->id(), 'Mesa del viernes', 'Mesa de [dato retirado]');
+        $this->assertSame('Mesa del viernes', $renamed->title()->value);
+        $this->assertNothingLoggedNames('Ana');
+    }
+
+    public function test_a_rename_of_somebody_who_is_still_there_needs_nothing_more(): void
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+
+        $renamed = app(ForumModeration::class)->rename($moderator, $this->discussion->id(), 'Mesa del viernes');
+
+        $this->assertSame('Mesa del viernes', $renamed->title()->value);
+    }
+
+    /**
+     * The discussion is read, its author erased, and only then is what was done logged.
+     *
+     * @param  Closure(ForumModeration, UserModel, Discussion, Post, Discussion): mixed  $act
+     */
+    #[DataProvider('actionsLogged')]
+    public function test_the_log_copies_the_title_as_it_is_once_the_discussion_is_held(string $status, Closure $act): void
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        [$other] = $this->aDiscussion($this->category, '2026-11-10 18:30:00', title: 'Otro tema');
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00', needsApproval: $status === 'pending');
+        DB::table('forum_posts')->where('id', $reply->id()->value)->update(['status' => $status]);
+        DB::table('forum_reports')->insert(['id' => (string) Str::uuid(), 'post_id' => $reply->id()->value, 'reason' => 'spam', 'created_at' => now()]);
+        $this->retitle('Mesa de Ana Pérez');
+        $this->whenTheNextTransactionStarts($this->eraseTitle(...));
+
+        $act(app(ForumModeration::class), $moderator, $this->discussion, $reply, $other);
+
+        $this->assertGreaterThan(0, DB::table('forum_moderation_log')->count());
+        $this->assertNothingLoggedNames('Ana');
+    }
+
+    /**
+     * @return iterable<string, array{string, Closure}>
+     */
+    public static function actionsLogged(): iterable
+    {
+        $actions = [
+            'pin' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->pin($by, $d->id())],
+            'hide the discussion' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->hide($by, $d->id())],
+            'delete the discussion' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->delete($by, $d->id())],
+            'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->hidePost($by, $p->id(), 'Fuera de lugar')],
+            'show a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->showPost($by, $p->id())],
+            'empty a post' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->emptyPost($by, $p->id())],
+            'edit a post' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->editPost($by, $p->id(), self::aBody('Otra cosa'))],
+            'approve a post' => ['pending', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->approve($by, $p->id())],
+            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->reject($by, $p->id())],
+            'settle reports' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->settleReports($by, $p->id(), ReportResolution::NoAction)],
+            'split' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->split($by, $d->id(), [2], 'Aparte', $d->categoryId())],
+            'merge into another' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p, Discussion $other) => $m->merge($by, $d->id(), $other->id())],
+            'merge another into it' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p, Discussion $other) => $m->merge($by, $other->id(), $d->id())],
+        ];
+
+        yield from $actions;
+    }
+
+    private function retitle(string $title): void
+    {
+        DB::table('forum_discussions')->where('id', $this->discussion->id()->value)->update(['title' => $title]);
+    }
+
+    private function eraseTitle(): void
+    {
+        $this->anonymize();
+        $this->retitle('Mesa de [dato retirado]');
+    }
+
+    private function assertNothingLoggedNames(string $name): void
+    {
+        $logged = json_encode(DB::table('forum_moderation_log')->pluck('details')->map(static fn (mixed $details): mixed => json_decode((string) $details, true))->all(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString($name, (string) $logged);
     }
 
     private function mentioning(string $text): PostBody

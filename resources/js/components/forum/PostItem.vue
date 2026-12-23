@@ -146,6 +146,8 @@ watch(
 const replyCount = computed(() =>
     props.post.status === 'visible' ? (props.post.replyCount ?? 0) : 0
 );
+/** Whatever its state: a post is often hidden before it is emptied */
+const copyCount = computed(() => props.post.copyCount ?? 0);
 const showsReplies = computed(() => replyCount.value > 0 && Boolean(props.post.repliesUrl));
 const repliesOpen = ref(false);
 const repliesId = computed(() => `post-replies-${props.post.id}`);
@@ -445,8 +447,8 @@ const moderationTexts = computed(() => {
             return {
                 title: t('forum.moderation.post.emptyTitle'),
                 message:
-                    replyCount.value > 0
-                        ? `${t('forum.moderation.post.emptyMessage')} ${t('forum.moderation.post.emptyQuoted', { count: replyCount.value }, replyCount.value)}`
+                    copyCount.value > 0
+                        ? `${t('forum.moderation.post.emptyMessage')} ${t('forum.moderation.post.emptyQuoted', { count: copyCount.value }, copyCount.value)}`
                         : t('forum.moderation.post.emptyMessage'),
                 confirm: t('forum.moderation.post.empty'),
                 confirmation: t('forum.moderation.post.emptyConfirmation'),

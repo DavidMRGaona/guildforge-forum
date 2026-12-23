@@ -67,6 +67,11 @@ final class EloquentReportRepository implements ReportRepositoryInterface
         return $model instanceof ReportModel ? $this->toEntity($model) : null;
     }
 
+    public function forgetNotesOf(PostId $postId): void
+    {
+        ReportModel::query()->where('post_id', $postId->value)->whereNotNull('note')->update(['note' => null]);
+    }
+
     public function countOpen(): int
     {
         return ReportModel::query()->whereNull('resolution')->count();

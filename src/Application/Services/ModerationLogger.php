@@ -12,6 +12,7 @@ use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Domain\Repositories\ModerationLogRepositoryInterface;
+use Modules\Forum\Domain\ValueObjects\PostId;
 
 /**
  * Writes what moderation did to the moderation log, in the transaction of the change itself, so
@@ -46,6 +47,12 @@ final readonly class ModerationLogger
             ],
             at: CarbonImmutable::now(),
         ));
+    }
+
+    /** Takes away the reasons written about a post emptied for good */
+    public function forgetReasonsOf(PostId $postId): void
+    {
+        $this->log->forgetReasonsOf($postId);
     }
 
     /**

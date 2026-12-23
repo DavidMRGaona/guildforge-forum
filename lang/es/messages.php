@@ -400,6 +400,7 @@ return [
             'last_days' => 'Últimos 30 días',
         ],
         'errors' => [
+            'title_changed' => 'El título ha cambiado desde que abriste el formulario. Recarga la página y vuelve a intentarlo.',
             'impersonating' => 'No se puede vaciar un mensaje mientras impersonas.',
             'move_target' => 'No puedes mover el tema a esa categoría.',
             'same_category' => 'El tema ya está en esa categoría.',

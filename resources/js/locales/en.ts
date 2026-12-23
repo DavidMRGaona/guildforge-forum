@@ -291,9 +291,9 @@ export default {
                 empty: 'Empty for good',
                 emptyTitle: 'Empty the post for good',
                 emptyMessage:
-                    'Its text, its earlier versions, its rolls and its images are deleted. It will read "Post deleted". Nobody can bring it back, moderation included.',
+                    'Its text, its earlier versions and its rolls are deleted, and its images are no longer shown in the forum. It will read "Post deleted". Nobody can bring it back, moderation included.',
                 emptyQuoted:
-                    '1 post replies to it or quotes it. If it copied its text, check it too. | {count} posts reply to it or quote it. If they copied its text, check them too.',
+                    '1 post replies to it or quotes it, maybe a hidden one or in another discussion. If it copied its text, check it too. | {count} posts reply to it or quote it, counting hidden ones and those in other discussions. If they copied its text, check them too.',
                 emptyConfirmation: 'I understand the post is emptied and that it cannot be undone',
                 suspend: 'Suspend its author',
             },

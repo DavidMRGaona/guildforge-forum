@@ -56,6 +56,8 @@ final class ModerationController extends Controller
             'action' => ['required', 'string', Rule::in(self::DISCUSSION_ACTIONS)],
             'reason' => ['nullable', 'string', 'max:'.ModerationLogEntry::MAX_REASON_LENGTH],
             'title' => ['required_if:action,rename', 'nullable', 'string', 'max:500'],
+            // The title the form opened with
+            'from' => ['nullable', 'string', 'max:500'],
             'category' => ['required_if:action,move', 'nullable', 'uuid'],
         ]);
 
@@ -71,7 +73,7 @@ final class ModerationController extends Controller
                 'reopen' => $this->moderation->reopen($user, $id),
                 'hide' => $this->moderation->hide($user, $id, $reason),
                 'show' => $this->moderation->show($user, $id),
-                'rename' => $this->moderation->rename($user, $id, (string) $this->text($input, 'title')),
+                'rename' => $this->moderation->rename($user, $id, (string) $this->text($input, 'title'), $this->text($input, 'from')),
                 'move' => $this->moderation->move($user, $id, CategoryId::fromString((string) $this->text($input, 'category')), $reason),
                 default => abort(422),
             };
@@ -250,7 +252,11 @@ final class ModerationController extends Controller
             } catch (ModerationRefusedException $exception) {
                 $message = __("forum::messages.moderation.errors.{$exception->reason}");
 
-                return response()->json(['message' => $message, 'reason' => $exception->reason, 'errors' => ['moderation' => [$message]]], $exception->reason === ModerationRefusedException::IMPERSONATING ? 403 : 422);
+                return response()->json(['message' => $message, 'reason' => $exception->reason, 'errors' => ['moderation' => [$message]]], match ($exception->reason) {
+                    ModerationRefusedException::IMPERSONATING => 403,
+                    ModerationRefusedException::TITLE_CHANGED => 409,
+                    default => 422,
+                });
             }
         });
     }

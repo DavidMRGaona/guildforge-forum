@@ -468,6 +468,7 @@ final readonly class ForumPresenter
                 'moderationUrl' => $moderates ? route('forum.moderation.posts', ['post' => $post->id()->value]) : null,
                 // The visible posts that reply to it (by «#N» or quoting it) the reader may read
                 'replyCount' => $content->replyCount,
+                'copyCount' => $content->copyCount,
                 'repliesUrl' => $content->replyCount > 0 ? route('forum.posts.replies', ['post' => $post->id()->value]) : null,
             ];
         }

@@ -70,6 +70,26 @@ final class EloquentPostReferenceRepository implements PostReferenceRepositoryIn
         return $counts;
     }
 
+    public function allCountsFor(array $targets): array
+    {
+        $ids = $this->ids($targets);
+        if ($ids === []) {
+            return [];
+        }
+
+        $counts = [];
+        $rows = DB::table(self::TABLE)
+            ->whereIn('target_post_id', $ids)
+            ->groupBy('target_post_id')
+            ->selectRaw('target_post_id as target, count(distinct source_post_id) as sources')
+            ->get();
+        foreach ($rows as $row) {
+            $counts[strtolower((string) $row->target)] = (int) $row->sources;
+        }
+
+        return $counts;
+    }
+
     public function visibleSourcesOf(PostId $target): array
     {
         return array_values($this->visibleSources()

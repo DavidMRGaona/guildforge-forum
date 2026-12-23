@@ -51,6 +51,19 @@ final readonly class ReplyCounts
         return $counts;
     }
 
+    /**
+     * How many posts may repeat what each one says (they quote it or point at it), hidden ones and
+     * those in discussions the moderator does not read included: only a number, told before a post
+     * is emptied for good (forum#184).
+     *
+     * @param  list<Post>  $posts
+     * @return array<string, int> by post id; posts nothing points at are left out
+     */
+    public function copiesOf(array $posts): array
+    {
+        return $this->references->allCountsFor(array_map(static fn (Post $post): string => $post->id()->value, $posts));
+    }
+
     private function readable(?Authenticatable $reader, string $discussionId): bool
     {
         $discussion = $this->discussions->find(DiscussionId::fromString($discussionId));

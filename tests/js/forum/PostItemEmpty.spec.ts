@@ -94,12 +94,14 @@ describe('emptying a post for good', () => {
     });
 
     it('sends nothing until its box is ticked, and asks for no reason', async () => {
-        const wrapper = mounted(aPost({ replyCount: 2 }));
+        // Hidden, as it usually is by then: the replies readers see are not the ones that count
+        const wrapper = mounted(aPost({ status: 'hidden', replyCount: 0, copyCount: 2 }));
         await wrapper.get('[data-testid="moderation-empty"]').trigger('click');
 
         const dialog = [...document.querySelectorAll('dialog')].find((one) => one.open);
         expect(dialog?.textContent).toContain('Vaciar el mensaje para siempre');
         expect(dialog?.textContent).toContain('Hay 2 mensajes que le responden o lo citan');
+        expect(dialog?.textContent).toContain('sus imágenes dejan de verse en el foro');
         expect(dialog?.querySelector('[data-testid="moderation-reason"]')).toBeNull();
 
         const form = dialog?.querySelector('form');

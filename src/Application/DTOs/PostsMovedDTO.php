@@ -8,8 +8,9 @@ use Modules\Forum\Domain\Entities\Discussion;
 
 /**
  * Where moderation moved posts: the discussion they are in now (the new one of a split, or the
- * one a merge joined), the number each numbered post took by the one it had, and how many
- * posts awaiting approval went with them.
+ * one a merge joined), the number each numbered post took by the one it had, how many posts
+ * awaiting approval went with them, and the discussion they left. Both discussions are as they
+ * were read under their locks.
  */
 final readonly class PostsMovedDTO
 {
@@ -19,6 +20,7 @@ final readonly class PostsMovedDTO
     public function __construct(
         public Discussion $discussion,
         public array $numbers,
+        public Discussion $from,
         public int $pending = 0,
     ) {}
 

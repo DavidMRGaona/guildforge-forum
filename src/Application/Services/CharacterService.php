@@ -142,8 +142,8 @@ final readonly class CharacterService
         $portrait = $input->portrait === null ? null : $this->portraits->upload($input->portrait);
 
         return $this->changeLogged($actor, $character->id(), ModerationAction::CharacterEdited, static function (Character $character, bool $ownerErased) use ($input, $categoryId, $portrait, $now): void {
-            // Of an erased account only the name is left: a form opened before does not give the rest back
-            $character->change($input->name, $ownerErased ? null : $input->description, $categoryId, $now);
+            // Of an erased account only the name it was left with stays: a form opened before gives nothing back
+            $character->change($ownerErased ? $character->name() : $input->name, $ownerErased ? null : $input->description, $categoryId, $now);
 
             if ($portrait !== null && ! $ownerErased) {
                 $character->changePortrait($portrait, $now);
@@ -203,6 +203,8 @@ final readonly class CharacterService
         }
 
         DB::transaction(function () use ($actor, $character, $hasPosts): void {
+            // As it is under the lock: the log copies its name, which an erasure may have taken away since
+            $character = $this->characters->findForUpdate($character->id());
             $this->characters->delete($character->id());
             $this->logIfModeration($actor, $character, ModerationAction::CharacterDeleted, ['had_posts' => $hasPosts]);
         });

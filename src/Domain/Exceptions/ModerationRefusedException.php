@@ -14,11 +14,18 @@ final class ModerationRefusedException extends RuntimeException
 {
     public const string POST_CHANGED = 'post_changed';
 
+    public const string TITLE_CHANGED = 'title_changed';
+
     public const string IMPERSONATING = 'impersonating';
 
     private function __construct(string $message, public readonly string $reason)
     {
         parent::__construct($message);
+    }
+
+    public static function titleChanged(string $discussionId): self
+    {
+        return new self("The title of discussion {$discussionId} changed since the form opened.", self::TITLE_CHANGED);
     }
 
     public static function impersonating(): self

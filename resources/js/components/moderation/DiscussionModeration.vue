@@ -46,6 +46,8 @@ const error = ref<string | null>(null);
 const notice = ref<string | null>(null);
 const mergeOpen = ref(false);
 const mergeError = ref<string | null>(null);
+/** The title the dialog opened with, sent back with the new one: the page may be reloaded meanwhile */
+const openedTitle = ref('');
 
 const items = computed<ModerationMenuItem[]>(() => {
     if (props.discussion.isAwaitingApproval) {
@@ -133,6 +135,7 @@ function select(key: string): void {
     }
     if (asksFirst.includes(action)) {
         pending.value = action;
+        openedTitle.value = props.discussion.title;
         dialogOpen.value = true;
 
         return;
@@ -178,6 +181,7 @@ async function run(action: Action, fields: ModerationDialogFields): Promise<void
                   action,
                   reason,
                   title: action === 'rename' ? fields.title : undefined,
+                  from: action === 'rename' ? openedTitle.value : undefined,
                   category: action === 'move' ? fields.category : undefined,
               });
     busy.value = false;
@@ -225,7 +229,7 @@ async function run(action: Action, fields: ModerationDialogFields): Promise<void
             :ask-reason="dialog.askReason"
             :reason-max="moderation.limits.reasonMax"
             :ask-title="dialog.askTitle"
-            :initial-title="discussion.title"
+            :initial-title="openedTitle"
             :title-min="moderation.limits.titleMin"
             :title-max="moderation.limits.titleMax"
             :move-targets="dialog.moveTargets"

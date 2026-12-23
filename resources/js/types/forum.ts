@@ -179,6 +179,8 @@ export interface ForumPost {
     characterId: string | null;
     /** The visible posts that reply to it (by «#N» or quoting it) the reader may read */
     replyCount?: number;
+    /** Every post that may repeat what it says, read or not: only for whoever may empty it */
+    copyCount?: number | null;
     /** Where those replies are listed; null without any */
     repliesUrl?: string | null;
     /** The card its writer's name opens (forum#134); null where the post names nobody */

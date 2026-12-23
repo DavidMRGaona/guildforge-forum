@@ -59,7 +59,7 @@ No se puede suspender a la cuenta del foro ni a uno mismo. A quien modera todo e
 
 Todo lo que hace la moderación queda registrado: fijar, cerrar, ocultar, mover, renombrar, borrar, **Mensajes separados**, **Tema unido a otro**, aprobar, rechazar, editar, resolver denuncias, suspender, levantar, y lo que se hace con los personajes de otras personas. Cada fila dice **Cuándo**, **Acción**, **Quién**, **A quién**, el **Tema** y los **Detalles**. Los filtros **Acción** y **Quién** acotan la lista. El historial no se edita ni se borra. Cuando se anonimiza una cuenta, sus filas se quedan con la acción y la fecha, pero sin el motivo. Si los detalles eran un título o un personaje suyo, pone "Textos retirados al anonimizar la cuenta".
 
-Vaciar un mensaje para siempre queda como **Mensaje vaciado para siempre**, sin decir qué ponía. Se hace desde el foro, con el menú **Moderar** del mensaje.
+Vaciar un mensaje para siempre queda como **Mensaje vaciado para siempre**, sin decir qué ponía. Los motivos y los comentarios de denuncias sobre ese mensaje también se quitan. Se hace desde el foro, con el menú **Moderar** del mensaje.
 
 ## Separar y unir temas
 

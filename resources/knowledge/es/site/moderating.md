@@ -46,7 +46,7 @@ Los mensajes pasan al final del destino y este tema desaparece. Sus direcciones 
 
 - **Ocultar** pone en su lugar "Mensaje oculto por la moderación". Pide un motivo, que ve su autor. **Mostrar** lo devuelve.
 - **Aprobar** y **Rechazar** aparecen en los mensajes **pendientes de aprobación**. Rechazar borra el mensaje (y su tema, si es el primero) para siempre.
-- **Vaciar para siempre**, solo para quien modera todo el foro, borra en el momento el texto, las versiones anteriores, las tiradas y las imágenes. Queda "Mensaje borrado" y nadie puede recuperarlo. Exige marcar una casilla.
+- **Vaciar para siempre**, solo para quien modera todo el foro, borra en el momento el texto, las versiones anteriores y las tiradas, y sus imágenes dejan de verse en el foro. También se quitan los motivos y los comentarios de denuncias sobre ese mensaje. Queda "Mensaje borrado" y nadie puede recuperarlo. Exige marcar una casilla.
 - **Suspender a su autor** abre un cuadro con el motivo y la duración.
 - **Poner título**, **Cambiar título** y **Quitar título**, solo para quien modera todo el foro, dan a su autor un texto corto (hasta 30 caracteres) que se ve junto a su nombre en todo el foro, salvo cuando escribe como personaje. Cada cambio queda en el historial.
 - Editar un mensaje ajeno queda registrado.
@@ -59,7 +59,7 @@ Ocultar un mensaje no borra nada: la moderación lo sigue viendo. Y si lo editas
 
 1. Si hace falta que el resto del mensaje se siga leyendo, publica o pide que se publique de nuevo sin ese dato.
 2. En el menú **Moderar** del mensaje, pulsa **Vaciar para siempre** y marca la casilla.
-3. Si el diálogo avisa de que hay mensajes que lo citan o le responden, revísalos: una cita guarda su propia copia del texto. Vacíalos también si lo repiten.
+3. Si el diálogo avisa de que hay mensajes que lo citan o le responden, revísalos. Cuenta también los ocultos y los de otros temas: una cita guarda su propia copia del texto. Vacíalos también si lo repiten.
 4. Si el dato está en el título del tema, cámbialo con **Renombrar**. El historial de moderación guarda el título anterior.
 
 No hace falta hacerlo con cada mensaje cuando alguien borra su cuenta: su nombre y lo que ya no se veía se quitan sin que hagas nada.
@@ -72,5 +72,5 @@ Los mensajes privados son del sitio, no del foro: la moderación del foro no ve 
 
 - **"No puedes mover el tema a esa categoría"**: solo puedes mover a categorías que moderas, y nunca a las del sistema.
 - **"El tema ya estaba así"**: otra persona lo cambió antes. Recarga la página.
-- **"El mensaje ha cambiado desde que lo abriste"**: la cuenta de su autor se anonimizó, o alguien editó un mensaje suyo, mientras tenías el editor abierto. Recarga la página para partir de lo que hay ahora.
+- **"El mensaje ha cambiado desde que lo abriste"**: la cuenta de su autor se anonimizó, o alguien editó un mensaje suyo, mientras tenías el editor abierto. Recarga la página para partir de lo que hay ahora. Lo mismo dice **"El título ha cambiado desde que abriste el formulario"** al renombrar.
 - **"El tema espera aprobación"**: aprueba o rechaza primero su primer mensaje.

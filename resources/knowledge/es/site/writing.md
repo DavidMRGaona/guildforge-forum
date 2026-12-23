@@ -51,7 +51,7 @@ Solo puedes editar o borrar tus mensajes mientras el tema siga admitiendo respue
 ## Tus datos en el foro
 
 - Si pides una copia de tus datos, lleva tus temas y mensajes, con sus versiones anteriores, y tus personajes.
-- Si se borra tu cuenta, tus mensajes se quedan para no dejar huecos en las conversaciones de los demás, pero sin tu nombre. También se quitan tu correo y tu nombre completo si los escribiste en ellos. Lo que ya no se veía, como los mensajes borrados y las versiones anteriores, desaparece.
+- Si se borra tu cuenta, tus mensajes se quedan para no dejar huecos en las conversaciones de los demás, pero sin tu nombre. También se quitan tu correo y tu nombre completo si los escribiste en ellos. Lo que ya no se veía, como los mensajes borrados, los de temas ocultos y las versiones anteriores, desaparece.
 - El foro no reconoce otros datos escritos dentro de un mensaje, como un teléfono o un apodo. Bórralos tú antes de irte, o pide a la moderación que vacíe ese mensaje para siempre.
 - Si en un mensaje de otra persona hay un dato tuyo, usa **Denunciar** y elige **Datos personales de otra persona**.
 

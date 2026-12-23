@@ -157,6 +157,8 @@ export interface ForumPost {
     canDelete: boolean;
     /** The stored document, only for posts the reader may edit */
     document: JSONContent | null;
+    /** Which version of it that is, sent back with the edit */
+    version?: string | null;
     updateUrl: string | null;
     deleteUrl: string | null;
     likes: ForumPostLikes;
@@ -177,6 +179,8 @@ export interface ForumPost {
     characterId: string | null;
     /** The visible posts that reply to it (by «#N» or quoting it) the reader may read */
     replyCount?: number;
+    /** Every post that may repeat what it says, read or not: only for whoever may empty it */
+    copyCount?: number | null;
     /** Where those replies are listed; null without any */
     repliesUrl?: string | null;
     /** The card its writer's name opens (forum#134); null where the post names nobody */
@@ -301,6 +305,8 @@ export interface ForumDiscussionModeration {
     queueUrl: string;
     /** Only for whoever moderates the whole forum */
     suspendUrl: string | null;
+    /** Whether they may empty a post for good (forum#184) */
+    canEmptyPosts?: boolean;
     /** Only for whoever moderates the whole forum: giving people a title */
     titleUrl?: string | null;
     actionsUrl: string;

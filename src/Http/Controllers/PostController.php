@@ -16,6 +16,7 @@ use Modules\Forum\Application\Services\PostContentPresenter;
 use Modules\Forum\Application\Services\PostingService;
 use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Exceptions\ForumActionDeniedException;
+use Modules\Forum\Domain\Exceptions\ModerationRefusedException;
 use Modules\Forum\Domain\Repositories\DiscussionRepositoryInterface;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\DiscussionId;
@@ -24,7 +25,7 @@ use Modules\Forum\Domain\ValueObjects\PostId;
 /**
  * Replying, editing and deleting from the editor (moderators edit other people's posts too). The body is
  * `{"document": <editor JSON>, "character": <id> | null}` (no `character` on an edit keeps who it speaks
- * as); the answer is the post as the author now sees it.
+ * as); an edit says which version it opened with `"version"`. The answer is the post as the author now sees it.
  */
 final class PostController extends Controller
 {
@@ -73,7 +74,13 @@ final class PostController extends Controller
             // (images from other sites it already had are kept without the moderator's permission)
             $this->moderation->assertMayEdit($user, $id);
             $existing = $this->posts->find($id);
-            $edited = $this->moderation->editPost($user, $id, $this->bodies->fromInput($document, $user, $existing?->body(), $existing?->discussionId()));
+            $body = $this->bodies->fromInput($document, $user, $existing?->body(), $existing?->discussionId());
+
+            try {
+                $edited = $this->moderation->editPost($user, $id, $body, $this->versionFrom($request));
+            } catch (ModerationRefusedException $exception) {
+                return response()->json(['message' => __("forum::messages.moderation.errors.{$exception->reason}"), 'reason' => $exception->reason], 409);
+            }
 
             return response()->json(['post' => $this->present($edited, $user)]);
         });
@@ -117,6 +124,13 @@ final class PostController extends Controller
             'canDelete' => $content->canDelete,
             'hiddenReason' => $content->hiddenReason,
         ];
+    }
+
+    private function versionFrom(Request $request): ?string
+    {
+        $version = $request->input('version');
+
+        return is_string($version) ? $version : null;
     }
 
     private function user(Request $request): Authenticatable

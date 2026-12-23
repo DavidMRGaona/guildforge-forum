@@ -15,6 +15,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 use Livewire\Livewire;
 use Modules\Forum\Application\Services\ForumModeration;
 use Modules\Forum\Application\Services\MemberTitleService;
@@ -175,6 +176,34 @@ final class ForumModerationPageTest extends ModuleTestCase
             ->assertTableColumnFormattedStateSet('action', 'Mensajes separados', ModerationLogModel::query()->where('action', ModerationAction::DiscussionSplit->value)->sole())
             ->assertTableColumnStateSet('details', '2 mensajes (2, 3) a "Otro asunto" (tema 2)', ModerationLogModel::query()->where('action', ModerationAction::DiscussionSplit->value)->sole())
             ->assertTableColumnStateSet('details', '2 mensajes a "Destino" (tema 3)', ModerationLogModel::query()->where('action', ModerationAction::DiscussionMerged->value)->sole());
+    }
+
+    /**
+     * @param  array<string, mixed>  $details
+     */
+    #[DataProvider('rowsWithoutTheirWords')]
+    public function test_the_history_says_when_an_erasure_took_the_words_away(string $action, array $details, string $shown): void
+    {
+        $entry = ModerationLogModel::query()->forceCreate(['id' => (string) Str::uuid(), 'action' => $action, 'details' => [...$details, 'erased' => true], 'created_at' => now()]);
+        $this->actingAs($this->panelUser([self::MODERATE]));
+
+        Livewire::test(ForumModerationPage::class)->set('activeTab', ForumModerationPage::TAB_HISTORY)
+            ->assertTableColumnStateSet('details', $shown, $entry);
+    }
+
+    /**
+     * @return iterable<string, array{string, array<string, mixed>, string}>
+     */
+    public static function rowsWithoutTheirWords(): iterable
+    {
+        $removed = 'Textos retirados al anonimizar la cuenta';
+
+        yield 'renamed' => ['discussion_renamed', [], $removed];
+        yield 'title' => ['title_changed', [], $removed];
+        yield 'character' => ['character_edited', [], $removed];
+        yield 'split' => ['discussion_split', ['posts' => 2, 'numbers' => '2, 3', 'to_number' => 7], '2 mensajes (2, 3) al tema 7'];
+        yield 'merged' => ['discussion_merged', ['posts' => 1, 'to_number' => 7], '1 mensaje al tema 7'];
+        yield 'moved' => ['discussion_moved', ['from' => 'General', 'to' => 'Rol'], 'De General a Rol'];
     }
 
     public function test_the_history_says_how_a_title_changed(): void

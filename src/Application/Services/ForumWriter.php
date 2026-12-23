@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Content\DocumentReferences;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\DiscussionCarryOverInterface;
 use Modules\Forum\Application\Contracts\ForumCountersInterface;
 use Modules\Forum\Application\Contracts\ForumLiveSignalsInterface;
@@ -71,6 +72,10 @@ final readonly class ForumWriter
         private CharacterRepositoryInterface $characters,
         private ForumLiveSignalsInterface $live,
         private PostReferenceRepositoryInterface $references,
+        private FreshBody $fresh,
+        private AccountHoldsInterface $accounts,
+        private PostRenderer $renderer,
+        private PostUploads $uploads,
     ) {}
 
     /**
@@ -85,6 +90,7 @@ final readonly class ForumWriter
         for ($attempt = 1; ; $attempt++) {
             try {
                 $post = DB::transaction(function () use ($discussion, $firstPostId, $body, $needsApproval, $characterId): Post {
+                    $body = $this->fresh->settle($body, $discussion->authorId());
                     $this->categories->lockForWrite($discussion->categoryId());
 
                     // Numbered on a copy: a failed attempt leaves the caller's discussion as it was
@@ -132,6 +138,7 @@ final readonly class ForumWriter
     public function reply(DiscussionId $discussionId, PostId $postId, ?string $authorId, PostBody $body, DateTimeImmutable $at, bool $needsApproval, ?CharacterId $characterId = null): Post
     {
         return $this->withTargetsTold($this->announced(DB::transaction(function () use ($discussionId, $postId, $authorId, $body, $at, $needsApproval, $characterId): Post {
+            $body = $this->fresh->settle($body, $authorId);
             $discussion = $this->lockDiscussion($discussionId);
 
             $rolled = $this->rolls->settle($postId, $body, editing: false, at: $at, rolledBy: $authorId);
@@ -227,18 +234,25 @@ final readonly class ForumWriter
      *
      * @param  string|null  $editorId  who edits it: its author, or a moderator
      * @param  SpeakerChoice|null  $speaker  who it speaks as from now on (checked before); null keeps it
+     * @param  string|null  $basedOn  the fingerprint of the body the editor opened. Asked for in the posts of an erased account, where an old form would give back what the erasure took away (forum#184)
      *
      * @throws PostNotFoundException
      * @throws InvalidPostException once its author deleted it
+     * @throws ModerationRefusedException when the author was erased and the editor opened another version
      */
-    public function editPost(PostId $postId, PostBody $body, ?string $editorId, DateTimeImmutable $at, ?SpeakerChoice $speaker = null): Post
+    public function editPost(PostId $postId, PostBody $body, ?string $editorId, DateTimeImmutable $at, ?SpeakerChoice $speaker = null, ?string $basedOn = null): Post
     {
         $replaced = null;
         $pointedAt = [];
-        $post = DB::transaction(function () use ($postId, $body, $editorId, $at, $speaker, &$replaced, &$pointedAt): Post {
+        $post = DB::transaction(function () use ($postId, $body, $editorId, $at, $speaker, $basedOn, &$replaced, &$pointedAt): Post {
+            $body = $this->fresh->settle($body, $editorId);
+            $authorErased = $this->accounts->hold([$this->posts->findOrFail($postId)->authorId()]) !== [];
             $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
 
             $post = $this->posts->findOrFail($postId);
+            if ($authorErased && $basedOn !== $post->body()->fingerprint()) {
+                throw ModerationRefusedException::postChanged($postId->value);
+            }
             $characterId = $speaker instanceof SpeakerChoice && ! $speaker->keep ? $speaker->characterId : $post->characterId();
             // Its rolls first: the ones it already has are kept, new ones are thrown once
             $rolled = $this->rolls->settle($postId, $body, editing: true, at: $at, rolledBy: $editorId);
@@ -270,6 +284,30 @@ final readonly class ForumWriter
         }
 
         return $post;
+    }
+
+    /**
+     * Writes the plain text of a post again from its document and its rolls, as they are under the
+     * lock, once the change is made (a roll revealed). The post is not edited: no version, no edit mark.
+     *
+     * @param  Closure(): void  $change
+     *
+     * @throws PostNotFoundException
+     */
+    public function changePlainText(PostId $postId, Closure $change): Post
+    {
+        return DB::transaction(function () use ($postId, $change): Post {
+            // Whoever it mentions is held first, so the names read below are the ones that stay
+            $this->accounts->hold(DocumentReferences::of($this->posts->findOrFail($postId)->body())->mentionedAccountIds);
+            $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
+
+            $change();
+            $post = $this->posts->findOrFail($postId);
+            $this->posts->replacePlainText($postId, $this->renderer->plainText($post->body()->document, $this->rolls->shownIn($postId)));
+            $this->live->postChanged($post);
+
+            return $this->posts->findOrFail($postId);
+        }, self::ATTEMPTS);
     }
 
     /**
@@ -315,6 +353,41 @@ final readonly class ForumWriter
             $this->posts->save($post);
             $this->indexReferences($post);
             $this->live->postChanged($post);
+
+            return $post;
+        }, self::ATTEMPTS);
+    }
+
+    /**
+     * Empties a post for good on moderation's behalf, whether readers see it or not: its words, its
+     * earlier versions, its rolls and its images. Its place in the numbering is left, as in a post
+     * its author deleted.
+     *
+     * @throws PostNotFoundException
+     * @throws InvalidPostException while it awaits approval, or once it is empty
+     */
+    public function emptyPost(PostId $postId, DateTimeImmutable $at): Post
+    {
+        return DB::transaction(function () use ($postId, $at): Post {
+            $discussion = $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
+
+            $post = $this->posts->findOrFail($postId);
+            $images = $this->uploads->in($post->body()->document);
+            foreach ($this->revisions->ofPost($postId) as $revision) {
+                $images = [...$images, ...$this->uploads->in($revision->body->document)];
+            }
+            $pointedAt = $this->references->targetsOf($postId);
+
+            $post->emptyByModeration($at);
+            $this->revisions->deleteOfPost($postId);
+            $this->rolls->forget($postId);
+            $this->posts->save($post);
+            $this->indexReferences($post);
+
+            $this->refresh($discussion->id(), [$discussion->categoryId()]);
+            $this->live->postChanged($post);
+            $this->tellTargets($post, $pointedAt);
+            $this->uploads->release($images);
 
             return $post;
         }, self::ATTEMPTS);
@@ -405,20 +478,26 @@ final readonly class ForumWriter
     /**
      * Deletes the discussion with every post in it.
      *
+     * @return Discussion the discussion as it was when it went
+     *
      * @throws DiscussionNotFoundException
      */
-    public function deleteDiscussion(DiscussionId $discussionId): void
+    public function deleteDiscussion(DiscussionId $discussionId): Discussion
     {
-        DB::transaction(function () use ($discussionId): void {
+        $deleted = DB::transaction(function () use ($discussionId): Discussion {
             $discussion = $this->lockDiscussion($discussionId);
 
             $this->discussions->delete($discussionId);
 
             $this->counters->refreshCategory($discussion->categoryId());
+
+            return $discussion;
         }, self::ATTEMPTS);
 
         $this->notices->forgetDiscussion($discussionId);
         $this->live->discussionChanged($discussionId);
+
+        return $deleted;
     }
 
     /**
@@ -500,7 +579,7 @@ final readonly class ForumWriter
                     $this->refresh($newId, $categories);
                     $this->live->discussionChanged($fromId);
 
-                    return new PostsMovedDTO($new, $map);
+                    return new PostsMovedDTO($new, $map, $from);
                 }, self::ATTEMPTS);
             } catch (UniqueConstraintViolationException $exception) {
                 // Another discussion took the number meanwhile: tried again with the next one
@@ -558,7 +637,7 @@ final readonly class ForumWriter
             $this->live->discussionChanged($absorbedId);
             $this->live->discussionChanged($intoId);
 
-            return new PostsMovedDTO($into, $map, count($pending));
+            return new PostsMovedDTO($into, $map, $absorbed, count($pending));
         }, self::ATTEMPTS);
     }
 

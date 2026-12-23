@@ -6,9 +6,7 @@ namespace Modules\Forum\Application\Services;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
-use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
-use Modules\Forum\Application\Contracts\ForumLiveSignalsInterface;
 use Modules\Forum\Domain\Entities\DiceRoll;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
@@ -33,8 +31,7 @@ final readonly class RollReveals
         private DiscussionRepositoryInterface $discussions,
         private ForumAccessInterface $access,
         private HiddenRolls $hiddenRolls,
-        private PostRenderer $renderer,
-        private ForumLiveSignalsInterface $live,
+        private ForumWriter $writer,
     ) {}
 
     /**
@@ -67,17 +64,11 @@ final readonly class RollReveals
             throw ForumActionDeniedException::because('reveal a roll');
         }
 
-        return DB::transaction(function () use ($revealed, $post): Post {
+        // Open pages ask for the post again, each drawn by the hidden rolls' rules for its reader
+        return $this->writer->changePlainText($post->id(), function () use ($revealed): void {
             if (! $this->rolls->markRevealed($revealed->id, (string) $revealed->revealedBy, $revealed->revealedAt ?? CarbonImmutable::now()->toDateTimeImmutable())) {
                 throw RollRevealException::alreadyRevealed($revealed->id);
             }
-
-            $current = array_values(array_filter($this->rolls->ofPost($post->id()), static fn (DiceRoll $roll): bool => ! $roll->isRemoved()));
-            $this->posts->replacePlainText($post->id(), $this->renderer->plainText($post->body()->document, $current));
-            // Open pages ask for the post again, each drawn by the hidden rolls' rules for its reader
-            $this->live->postChanged($post);
-
-            return $this->posts->findOrFail($post->id());
         });
     }
 }

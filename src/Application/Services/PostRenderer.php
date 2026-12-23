@@ -112,19 +112,28 @@ final readonly class PostRenderer
      *
      * @param  array<string, mixed>  $document
      * @param  list<DiceRoll>  $rolls  the document's rolls
+     * @param  array<string, string>  $names  names that take the place of an account's own, by account id
      */
-    public function plainText(array $document, array $rolls): string
+    public function plainText(array $document, array $rolls, array $names = []): string
     {
-        $mention = (new MentionNode)->name();
-        $found = $this->renderer->attributesOf($document, [$mention]);
-        $accountIds = array_map(static fn (array $attributes): ?string => AccountId::normalize(is_string($attributes['id'] ?? null) ? $attributes['id'] : ''), $found[$mention] ?? []);
-
         $views = [];
         foreach ($rolls as $roll) {
             $views[$roll->id] = RollView::of($roll);
         }
 
-        return $this->renderer->toText($document, new RenderContext(accountNames: $this->accounts->namesOf($this->distinct($accountIds)), rolls: $views));
+        return $this->renderer->toText($document, new RenderContext(accountNames: [...$this->accounts->namesOf($this->mentionedIn($document)), ...$names], rolls: $views));
+    }
+
+    /**
+     * @param  array<string, mixed>  $document
+     * @return list<string>
+     */
+    private function mentionedIn(array $document): array
+    {
+        $mention = (new MentionNode)->name();
+        $found = $this->renderer->attributesOf($document, [$mention]);
+
+        return $this->distinct(array_map(static fn (array $attributes): ?string => AccountId::normalize(is_string($attributes['id'] ?? null) ? $attributes['id'] : ''), $found[$mention] ?? []));
     }
 
     /**
@@ -135,10 +144,21 @@ final readonly class PostRenderer
      */
     public function quotations(PostDocument $document): array
     {
-        $context = new RenderContext(accountNames: $this->accounts->namesOf($document->mentionedAccountIds()));
+        return $this->quotationsIn($document->toArray());
+    }
+
+    /**
+     * The same for a document already checked.
+     *
+     * @param  array<string, mixed>  $document
+     * @return list<array{postId: string, text: string}>
+     */
+    public function quotationsIn(array $document): array
+    {
+        $context = new RenderContext(accountNames: $this->accounts->namesOf($this->mentionedIn($document)));
         $quotations = [];
 
-        foreach ($this->renderer->nodesOf($document->toArray(), (new PostQuoteNode)->name()) as $node) {
+        foreach ($this->renderer->nodesOf($document, (new PostQuoteNode)->name()) as $node) {
             $postId = is_array($node['attrs'] ?? null) ? ($node['attrs']['postId'] ?? null) : null;
             if (is_string($postId)) {
                 $quotations[] = [

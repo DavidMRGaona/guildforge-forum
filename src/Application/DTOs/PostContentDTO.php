@@ -19,7 +19,8 @@ use Modules\Forum\Domain\Enums\PostStatus;
  * `unnamedWriter`: it speaks, or spoke, as a personal character and its writer has no public
  * name, so it is named as the character or with a neutral label, never by the account
  * (CharacterWriterNames); null when the post names its writer as always, and always null for
- * its author and for moderation.
+ * its author and for moderation. `copyCount`: how many posts may repeat what it says, only for
+ * whoever may empty it for good; null for the rest.
  */
 final readonly class PostContentDTO
 {
@@ -39,5 +40,6 @@ final readonly class PostContentDTO
         public bool $authorHidden = false,
         public int $replyCount = 0,
         public ?WriterNameDTO $unnamedWriter = null,
+        public ?int $copyCount = null,
     ) {}
 }

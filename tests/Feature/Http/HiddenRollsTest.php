@@ -11,6 +11,7 @@ use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use App\Application\Realtime\Services\RealtimePublisherInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use App\Infrastructure\Search\Index\NullSearchIndexWriter;
 use App\Infrastructure\Search\Index\SearchIndexWriterInterface;
@@ -22,7 +23,6 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
-use Modules\Forum\Application\Contracts\MentionTextsInterface;
 use Modules\Forum\Application\Publications\PublicationFacts;
 use Modules\Forum\Application\Services\CategoryAccessPolicy;
 use Modules\Forum\Application\Services\HiddenRolls;
@@ -45,6 +45,7 @@ use Modules\Forum\Domain\ValueObjects\PublicationKey;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\DiceRollModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
+use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeCampaignSource;
 use Modules\Forum\Tests\Support\FakeGameTableSource;
@@ -419,12 +420,11 @@ final class HiddenRollsTest extends ModuleTestCase
             ['type' => 'paragraph', 'content' => [['type' => 'mention', 'attrs' => ['id' => strtolower($mentioned->id)]]]],
         ])->json('post.id');
 
-        // An account renamed or anonymized has its mentions written again
-        $mentioned->forceFill(['name' => 'Pedro Gil', 'display_name' => 'Pedro Gil'])->save();
-        app(MentionTextsInterface::class)->refreshFor((string) $mentioned->id);
+        // An erased account has its mentions written again
+        app(PostsPersonalDataSource::class)->eraseFor(PersonalDataSubject::forAccount((string) $mentioned->id));
 
         $text = (string) PostModel::query()->whereKey($postId)->value('plain_text');
-        $this->assertStringContainsString('Pedro Gil', $text);
+        $this->assertStringContainsString('@Anónimo', $text);
         $this->assertStringContainsString('Tirada oculta: 2d6+3 Ataque', $text);
         $this->assertStringNotContainsString('= 9', $text);
     }

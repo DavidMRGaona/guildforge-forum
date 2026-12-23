@@ -141,6 +141,16 @@ final readonly class PostRolls
     }
 
     /**
+     * The rolls the post shows now, without the ones an edit took out.
+     *
+     * @return list<DiceRoll>
+     */
+    public function shownIn(PostId $postId): array
+    {
+        return array_values(array_filter($this->rolls->ofPost($postId), static fn (DiceRoll $roll): bool => ! $roll->isRemoved()));
+    }
+
+    /**
      * Whatever is stored when a post is emptied for good: its rolls go with it.
      */
     public function forget(PostId $postId): void

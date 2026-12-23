@@ -8,6 +8,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Domain\Exceptions\ForumActionDeniedException;
@@ -30,6 +31,7 @@ final readonly class MemberTitleService
         private AccountDirectoryInterface $accounts,
         private SystemAccountInterface $systemAccount,
         private ModerationLogger $logger,
+        private AccountHoldsInterface $holds,
     ) {}
 
     public function canChange(?Authenticatable $moderator): bool
@@ -61,6 +63,11 @@ final readonly class MemberTitleService
         $moderatorId = ForumBrowser::accountId($moderator) ?? throw ForumActionDeniedException::because('give someone a forum title');
 
         return DB::transaction(function () use ($moderator, $moderatorId, $userId, $wanted): ?MemberTitle {
+            // Erased since it was read above: nothing is written about it any more
+            if ($this->holds->hold([$userId]) !== []) {
+                throw ModerationRefusedException::notTitleable($userId);
+            }
+
             $current = $this->titles->find($userId);
             if ($current?->value === $wanted?->value) {
                 return $current;

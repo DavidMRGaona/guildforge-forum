@@ -4,10 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Tests\Feature\Http;
 
+use App\Application\Impersonation\Services\ImpersonationServiceInterface;
+use App\Application\Media\Services\MediaFileReleaserInterface;
 use App\Domain\Forum\Events\ForumDiscussionStarted;
+use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 use Modules\Forum\Domain\Entities\Category;
@@ -19,6 +26,7 @@ use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 use Modules\Forum\Tests\Support\BuildsForumContent;
+use Modules\Forum\Tests\Support\RecordingFileReleaser;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
@@ -252,6 +260,167 @@ final class ModerationEndpointsTest extends ModuleTestCase
             ->assertTooManyRequests()
             ->assertHeader('Retry-After')
             ->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'última hora'));
+    }
+
+    public function test_emptying_a_post_takes_away_what_it_said_for_good(): void
+    {
+        $files = new RecordingFileReleaser;
+        $this->app->instance(MediaFileReleaserInterface::class, $files);
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00', text: 'Mi teléfono');
+        $id = $reply->id()->value;
+        $image = 'forum/posts/2026/11/0b6f1d7e-3c1a-4f0e-9a51-6f1e2d3c4b5a.webp';
+        DB::table('forum_post_revisions')->insert(['id' => (string) Str::uuid(), 'post_id' => $id, 'number' => 1, 'body' => json_encode(['type' => 'doc', 'content' => [['type' => 'image', 'attrs' => ['origin' => 'upload', 'src' => $image, 'path' => null, 'alt' => null]]]]), 'plain_text' => 'Mi teléfono', 'created_at' => '2026-11-10 19:30:00']);
+        DB::table('forum_reports')->insert(['id' => (string) Str::uuid(), 'post_id' => $id, 'reason' => 'personal_data', 'created_at' => '2026-11-10 20:00:00']);
+
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])
+            ->assertOk()
+            ->assertJsonPath('post.status', 'deleted')
+            ->assertJsonPath('post.html', null);
+
+        $row = DB::table('forum_posts')->where('id', $id)->sole();
+        $this->assertSame('', $row->plain_text);
+        $this->assertNotNull($row->content_purged_at);
+        $this->assertSame(2, (int) $row->number);
+        $this->assertSame(0, DB::table('forum_post_revisions')->count());
+        $this->assertSame([$image], $files->released);
+        $this->assertSame('hidden', DB::table('forum_reports')->value('resolution'));
+        $this->assertSame(1, (int) DB::table('forum_discussions')->value('post_count'));
+        $entry = ModerationLogModel::query()->where('action', 'post_emptied')->sole();
+        $this->assertStringNotContainsString('teléfono', (string) json_encode($entry->getAttributes(), JSON_UNESCAPED_UNICODE));
+
+        // There is nothing left to empty
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertConflict();
+    }
+
+    public function test_emptying_a_post_takes_away_what_repeats_it(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00', text: 'Mi teléfono');
+        $id = $reply->id()->value;
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'hide', 'reason' => 'Da el teléfono 600'])->assertOk();
+        DB::table('forum_reports')->insert([
+            ['id' => (string) Str::uuid(), 'post_id' => $id, 'reason' => 'personal_data', 'note' => 'Es el 600', 'resolution' => 'hidden', 'created_at' => '2026-11-10 20:00:00'],
+            ['id' => (string) Str::uuid(), 'post_id' => $id, 'reason' => 'personal_data', 'note' => 'El 600', 'resolution' => null, 'created_at' => '2026-11-10 21:00:00'],
+        ]);
+        $elsewhere = $this->aReply($this->discussion, '2026-11-10 19:10:00');
+        $this->actingAs($this->moderator)->postJson($this->postUrl($elsewhere), ['action' => 'hide', 'reason' => 'Insulta'])->assertOk();
+
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertOk();
+
+        $this->assertSame([], DB::table('forum_reports')->whereNotNull('note')->pluck('note')->all());
+        $this->assertSame(['Insulta'], ModerationLogModel::query()->whereNotNull('reason')->pluck('reason')->all());
+        $this->assertSame(1, ModerationLogModel::query()->where('action', 'post_hidden')->where('post_id', $id)->count());
+    }
+
+    public function test_whoever_may_empty_a_post_is_told_every_post_that_may_repeat_it(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $id = $reply->id()->value;
+        // One hidden by moderation, one in a discussion this moderator does not read, and one that points at it twice
+        $hidden = $this->aReply($this->discussion, '2026-11-10 19:10:00');
+        $twice = $this->aReply($this->discussion, '2026-11-10 19:20:00');
+        [$away, $elsewhere] = $this->aDiscussion($this->aCategoryFor(CategoryAudience::signedIn(), 'aparte'));
+        DB::table('forum_posts')->whereIn('id', [$hidden->id()->value, $id])->update(['status' => 'hidden']);
+        DB::table('forum_discussions')->where('id', $away->id()->value)->update(['awaiting_approval' => true]);
+        foreach ([[$hidden, 'quote'], [$twice, 'quote'], [$twice, 'reference'], [$elsewhere, 'quote']] as [$source, $kind]) {
+            DB::table('forum_post_references')->insert(['source_post_id' => $source->id()->value, 'target_post_id' => $id, 'kind' => $kind]);
+        }
+
+        foreach ([[$this->moderator, 3], [UserModel::factory()->create(), null]] as [$reader, $copies]) {
+            $this->actingAs($reader)->followingRedirects()->get("/foro/t/{$this->discussion->number()}")
+                ->assertInertia(static fn (AssertableInertia $page): AssertableInertia => $page->where('posts.1.id', $id)->where('posts.1.copyCount', $copies));
+        }
+    }
+
+    public function test_emptying_the_first_post_leaves_the_discussion_open(): void
+    {
+        $this->aReply($this->discussion, '2026-11-10 19:00:00');
+
+        $this->actingAs($this->moderator)->postJson($this->postUrl($this->firstPost), ['action' => 'empty', 'confirmed' => true])->assertOk();
+
+        $row = DB::table('forum_discussions')->sole();
+        $this->assertSame([1, 0], [(int) $row->post_count, (int) $row->is_hidden]);
+        $this->actingAs(UserModel::factory()->create())->followingRedirects()->get("/foro/t/{$this->discussion->number()}")
+            ->assertInertia(static fn (AssertableInertia $page): AssertableInertia => $page->has('posts', 2)->where('posts.0.html', null)->where('posts.0.status', 'deleted'));
+        $this->aReply($this->discussion, '2026-11-10 20:00:00');
+        $this->assertSame(3, (int) DB::table('forum_posts')->max('number'));
+    }
+
+    public function test_renaming_the_discussion_of_an_erased_account_says_which_title_was_open(): void
+    {
+        $author = UserModel::factory()->create(['anonymized_at' => now()]);
+        DB::table('forum_discussions')->update(['author_id' => $author->id, 'title' => 'Mesa de [dato retirado]']);
+        $url = "/foro/temas/{$this->discussion->id()->value}/moderacion";
+
+        $this->actingAs($this->moderator)->postJson($url, ['action' => 'rename', 'title' => 'Mesa de Ana', 'from' => 'Mesa de Ana Pérez'])
+            ->assertConflict()
+            ->assertJsonPath('reason', 'title_changed');
+        $this->actingAs($this->moderator)->postJson($url, ['action' => 'rename', 'title' => 'Mesa del viernes', 'from' => 'Mesa de [dato retirado]'])->assertOk();
+    }
+
+    public function test_emptying_a_post_needs_the_box_ticked_and_the_whole_forum(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+
+        foreach ([[], ['confirmed' => false]] as $answer) {
+            $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', ...$answer])
+                ->assertUnprocessable()
+                ->assertJsonValidationErrors('confirmed');
+        }
+
+        // Whoever moderates only this category hides, and never empties
+        $role = RoleModel::query()->create(['name' => 'cronistas', 'display_name' => 'Cronistas']);
+        $partial = $this->anAccount();
+        $partial->roles()->attach($role->id);
+        DB::table('forum_categories')->where('id', $this->general->id()->value)->update(['moderators' => json_encode(['role_ids' => [$role->id], 'roster' => null])]);
+        $this->actingAs($partial)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertForbidden();
+
+        $this->assertSame('Respuesta', DB::table('forum_posts')->where('id', $reply->id()->value)->value('plain_text'));
+    }
+
+    public function test_nobody_empties_a_post_while_impersonating(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $admin = UserModel::factory()->admin()->create();
+        $this->actingAs($admin);
+        // The mode that lets everything run and saves nothing: what goes is let go outside the database
+        app(ImpersonationServiceInterface::class)->start($admin, $this->moderator, ImpersonationMode::Simulate);
+
+        $this->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])
+            ->assertForbidden()
+            ->assertJsonPath('reason', 'impersonating');
+
+        $this->assertSame('Respuesta', DB::table('forum_posts')->where('id', $reply->id()->value)->value('plain_text'));
+    }
+
+    public function test_emptying_a_post_leaves_a_line_with_ids_alone(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $log = Log::spy();
+
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertOk();
+
+        $log->shouldHaveReceived('info')->once()->with('[Forum] Post emptied for good.', ['actor_id' => $this->moderator->id, 'post_id' => $reply->id()->value]);
+    }
+
+    public function test_the_page_offers_to_empty_posts_only_to_whoever_moderates_the_whole_forum(): void
+    {
+        $url = '/foro/t/1-sesion-del-viernes';
+
+        $this->actingAs($this->moderator)->get($url)->assertInertia(static fn (AssertableInertia $page): AssertableInertia => $page
+            ->where('moderation.canEmptyPosts', true));
+        $this->actingAs($this->author)->get($url)->assertInertia(static fn (AssertableInertia $page): AssertableInertia => $page->where('moderation', null));
+    }
+
+    public function test_an_edit_opened_before_its_author_was_erased_is_refused(): void
+    {
+        DB::table('users')->where('id', $this->author->id)->update(['anonymized_at' => now()]);
+        $url = route('forum.posts.update', ['post' => $this->firstPost->id()->value]);
+
+        $this->actingAs($this->moderator)->patchJson($url, ['document' => $this->text('Otra cosa'), 'version' => 'old'])
+            ->assertConflict()
+            ->assertJsonPath('reason', 'post_changed')
+            ->assertJsonPath('message', 'El mensaje ha cambiado desde que lo abriste. Recarga la página y vuelve a editarlo.');
+        $this->actingAs($this->moderator)->patchJson($url, ['document' => $this->text('Otra cosa'), 'version' => $this->firstPost->body()->fingerprint()])->assertOk();
     }
 
     public function test_the_moderation_endpoints_have_a_limit_per_person(): void

@@ -192,6 +192,7 @@ final class DiscussionController extends Controller
         return [
             'queueUrl' => route('forum.moderation.index'),
             'suspendUrl' => $this->suspensionService->canSuspend($moderator) ? route('forum.suspensions.store') : null,
+            'canEmptyPosts' => $this->moderation->canEmptyPosts($moderator, $discussion),
             'titleUrl' => $this->titles->canChange($moderator) ? route('forum.titles.store') : null,
             'actionsUrl' => route('forum.moderation.discussions', ['discussion' => $discussion->id()->value]),
             'splitUrl' => $restructures ? route('forum.moderation.discussions.split', ['discussion' => $discussion->id()->value]) : null,

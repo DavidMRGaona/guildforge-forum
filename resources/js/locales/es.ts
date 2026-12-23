@@ -289,6 +289,13 @@ export default {
                 rejectMessage:
                     'El mensaje se borrará para siempre. Si es el primero de un tema nuevo, se borrará también el tema.',
                 rejectConfirmation: 'Entiendo que el mensaje se borra y que no se puede deshacer',
+                empty: 'Vaciar para siempre',
+                emptyTitle: 'Vaciar el mensaje para siempre',
+                emptyMessage:
+                    'Se borran su texto, sus versiones anteriores y sus tiradas, y sus imágenes dejan de verse en el foro. En su lugar quedará "Mensaje borrado". Nadie podrá recuperarlo, tampoco la moderación.',
+                emptyQuoted:
+                    'Hay 1 mensaje que le responde o lo cita, quizá oculto o en otro tema. Si copió su texto, revísalo también. | Hay {count} mensajes que le responden o lo citan, contando los ocultos y los de otros temas. Si copiaron su texto, revísalos también.',
+                emptyConfirmation: 'Entiendo que el mensaje se vacía y que no se puede deshacer',
                 suspend: 'Suspender a su autor',
             },
             errors: {

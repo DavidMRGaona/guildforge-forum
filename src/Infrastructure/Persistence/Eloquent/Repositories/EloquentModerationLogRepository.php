@@ -6,6 +6,7 @@ namespace Modules\Forum\Infrastructure\Persistence\Eloquent\Repositories;
 
 use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Repositories\ModerationLogRepositoryInterface;
+use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 
 final class EloquentModerationLogRepository implements ModerationLogRepositoryInterface
@@ -24,5 +25,10 @@ final class EloquentModerationLogRepository implements ModerationLogRepositoryIn
             'details' => $entry->details === [] ? null : $entry->details,
             'created_at' => $entry->at,
         ]);
+    }
+
+    public function forgetReasonsOf(PostId $postId): void
+    {
+        ModerationLogModel::query()->where('post_id', $postId->value)->whereNotNull('reason')->update(['reason' => null]);
     }
 }

@@ -26,13 +26,19 @@ final readonly class EloquentPostRepository implements PostRepositoryInterface
 
     public function save(Post $post): void
     {
-        PostModel::query()->updateOrCreate(['id' => $post->id()->value], [
+        $model = PostModel::query()->find($post->id()->value) ?? new PostModel(['id' => $post->id()->value]);
+        // The same words: what is stored stays. Its text may have been written again since the post
+        // was read (a mentioned person erased, a roll revealed), and this copy would undo it
+        $said = $model->exists && $model->body === $post->body()->document
+            ? []
+            : ['body' => $post->body()->document, 'plain_text' => $post->body()->plainText];
+
+        $model->fill([
+            ...$said,
             'discussion_id' => $post->discussionId()->value,
             'number' => $post->number()?->value,
             'author_id' => $post->authorId(),
             'status' => $post->status()->value,
-            'body' => $post->body()->document,
-            'plain_text' => $post->body()->plainText,
             'published_at' => $post->publishedAt(),
             'edited_at' => $post->editedAt(),
             'deleted_at' => $post->deletedAt(),
@@ -41,7 +47,7 @@ final readonly class EloquentPostRepository implements PostRepositoryInterface
             'character_id' => $post->characterId()?->value,
             'character_removed' => $post->spokeAsRemovedCharacter(),
             'created_at' => $post->createdAt(),
-        ]);
+        ])->save();
     }
 
     public function replacePlainText(PostId $id, string $plainText): void

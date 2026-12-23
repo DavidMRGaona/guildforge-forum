@@ -33,6 +33,7 @@ final readonly class PostContentPresenter
         private CharacterRules $characterRules,
         private ReplyCounts $replyCounts,
         private CharacterWriterNames $writerNames,
+        private CategoryAccessPolicy $policy,
     ) {}
 
     /**
@@ -60,6 +61,7 @@ final readonly class PostContentPresenter
             ),
         );
         $replies = $this->replyCounts->countsFor($posts, $reader);
+        $copies = $moderates && $this->policy->canModerateForum($reader) ? $this->replyCounts->copiesOf($posts) : null;
         $unnamed = $this->unnamedWriters($posts, $reader, $readerId, $moderates);
         /** @var array<string, bool> $moderated */
         $moderated = [];
@@ -67,7 +69,7 @@ final readonly class PostContentPresenter
             $moderated[$id] = $this->characterRules->moderates($reader, $character);
         }
 
-        return array_map(function (Post $post) use ($html, $readerId, $canPost, $moderates, $characters, $moderated, $replies, $unnamed): PostContentDTO {
+        return array_map(function (Post $post) use ($html, $readerId, $canPost, $moderates, $characters, $moderated, $replies, $copies, $unnamed): PostContentDTO {
             $own = $readerId !== null && $post->authorId() === $readerId;
             $ownEditable = $own && $canPost && $post->status() !== PostStatus::Deleted;
             // Moderators edit anyone's post; the version it replaces stays in its history
@@ -89,6 +91,7 @@ final readonly class PostContentPresenter
                 authorHidden: $this->hidesWriter($own, $moderates, $characters[$post->characterId()->value ?? ''] ?? null, $moderated[$post->characterId()->value ?? ''] ?? false),
                 replyCount: $replies[$post->id()->value] ?? 0,
                 unnamedWriter: $unnamed[$post->id()->value] ?? null,
+                copyCount: $copies === null ? null : ($copies[$post->id()->value] ?? 0),
             );
         }, $posts);
     }

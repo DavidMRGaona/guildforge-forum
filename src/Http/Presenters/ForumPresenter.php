@@ -456,6 +456,8 @@ final readonly class ForumPresenter
                 'canEdit' => $content->canEdit,
                 'canDelete' => $content->canDelete,
                 'document' => $editable[$post->id()->value] ?? null,
+                // Which version that document is, sent back with the edit (forum#184)
+                'version' => $content->canEdit ? $post->body()->fingerprint() : null,
                 'updateUrl' => $content->canEdit ? route('forum.posts.update', ['post' => $post->id()->value]) : null,
                 'deleteUrl' => $content->canDelete ? route('forum.posts.destroy', ['post' => $post->id()->value]) : null,
                 'hiddenReason' => $content->hiddenReason,
@@ -466,6 +468,7 @@ final readonly class ForumPresenter
                 'moderationUrl' => $moderates ? route('forum.moderation.posts', ['post' => $post->id()->value]) : null,
                 // The visible posts that reply to it (by «#N» or quoting it) the reader may read
                 'replyCount' => $content->replyCount,
+                'copyCount' => $content->copyCount,
                 'repliesUrl' => $content->replyCount > 0 ? route('forum.posts.replies', ['post' => $post->id()->value]) : null,
             ];
         }

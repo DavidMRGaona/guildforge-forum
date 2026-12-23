@@ -52,6 +52,7 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ReportModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\SuspensionModel;
+use Modules\Forum\Infrastructure\PersonalData\ModerationPersonalDataSource;
 use Throwable;
 
 /**
@@ -635,16 +636,25 @@ final class ForumModerationPage extends Page implements HasTable
         $from = $details['from'] ?? null;
         $to = $details['to'] ?? null;
 
+        // The words went with the account they were about (forum#184)
+        if (($details[ModerationPersonalDataSource::ERASED] ?? false) === true
+            && ($to === null && in_array($record->action, [ModerationAction::DiscussionRenamed->value, ModerationAction::TitleChanged->value], true)
+                || str_starts_with($record->action, 'character_'))) {
+            return __('forum::personal_data.moderation.removed_details');
+        }
+
+        $untitled = is_string($details['to_title'] ?? null) ? '' : '_untitled';
+
         $text = match ($record->action) {
             ModerationAction::DiscussionRenamed->value => __('forum::messages.moderation.details.renamed', ['from' => (string) $from, 'to' => (string) $to]),
             ModerationAction::DiscussionMoved->value => __('forum::messages.moderation.details.moved', ['from' => (string) $from, 'to' => (string) $to]),
             ModerationAction::DiscussionDeleted->value => __('forum::messages.moderation.details.posts', ['count' => (int) ($details['posts'] ?? 0)]),
-            ModerationAction::DiscussionSplit->value => trans_choice('forum::messages.moderation.details.split', (int) ($details['posts'] ?? 0), [
+            ModerationAction::DiscussionSplit->value => trans_choice('forum::messages.moderation.details.split'.$untitled, (int) ($details['posts'] ?? 0), [
                 'numbers' => (string) ($details['numbers'] ?? ''),
                 'title' => (string) ($details['to_title'] ?? ''),
                 'number' => (string) ($details['to_number'] ?? ''),
             ]),
-            ModerationAction::DiscussionMerged->value => trans_choice('forum::messages.moderation.details.merged', (int) ($details['posts'] ?? 0), [
+            ModerationAction::DiscussionMerged->value => trans_choice('forum::messages.moderation.details.merged'.$untitled, (int) ($details['posts'] ?? 0), [
                 'title' => (string) ($details['to_title'] ?? ''),
                 'number' => (string) ($details['to_number'] ?? ''),
             ]),

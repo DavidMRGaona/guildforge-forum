@@ -35,7 +35,7 @@ import type {
     ForumPostPreview,
 } from '../../types/forum';
 
-type PostAction = 'hide' | 'show' | 'approve' | 'reject';
+type PostAction = 'hide' | 'show' | 'approve' | 'reject' | 'empty';
 type CharacterAction = 'retire' | 'delete';
 
 /**
@@ -66,6 +66,8 @@ const props = withDefaults(
         viewerId?: string | null;
         /** For whoever moderates the whole forum: giving the author a title */
         titleUrl?: string | null;
+        /** For whoever moderates the whole forum: emptying the post for good */
+        canEmpty?: boolean;
         /** «Hablar como» for the reader's own posts; null when characters are off for them */
         characters?: ForumCharacterPicker | null;
     }>(),
@@ -74,6 +76,7 @@ const props = withDefaults(
         reasonMax: 500,
         suspendUrl: null,
         titleUrl: null,
+        canEmpty: false,
         viewerId: null,
         characters: null,
     }
@@ -87,6 +90,13 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const editing = ref(false);
+/** The version the editor opened: the page may receive a newer one while it is open */
+const editedVersion = ref<string | null>(null);
+watch(editing, (open) => {
+    if (open) {
+        editedVersion.value = props.post.version ?? null;
+    }
+});
 const saving = ref(false);
 const error = ref<string | null>(null);
 const confirmDelete = ref(false);
@@ -136,6 +146,8 @@ watch(
 const replyCount = computed(() =>
     props.post.status === 'visible' ? (props.post.replyCount ?? 0) : 0
 );
+/** Whatever its state: a post is often hidden before it is emptied */
+const copyCount = computed(() => props.post.copyCount ?? 0);
 const showsReplies = computed(() => replyCount.value > 0 && Boolean(props.post.repliesUrl));
 const repliesOpen = ref(false);
 const repliesId = computed(() => `post-replies-${props.post.id}`);
@@ -251,6 +263,10 @@ const moderationItems = computed<ModerationMenuItem[]>(() => {
             break;
         default:
             break;
+    }
+    // While there is something to empty: one that awaits approval is rejected instead
+    if (props.canEmpty && props.post.status !== 'pending' && props.post.html !== null) {
+        items.push({ key: 'empty', label: t('forum.moderation.post.empty'), danger: true });
     }
     if (canSuspendAuthor.value) {
         items.push({ key: 'suspend', label: t('forum.moderation.post.suspend'), danger: true });
@@ -408,7 +424,7 @@ function selectModeration(key: string): void {
     }
     const action = key as PostAction;
     moderationError.value = null;
-    if (action === 'hide' || action === 'reject') {
+    if (action === 'hide' || action === 'reject' || action === 'empty') {
         moderating.value = action;
         moderationOpen.value = true;
 
@@ -416,6 +432,36 @@ function selectModeration(key: string): void {
     }
     void moderate(action, { reason: '', title: '', category: '' });
 }
+
+/** What the dialog asks before each action that needs one */
+const moderationTexts = computed(() => {
+    switch (moderating.value) {
+        case 'reject':
+            return {
+                title: t('forum.moderation.post.rejectTitle'),
+                message: t('forum.moderation.post.rejectMessage'),
+                confirm: t('forum.moderation.post.reject'),
+                confirmation: t('forum.moderation.post.rejectConfirmation'),
+            };
+        case 'empty':
+            return {
+                title: t('forum.moderation.post.emptyTitle'),
+                message:
+                    copyCount.value > 0
+                        ? `${t('forum.moderation.post.emptyMessage')} ${t('forum.moderation.post.emptyQuoted', { count: copyCount.value }, copyCount.value)}`
+                        : t('forum.moderation.post.emptyMessage'),
+                confirm: t('forum.moderation.post.empty'),
+                confirmation: t('forum.moderation.post.emptyConfirmation'),
+            };
+        default:
+            return {
+                title: t('forum.moderation.post.hideTitle'),
+                message: t('forum.moderation.post.hideMessage'),
+                confirm: t('forum.moderation.post.hide'),
+                confirmation: null,
+            };
+    }
+});
 
 async function moderate(action: PostAction, fields: ModerationDialogFields): Promise<void> {
     if (props.post.moderationUrl === null) {
@@ -425,6 +471,8 @@ async function moderate(action: PostAction, fields: ModerationDialogFields): Pro
     const answer = await sendJson(props.post.moderationUrl, 'POST', {
         action,
         reason: fields.reason === '' ? undefined : fields.reason,
+        // The dialog lets nobody go on without ticking its box
+        confirmed: action === 'empty' ? true : undefined,
     });
     moderationBusy.value = false;
 
@@ -509,11 +557,11 @@ async function save(document: JSONContent): Promise<void> {
     saving.value = true;
     error.value = null;
     // Only its author says who it speaks as; a moderator's edit keeps it
-    const answer = await sendJson(
-        props.post.updateUrl,
-        'PATCH',
-        isOwn.value && props.characters ? { document, character: speaker.value } : { document }
-    );
+    const answer = await sendJson(props.post.updateUrl, 'PATCH', {
+        document,
+        version: editedVersion.value,
+        ...(isOwn.value && props.characters ? { character: speaker.value } : {}),
+    });
     saving.value = false;
 
     if (answer.ok) {
@@ -767,7 +815,7 @@ async function remove(): Promise<void> {
                     <PostEditor
                         :label="t('forum.posts.editLabel', { number: post.number ?? '' })"
                         :model-value="post.document"
-                        :draft-key="`forum-edit-${post.id}`"
+                        :draft-key="`forum-edit-${post.id}-${editedVersion ?? ''}`"
                         :mentions-url="mentionsUrl"
                         :upload-url="editor.uploadUrl"
                         :max-images="editor.maxImages"
@@ -949,27 +997,13 @@ async function remove(): Promise<void> {
 
             <ModerationDialog
                 v-model="moderationOpen"
-                :title="
-                    moderating === 'reject'
-                        ? t('forum.moderation.post.rejectTitle')
-                        : t('forum.moderation.post.hideTitle')
-                "
-                :message="
-                    moderating === 'reject'
-                        ? t('forum.moderation.post.rejectMessage')
-                        : t('forum.moderation.post.hideMessage')
-                "
-                :confirm-label="
-                    moderating === 'reject'
-                        ? t('forum.moderation.post.reject')
-                        : t('forum.moderation.post.hide')
-                "
-                :danger="moderating === 'reject'"
-                ask-reason
+                :title="moderationTexts.title"
+                :message="moderationTexts.message"
+                :confirm-label="moderationTexts.confirm"
+                :danger="moderating !== 'hide'"
+                :ask-reason="moderating !== 'empty'"
                 :reason-max="moderating === 'reject' ? reasonMax : hiddenReasonMax"
-                :confirmation="
-                    moderating === 'reject' ? t('forum.moderation.post.rejectConfirmation') : null
-                "
+                :confirmation="moderationTexts.confirmation"
                 :busy="moderationBusy"
                 :error="moderationError"
                 @confirm="(fields) => moderating && moderate(moderating, fields)"

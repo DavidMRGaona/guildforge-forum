@@ -182,6 +182,22 @@ final class Post
     }
 
     /**
+     * Emptied by moderation, for good and at once: what it said is somebody's personal data, or
+     * cannot stay for another reason. Readers see the placeholder of a deleted post.
+     *
+     * @throws InvalidPostException while it awaits approval (it is rejected instead) or once it is empty
+     */
+    public function emptyByModeration(DateTimeImmutable $at): void
+    {
+        $this->assertStatus($this->isContentPurged() ? [] : [PostStatus::Visible, PostStatus::Hidden, PostStatus::Deleted], 'be emptied');
+
+        $this->status = PostStatus::Deleted;
+        $this->deletedAt ??= $at;
+        $this->hiddenReason = null;
+        $this->purgeContent($at);
+    }
+
+    /**
      * New words, and the character they are said as (null out of character).
      *
      * @throws InvalidPostException once its author deleted it

@@ -63,6 +63,16 @@ final readonly class EloquentDiceRollRepository implements DiceRollRepositoryInt
             ->all());
     }
 
+    public function ofPosts(array $postIds): array
+    {
+        $rolls = [];
+        foreach ($postIds === [] ? [] : DiceRollModel::query()->whereIn('post_id', $postIds)->orderBy('rolled_at')->orderBy('position')->get() as $model) {
+            $rolls[$model->post_id][] = $this->toEntity($model);
+        }
+
+        return $rolls;
+    }
+
     public function findMany(array $ids): array
     {
         if ($ids === []) {

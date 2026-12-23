@@ -27,6 +27,7 @@ enum ModerationAction: string
     case PostEdited = 'post_edited';
     case PostApproved = 'post_approved';
     case PostRejected = 'post_rejected';
+    case PostEmptied = 'post_emptied';
     case ReportResolved = 'report_resolved';
     case UserSuspended = 'user_suspended';
     case SuspensionLifted = 'suspension_lifted';

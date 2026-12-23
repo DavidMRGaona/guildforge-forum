@@ -22,6 +22,13 @@ interface CharacterRepositoryInterface
     public function findOrFail(CharacterId $id): Character;
 
     /**
+     * The character as it is now, held until the transaction ends.
+     *
+     * @throws CharacterNotFoundException
+     */
+    public function findForUpdate(CharacterId $id): Character;
+
+    /**
      * @param  list<CharacterId>  $ids
      * @return array<string, Character> by id; missing ids are left out
      */

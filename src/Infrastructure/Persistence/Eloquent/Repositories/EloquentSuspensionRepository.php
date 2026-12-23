@@ -20,7 +20,16 @@ final readonly class EloquentSuspensionRepository implements SuspensionRepositor
 
     public function save(Suspension $suspension): void
     {
-        SuspensionModel::query()->updateOrCreate(['id' => $suspension->id()->value], [
+        // One already stored only changes by being lifted: its reason may have been taken away since it was read
+        $stored = SuspensionModel::query()->find($suspension->id()->value);
+        if ($stored instanceof SuspensionModel) {
+            $stored->update(['lifted_at' => $suspension->liftedAt(), 'lifted_by' => $suspension->liftedBy()]);
+
+            return;
+        }
+
+        SuspensionModel::query()->create([
+            'id' => $suspension->id()->value,
             'user_id' => $suspension->userId(),
             'suspended_by' => $suspension->suspendedBy(),
             'reason' => $suspension->reason(),

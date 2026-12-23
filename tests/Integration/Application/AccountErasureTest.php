@@ -10,13 +10,13 @@ use App\Application\Media\Services\MediaFileIdResolverInterface;
 use App\Application\Services\UserServiceInterface;
 use App\Domain\Events\UserAnonymized;
 use App\Domain\Media\ValueObjects\MediaFileId;
+use App\Domain\PersonalData\Exceptions\PersonalDataErasureFailedException;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
-use Modules\Forum\Application\Contracts\SystemAccountInterface;
-use Modules\Forum\Application\Services\AccountErasure;
 use Modules\Forum\Application\Services\PostRenderer;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
@@ -27,6 +27,7 @@ use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Infrastructure\Media\CharacterPortraitMediaSource;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\CharacterModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
+use Modules\Forum\Infrastructure\PersonalData\CharactersPersonalDataSource;
 use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\ErasedTables;
@@ -34,9 +35,9 @@ use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
 
 /**
- * Anonymizing an account (core#461): what it said stays with the conversations it was part of,
- * under the site's anonymous name; what only mattered to the person goes; what moderation kept
- * as history stays; its characters lose their details and can never be used again.
+ * Anonymizing an account from the core (core#461, forum#184): what it said stays with the
+ * conversations it was part of, under the site's anonymous name. What only mattered to the person
+ * goes, moderation keeps what was done without its words, and its characters lose their details.
  */
 final class AccountErasureTest extends ModuleTestCase
 {
@@ -122,12 +123,11 @@ final class AccountErasureTest extends ModuleTestCase
         $this->assertSame(0, DB::table('user_mail_subject_mutes')->where('user_id', $this->person->id)->count());
     }
 
-    public function test_reports_the_posts_received_and_suspensions_stay_as_moderation_history(): void
+    public function test_moderation_keeps_what_was_done_without_its_words(): void
     {
-        $this->seedEngagement($this->other);
         DB::table('forum_reports')->insert([
             'id' => (string) Str::uuid(), 'post_id' => $this->personsPost->id()->value, 'reporter_id' => $this->other->id,
-            'reason' => 'spam', 'created_at' => '2026-11-11 10:00:00',
+            'reason' => 'spam', 'note' => 'Ana me ha insultado', 'resolution' => 'no_action', 'created_at' => '2026-11-11 10:00:00',
         ]);
         DB::table('forum_suspensions')->insert([
             'id' => (string) Str::uuid(), 'user_id' => $this->person->id, 'suspended_by' => $this->other->id,
@@ -135,14 +135,16 @@ final class AccountErasureTest extends ModuleTestCase
         ]);
         DB::table('forum_moderation_log')->insert([
             'id' => (string) Str::uuid(), 'action' => 'post_hidden', 'moderator_id' => $this->other->id,
-            'subject_user_id' => $this->person->id, 'created_at' => '2026-11-11 10:00:00',
+            'subject_user_id' => $this->person->id, 'reason' => 'Insultos', 'created_at' => '2026-11-11 10:00:00',
         ]);
 
         $this->anonymize();
 
-        $this->assertSame(1, DB::table('forum_reports')->where('post_id', $this->personsPost->id()->value)->count());
-        $this->assertSame(1, DB::table('forum_suspensions')->where('user_id', $this->person->id)->count());
-        $this->assertSame(1, DB::table('forum_moderation_log')->where('subject_user_id', $this->person->id)->count());
+        $report = DB::table('forum_reports')->where('post_id', $this->personsPost->id()->value)->sole();
+        $this->assertSame($this->other->id, $report->reporter_id);
+        $this->assertNull($report->note);
+        $this->assertSame('Motivo retirado', DB::table('forum_suspensions')->where('user_id', $this->person->id)->value('reason'));
+        $this->assertNull(DB::table('forum_moderation_log')->where('subject_user_id', $this->person->id)->sole()->reason);
     }
 
     public function test_the_characters_lose_their_details_and_are_retired_for_good(): void
@@ -152,6 +154,11 @@ final class AccountErasureTest extends ModuleTestCase
         app(CharacterRepositoryInterface::class)->save($character);
         $retired = $this->aCharacterOf($this->person->id, 'Elrond', retired: true);
         $moderated = $this->aCharacterOf($this->person->id, 'Boromir', lockedByModeration: true);
+        $unused = $this->aCharacterOf($this->person->id, 'Radagast');
+        foreach ([$character, $retired, $moderated] as $speaking) {
+            $post = $this->aReply($this->discussion, '2026-11-10 20:00:00');
+            DB::table('forum_posts')->where('id', $post->id()->value)->update(['author_id' => $this->person->id, 'character_id' => $speaking->id()->value]);
+        }
         $others = $this->aCharacterOf($this->other->id, 'Gimli');
 
         $this->anonymize();
@@ -165,6 +172,8 @@ final class AccountErasureTest extends ModuleTestCase
             $this->assertTrue($stored->isRetirementLocked());
         }
         $this->assertSame('Arwen', $repository->findOrFail($character->id())->name());
+        // Nothing tells of one nobody ever read
+        $this->assertNull($repository->find($unused->id()));
         $this->assertNotNull($repository->findOrFail($others->id())->description());
         $this->assertFalse($repository->findOrFail($others->id())->isRetired());
 
@@ -215,58 +224,36 @@ final class AccountErasureTest extends ModuleTestCase
         $this->assertSame($copy, DB::table('forum_external_images')->value('path'));
     }
 
-    public function test_it_is_idempotent(): void
-    {
-        $this->seedEngagement($this->person);
-        $character = $this->aCharacterOf($this->person->id, 'Arwen');
-        $this->anonymize();
-        $before = (array) DB::table('forum_characters')->where('id', $character->id()->value)->first();
-
-        $event = new UserAnonymized($this->person->id);
-        event($event);
-        event($event);
-
-        $this->assertSame($before, (array) DB::table('forum_characters')->where('id', $character->id()->value)->first());
-        foreach (ErasedTables::columns() as [$table, $column]) {
-            $this->assertSame(0, DB::table($table)->where($column, $this->person->id)->count());
-        }
-    }
-
     public function test_a_failure_leaves_everything_as_it_was(): void
     {
         $this->seedEngagement($this->person);
         $character = $this->aCharacterOf($this->person->id, 'Arwen');
-        // The characters are touched last: a failure there must give back the rows already gone
-        CharacterModel::saving(static function (): never {
+        CharacterModel::deleting(static function (): never {
             throw new \RuntimeException('boom');
         });
 
         try {
-            app(AccountErasure::class)->forget($this->person->id);
+            $this->anonymize();
             $this->fail('The failure was swallowed');
-        } catch (\RuntimeException) {
-            $this->addToAssertionCount(1);
+        } catch (PersonalDataErasureFailedException $exception) {
+            $this->assertSame([CharactersPersonalDataSource::KEY], $exception->failedSources);
         }
 
         foreach (ErasedTables::columns() as [$table, $column]) {
             $this->assertSame(1, DB::table($table)->where($column, $this->person->id)->count(), "{$table}.{$column} was left half done");
         }
         $this->assertNotNull(app(CharacterRepositoryInterface::class)->findOrFail($character->id())->description());
+        $this->assertNull($this->person->refresh()->anonymized_at);
     }
 
-    public function test_the_system_account_is_never_forgotten_by_the_forum(): void
+    public function test_nothing_is_erased_twice(): void
     {
-        $system = app(SystemAccountInterface::class);
-        $systemId = $system->id();
-        $this->seedEngagement(UserModel::query()->withBots()->findOrFail($systemId));
-        $character = $this->aCharacterOf($systemId, 'Voz del sitio');
+        $ofTheForum = array_filter(
+            Arr::wrap(app('events')->getRawListeners()[UserAnonymized::class] ?? []),
+            static fn (mixed $listener): bool => is_array($listener) && is_string($listener[0] ?? null) && str_starts_with($listener[0], 'Modules\\Forum\\'),
+        );
 
-        app(AccountErasure::class)->forget($systemId);
-
-        foreach (ErasedTables::columns() as [$table, $column]) {
-            $this->assertSame(1, DB::table($table)->where($column, $systemId)->count());
-        }
-        $this->assertFalse(app(CharacterRepositoryInterface::class)->findOrFail($character->id())->isRetired());
+        $this->assertSame([], $ofTheForum, 'The core asks the sources: a listener would do it again');
     }
 
     private function anonymize(): void

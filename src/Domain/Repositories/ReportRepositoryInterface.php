@@ -26,5 +26,8 @@ interface ReportRepositoryInterface
      */
     public function openBy(PostId $postId, string $reporterId): ?Report;
 
+    /** Takes away what people wrote when they reported the post, settled or not; the reports stay */
+    public function forgetNotesOf(PostId $postId): void;
+
     public function countOpen(): int;
 }

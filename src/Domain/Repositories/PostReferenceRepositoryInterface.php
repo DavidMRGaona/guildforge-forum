@@ -37,6 +37,15 @@ interface PostReferenceRepositoryInterface
     public function countsFor(array $targets): array;
 
     /**
+     * How many posts point at each target, whatever their state and wherever they are: only for
+     * whoever may empty posts, since they may repeat what the target said.
+     *
+     * @param  list<string>  $targets
+     * @return array<string, int> by target; the ones nothing points at are left out
+     */
+    public function allCountsFor(array $targets): array;
+
+    /**
      * The visible posts that point at this one, oldest first.
      *
      * @return list<array{postId: string, discussionId: string}>

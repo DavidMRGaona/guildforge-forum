@@ -5,10 +5,11 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Support;
 
 /**
- * What the forum keeps about each person, table by table: the columns whose rows go when the
- * account is anonymized, and the tables that hold a person's id on purpose (or none). The
- * coverage test fails for any table or person column missing here, so a new table is never
- * left out of the anonymization by accident.
+ * What the forum keeps about each person, table by table and column by column: the columns whose
+ * rows go when the account is anonymized, the ones that keep a person's id on purpose, what people
+ * write and where it is erased, and what holds nothing about anybody. The coverage test fails for
+ * any table or column missing here, so a new one is never left out of a personal data source
+ * (forum#184) by accident.
  */
 final class ErasedTables
 {
@@ -33,44 +34,100 @@ final class ErasedTables
     }
 
     /**
-     * Tables that keep person columns on purpose, and why. Their rows are conversation or
+     * Columns that keep an account's id on purpose, and why. Their rows are conversation or
      * moderation history: the account shows its anonymous name wherever they are read.
      *
-     * @return array<string, array{columns: list<string>, why: string}>
+     * @return array<string, string> table.column => why
      */
     public static function kept(): array
     {
         return [
-            'forum_discussions' => ['columns' => ['author_id'], 'why' => 'the conversation stays'],
-            'forum_posts' => ['columns' => ['author_id'], 'why' => 'the conversation stays'],
-            'forum_post_revisions' => ['columns' => ['editor_id'], 'why' => 'history of a post that stays'],
-            'forum_moderation_log' => ['columns' => ['moderator_id', 'subject_user_id'], 'why' => 'moderation history'],
-            'forum_reports' => ['columns' => ['resolved_by'], 'why' => 'reports about posts that stay (the reporter column is erased)'],
-            'forum_suspensions' => ['columns' => ['user_id', 'suspended_by', 'lifted_by'], 'why' => 'moderation history'],
-            'forum_member_titles' => ['columns' => ['moderator_id'], 'why' => 'who gave somebody else a title (the row goes with the titled person)'],
-            'forum_characters' => ['columns' => ['owner_id'], 'why' => 'details stripped and retired for good; the name stays on the posts (a shared character of a campaign space has no owner: nothing to erase)'],
+            'forum_discussions.author_id' => 'the conversation stays',
+            'forum_posts.author_id' => 'the conversation stays',
+            'forum_post_revisions.editor_id' => 'who changed somebody else\'s post (the person\'s own versions go)',
+            'forum_moderation_log.moderator_id' => 'who decided',
+            'forum_moderation_log.subject_user_id' => 'about whom, who is nobody any more',
+            'forum_reports.resolved_by' => 'who decided',
+            'forum_suspensions.user_id' => 'about whom, who is nobody any more',
+            'forum_suspensions.suspended_by' => 'who decided',
+            'forum_suspensions.lifted_by' => 'who decided',
+            'forum_member_titles.moderator_id' => 'who gave somebody else a title (the row goes with the titled person)',
+            'forum_characters.owner_id' => 'the ones that speak in a post stay, closed for good',
+            'forum_dice_rolls.rolled_by' => 'the roll stays with its post',
+            'forum_dice_rolls.revealed_by' => 'the roll stays with its post',
         ];
     }
 
     /**
-     * Tables without any column that points at a person.
+     * What people write, and the source that exports it and takes it away (or what names somebody in it).
      *
-     * @return list<string>
+     * @return array<string, string> table.column => source or why it stays
      */
-    public static function withoutPeople(): array
+    public static function written(): array
     {
         return [
-            'forum_categories',
-            'forum_discussion_topics',
-            'forum_subject_discussions',
-            'forum_dice_rolls',
-            'forum_post_redirects',
-            'forum_post_references',
-            'forum_discussion_redirects',
-            // Copies of images from other sites: an address and a stored file, nobody's
-            'forum_external_images',
-            // Cards of embedded posts: the author named is the post's on the other service, not an account
-            'forum_embeds',
+            'forum_discussions.title' => 'forum.posts',
+            'forum_posts.body' => 'forum.posts',
+            'forum_posts.plain_text' => 'forum.posts',
+            'forum_posts.hidden_reason' => 'forum.posts',
+            'forum_post_revisions.body' => 'forum.posts',
+            'forum_post_revisions.plain_text' => 'forum.posts',
+            'forum_dice_rolls.expression' => 'forum.posts',
+            'forum_embeds.author_name' => 'forum.posts',
+            'forum_characters.name' => 'forum.characters',
+            'forum_characters.description' => 'forum.characters',
+            'forum_characters.portrait_path' => 'forum.characters',
+            'forum_reports.reason' => 'one of a closed list',
+            'forum_reports.note' => 'forum.reports',
+            'forum_suspensions.reason' => 'forum.moderation',
+            'forum_member_titles.title' => 'forum.moderation',
+            'forum_moderation_log.reason' => 'forum.moderation',
+            'forum_moderation_log.details' => 'forum.moderation',
+        ];
+    }
+
+    /**
+     * Texts and references that say nothing about a person, whatever they are called.
+     *
+     * @return array<string, string> table.column => what it holds
+     */
+    public static function aboutNobody(): array
+    {
+        return [
+            'forum_categories.name' => 'written by the site',
+            'forum_categories.slug' => 'written by the site',
+            'forum_categories.description' => 'written by the site',
+            'forum_categories.color' => 'written by the site',
+            'forum_categories.icon' => 'written by the site',
+            'forum_categories.system_key' => 'one of a closed list',
+            'forum_categories.view_rule' => 'ids of roles, never of accounts',
+            'forum_categories.write_rule' => 'ids of roles, never of accounts',
+            'forum_categories.moderators' => 'ids of roles, never of accounts',
+            'forum_categories.subject_type' => 'the publication it belongs to',
+            'forum_categories.subject_id' => 'the publication it belongs to',
+            'forum_categories.read_only_by' => 'one of a closed list',
+            'forum_discussions.status' => 'one of a closed list',
+            'forum_posts.status' => 'one of a closed list',
+            'forum_discussion_topics.key' => 'the publication\'s topic',
+            'forum_discussion_topics.label' => 'the publication\'s topic',
+            'forum_subject_discussions.subject_type' => 'a publication',
+            'forum_subject_discussions.subject_id' => 'a publication',
+            'forum_subject_discussions.facts' => 'the state and title of a publication',
+            'forum_discussion_follows.level' => 'one of a closed list',
+            'forum_category_follows.origin' => 'one of a closed list',
+            'forum_moderation_log.action' => 'one of a closed list',
+            'forum_reports.resolution' => 'one of a closed list',
+            'forum_dice_rolls.result' => 'dice',
+            'forum_dice_rolls.error' => 'one of a closed list',
+            'forum_post_references.kind' => 'one of a closed list',
+            'forum_external_images.url_hash' => 'an image of another site',
+            'forum_external_images.url' => 'an image of another site',
+            'forum_external_images.path' => 'its copy',
+            'forum_embeds.service' => 'a post of another service',
+            'forum_embeds.embed_id' => 'a post of another service',
+            'forum_embeds.title' => 'a post of another service',
+            'forum_embeds.thumbnail_path' => 'a post of another service',
+            'forum_embeds.details' => 'what its player needs',
         ];
     }
 }

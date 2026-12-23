@@ -1,0 +1,256 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Forum\Tests\Integration\PersonalData;
+
+use App\Application\Publications\DTOs\PublicationDTO;
+use App\Application\Publications\DTOs\PublicationRosterDTO;
+use App\Application\Publications\Enums\PublicationState;
+use App\Application\Publications\Services\PublicationSourceRegistryInterface;
+use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Closure;
+use Illuminate\Database\Connection;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Forum\Application\Contracts\FollowsInterface;
+use Modules\Forum\Application\Publications\SpaceRosterFollows;
+use Modules\Forum\Application\Services\CategoryAccessPolicy;
+use Modules\Forum\Application\Services\ForumModeration;
+use Modules\Forum\Application\Services\ForumWriter;
+use Modules\Forum\Domain\Enums\ReportResolution;
+use Modules\Forum\Domain\Repositories\CategoryRepositoryInterface;
+use Modules\Forum\Domain\ValueObjects\CategoryAudience;
+use Modules\Forum\Domain\ValueObjects\CategoryId;
+use Modules\Forum\Domain\ValueObjects\DiscussionId;
+use Modules\Forum\Domain\ValueObjects\PostId;
+use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
+use Modules\Forum\Tests\Support\BuildsForumContent;
+use Modules\Forum\Tests\Support\FakeCampaignSource;
+use Modules\Forum\Tests\Support\FakePublicationSource;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * An erasure and somebody writing at the same time, on two real connections (PostgreSQL only: SQLite
+ * has no row locks). One holds what the other needs, so the other waits (it gives up after a moment,
+ * which proves it waited) and then works on what the first one committed (forum#184).
+ *
+ * What both see is written and committed by the second connection, and deleted at the end; the
+ * test's own connection stays in its usual transaction.
+ */
+final class ErasureRaceTest extends ModuleTestCase
+{
+    use BuildsForumContent;
+
+    private const string SECOND = 'forum_race';
+
+    protected ?string $moduleName = 'forum';
+
+    protected bool $autoEnableModule = true;
+
+    private string $person;
+
+    private string $writer;
+
+    private string $category;
+
+    private string $discussion;
+
+    private string $post;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        if (DB::getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('Row locks need PostgreSQL');
+        }
+
+        config(['database.connections.'.self::SECOND => config('database.connections.'.config('database.default'))]);
+        [$this->person, $this->writer, $this->category, $this->discussion, $this->post] = array_map(static fn (): string => (string) Str::uuid(), range(1, 5));
+        $at = '2026-11-10 10:00:00';
+        $dates = ['created_at' => $at, 'updated_at' => $at];
+        $this->second()->table('users')->insert([
+            ['id' => $this->person, 'name' => 'Ana Pérez', 'email' => "{$this->person}@example.test", 'password' => 'x', ...$dates],
+            ['id' => $this->writer, 'name' => 'Luis Gómez', 'email' => "{$this->writer}@example.test", 'password' => 'x', ...$dates],
+        ]);
+        $this->second()->table('forum_categories')->insert(['id' => $this->category, 'name' => 'Carreras', 'slug' => "c-{$this->category}", 'view_rule' => json_encode(CategoryAudience::everyone()->toArray()), 'write_rule' => json_encode(CategoryAudience::signedIn()->toArray()), ...$dates]);
+        $this->second()->table('forum_discussions')->insert(['id' => $this->discussion, 'category_id' => $this->category, 'author_id' => $this->writer, 'number' => random_int(1_000_000, 9_000_000), 'title' => 'Carrera', 'status' => 'open', ...$dates]);
+        $this->second()->table('forum_posts')->insert(['id' => $this->post, 'discussion_id' => $this->discussion, 'number' => 1, 'author_id' => $this->person, 'status' => 'visible', 'body' => json_encode(self::aBody('Soy Ana Pérez')->document), 'plain_text' => 'Soy Ana Pérez', 'published_at' => $at, ...$dates]);
+
+        // Once the test's own transaction is undone, which holds locks on these rows until then
+        $this->beforeApplicationDestroyed(function (): void {
+            $second = $this->second();
+            while ($second->transactionLevel() > 0) {
+                $second->rollBack();
+            }
+            $second->table('forum_categories')->where('id', $this->category)->update(['last_post_id' => null]);
+            $second->table('forum_discussions')->where('id', $this->discussion)->delete();
+            $second->table('forum_categories')->where('id', $this->category)->delete();
+            $second->table('users')->whereIn('id', [$this->person, $this->writer])->delete();
+            DB::purge(self::SECOND);
+        });
+    }
+
+    public function test_an_erasure_waits_for_whoever_is_writing_in_the_discussion(): void
+    {
+        $erase = fn (): mixed => $this->app->make(PostsPersonalDataSource::class)->eraseFor(PersonalDataSubject::forAccount($this->person));
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->lockForUpdate()->get();
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->update(['is_pinned' => true]);
+
+        $this->assertWaits($erase);
+
+        $this->second()->commit();
+        DB::transaction($erase);
+        $this->assertSame('Soy [dato retirado]', DB::table('forum_posts')->where('id', $this->post)->value('plain_text'));
+    }
+
+    public function test_a_post_that_mentions_the_person_is_written_again_only_once_they_are_erased(): void
+    {
+        $body = ['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => [['type' => 'mention', 'attrs' => ['id' => $this->person]]]]]];
+        $this->second()->table('forum_posts')->where('id', $this->post)->update(['author_id' => $this->writer, 'body' => json_encode($body), 'plain_text' => '@Ana Pérez']);
+        $write = fn (): mixed => $this->app->make(ForumWriter::class)->changePlainText(PostId::fromString($this->post), static function (): void {});
+        $this->beginErasure();
+
+        $this->assertWaits($write);
+
+        $this->second()->commit();
+        $write();
+        $this->assertSame('@Anónimo', DB::table('forum_posts')->where('id', $this->post)->value('plain_text'));
+    }
+
+    public function test_a_roster_makes_nobody_follow_a_space_while_they_are_erased(): void
+    {
+        FakePublicationSource::reset();
+        FakeCampaignSource::resetRosters();
+        app(PublicationSourceRegistryInterface::class)->register(FakeCampaignSource::class, 'example');
+        $campaign = (string) Str::uuid();
+        FakePublicationSource::put(new PublicationDTO(type: FakeCampaignSource::TYPE, id: $campaign, title: 'Arrakis', summary: '', url: 'https://example.test/campanas/arrakis', state: PublicationState::Active));
+        FakeCampaignSource::$rosters[$campaign] = new PublicationRosterDTO([$this->person], []);
+        $this->second()->table('forum_categories')->where('id', $this->category)->update(['subject_type' => FakeCampaignSource::TYPE, 'subject_id' => $campaign]);
+        $sync = function () use ($campaign): void {
+            $this->app->make(SpaceRosterFollows::class)->sync(FakeCampaignSource::TYPE, $campaign, [$this->person]);
+        };
+        $this->beginErasure();
+
+        $this->assertWaits($sync);
+
+        $this->second()->commit();
+        $sync();
+        $space = $this->app->make(CategoryRepositoryInterface::class)->findOrFail(CategoryId::fromString($this->category));
+        $this->assertFalse($this->app->make(FollowsInterface::class)->followsCategory($this->person, $space->id()));
+        FakePublicationSource::reset();
+        FakeCampaignSource::resetRosters();
+    }
+
+    /**
+     * The sources run in the order of their keys: the log is gone over before the discussion is held.
+     * An action that slipped in between would leave the name in the log for good, and one that held
+     * the discussion first could wait for the log while the erasure waits for the discussion. So
+     * moderation waits for the account, before it holds anything else.
+     *
+     * @param  Closure(ForumModeration, UserModel, DiscussionId, PostId, DiscussionId): mixed  $act
+     */
+    #[DataProvider('actionsOfModeration')]
+    public function test_moderation_waits_for_the_account_before_anything_else(bool $aboutTheDiscussion, string $status, Closure $act): void
+    {
+        [$ofDiscussion, $ofPost] = $aboutTheDiscussion ? [$this->person, $this->writer] : [$this->writer, $this->person];
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->update(['author_id' => $ofDiscussion, 'title' => 'Mesa de Ana Pérez']);
+        $reply = (string) Str::uuid();
+        $at = '2026-11-10 11:00:00';
+        $this->second()->table('forum_posts')->insert(['id' => $reply, 'discussion_id' => $this->discussion, 'number' => $status === 'pending' ? null : 2, 'author_id' => $ofPost, 'status' => $status, 'body' => json_encode(self::aBody('Hola')->document), 'plain_text' => 'Hola', 'published_at' => $status === 'pending' ? null : $at, 'created_at' => $at, 'updated_at' => $at]);
+        $this->second()->table('forum_reports')->insert(['id' => (string) Str::uuid(), 'post_id' => $reply, 'reason' => 'spam', 'created_at' => $at]);
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        [$other] = $this->aDiscussion($this->app->make(CategoryRepositoryInterface::class)->findOrFail(CategoryId::fromString($this->category)), title: 'Otro tema');
+        $run = fn (): mixed => $act($this->app->make(ForumModeration::class), $moderator, DiscussionId::fromString($this->discussion), PostId::fromString($reply), $other->id());
+        $this->beginErasure();
+
+        $this->assertWaits($run, for: 'users');
+
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->update(['title' => 'Mesa de [dato retirado]']);
+        $this->second()->commit();
+        $run();
+        $this->assertGreaterThan(0, DB::table('forum_moderation_log')->count());
+        $this->assertSame(0, DB::table('forum_moderation_log')->whereRaw('CAST(details AS TEXT) LIKE ?', ['%Mesa de Ana%'])->count());
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, Closure}>
+     */
+    public static function actionsOfModeration(): iterable
+    {
+        $discussion = [
+            'pin' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->pin($by, $d),
+            'close' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->close($by, $d),
+            'delete' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->delete($by, $d),
+            'split' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->split($by, $d, [2], 'Aparte', $m->moderated($by, $d)->categoryId()),
+            'merge it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $d, $other),
+            'merge into it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $other, $d),
+        ];
+        foreach ($discussion as $name => $act) {
+            yield $name => [true, 'visible', $act];
+        }
+
+        $post = [
+            'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->hidePost($by, $p)],
+            'show a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->showPost($by, $p)],
+            'empty a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->emptyPost($by, $p)],
+            'approve a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->approve($by, $p)],
+            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->reject($by, $p)],
+            'settle reports' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->settleReports($by, $p, ReportResolution::NoAction)],
+        ];
+        foreach ($post as $name => [$status, $act]) {
+            yield "{$name}, of the discussion's author" => [true, $status, $act];
+            yield "{$name}, of the post's author" => [false, $status, $act];
+        }
+
+        // One's own edit is about nobody else, so only the discussion's author is told apart
+        yield "edit a post, of the discussion's author" => [true, 'visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->editPost($by, $p, self::aBody('Otra cosa'))];
+    }
+
+    /** The account as the core holds and leaves it while it erases (core#1057) */
+    private function beginErasure(): void
+    {
+        $this->second()->beginTransaction();
+        $this->second()->select('select id from users where id = ? for no key update', [$this->person]);
+        $this->second()->table('users')->where('id', $this->person)->update(['name' => 'Anónimo', 'display_name' => null, 'anonymized_at' => now()]);
+    }
+
+    /**
+     * @param  Closure(): mixed  $attempt
+     * @param  string|null  $for  the table it waits for, with nothing else held by then
+     */
+    private function assertWaits(Closure $attempt, ?string $for = null): void
+    {
+        $held = [];
+        DB::listen(static function (QueryExecuted $query) use (&$held): void {
+            if (str_contains($query->sql, 'for update')) {
+                $held[] = $query->sql;
+            }
+        });
+
+        try {
+            DB::transaction(static function () use ($attempt): void {
+                DB::statement("SET LOCAL lock_timeout = '300ms'");
+                $attempt();
+            });
+            $this->fail('It did not wait for the other connection');
+        } catch (QueryException $exception) {
+            $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+            if ($for !== null) {
+                $this->assertStringContainsString("from \"{$for}\"", $exception->getSql());
+                $this->assertSame([], $held, 'It held something before it waited');
+            }
+        }
+    }
+
+    private function second(): Connection
+    {
+        return DB::connection(self::SECOND);
+    }
+}

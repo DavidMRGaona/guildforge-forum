@@ -336,7 +336,7 @@ final readonly class ForumWriter
 
     /**
      * Empties a post its author deleted and drops its revisions, so nothing it said is kept
-     * (nor counts as using an image, and its rolls go). Only its place in the numbering is left.
+     * (its rolls go and its images are let go of). Only its place in the numbering is left.
      *
      * @throws PostNotFoundException
      * @throws InvalidPostException unless its author deleted it
@@ -347,12 +347,14 @@ final readonly class ForumWriter
             $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
 
             $post = $this->posts->findOrFail($postId);
+            $images = $this->imagesOf($post);
             $post->purgeContent($at);
             $this->revisions->deleteOfPost($postId);
             $this->rolls->forget($postId);
             $this->posts->save($post);
             $this->indexReferences($post);
             $this->live->postChanged($post);
+            $this->uploads->release($images);
 
             return $post;
         }, self::ATTEMPTS);
@@ -372,10 +374,7 @@ final readonly class ForumWriter
             $discussion = $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
 
             $post = $this->posts->findOrFail($postId);
-            $images = $this->uploads->in($post->body()->document);
-            foreach ($this->revisions->ofPost($postId) as $revision) {
-                $images = [...$images, ...$this->uploads->in($revision->body->document)];
-            }
+            $images = $this->imagesOf($post);
             $pointedAt = $this->references->targetsOf($postId);
 
             $post->emptyByModeration($at);
@@ -695,6 +694,21 @@ final readonly class ForumWriter
         }
 
         return $post;
+    }
+
+    /**
+     * Every image uploaded for a post, in what it says now and in its earlier versions.
+     *
+     * @return list<string>
+     */
+    private function imagesOf(Post $post): array
+    {
+        $images = $this->uploads->in($post->body()->document);
+        foreach ($this->revisions->ofPost($post->id()) as $revision) {
+            $images = [...$images, ...$this->uploads->in($revision->body->document)];
+        }
+
+        return $images;
     }
 
     /**

@@ -12,8 +12,8 @@ use Throwable;
 
 /**
  * What an author deleted is kept for moderators for a while (reports may need it) and then
- * emptied: body and revisions go, the post keeps only its place in the numbering, and its
- * images stop counting as used.
+ * emptied: body and revisions go, the post keeps only its place in the numbering, and the images
+ * uploaded for it are let go of, so the core deletes the ones nothing else shows (forum#200).
  */
 final readonly class DeletedPostPurger
 {

@@ -37,8 +37,10 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  *
  * So it shows its previews (ShowsMediaPreviews) and conceals every unused file of its folders
  * (ConcealsUnusedMediaFiles, core#843, forum#157): those of a deleted discussion in a private
- * category, of a purged post and uploads never posted may be private, and nothing tells them apart.
- * It does not release files through the core, so the library never offers them for reuse.
+ * category, of a post emptied before its images were let go of (forum#200) and uploads never posted
+ * may be private, and nothing tells them apart.
+ * Not every file is released through the core (a deleted discussion leaves its own), so the library
+ * never offers them for reuse.
  */
 final readonly class PostImageMediaSource implements ConcealsUnusedMediaFiles, MediaUsageSourceInterface, ShowsMediaPreviews
 {

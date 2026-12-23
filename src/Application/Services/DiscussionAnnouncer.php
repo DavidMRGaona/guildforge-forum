@@ -27,6 +27,9 @@ final readonly class DiscussionAnnouncer
 {
     public const int EXCERPT_LENGTH = 300;
 
+    /** Who tells, when the message goes out, whether the discussion can still be announced (core#1169) */
+    public const string SOURCE_TYPE = 'forum.discussion';
+
     public function __construct(
         private CategoryAccessPolicy $policy,
         private ForumSettingsInterface $settings,
@@ -38,7 +41,7 @@ final readonly class DiscussionAnnouncer
      */
     public function announce(Discussion $discussion, Category $category, PostBody $firstPost, array $topics): void
     {
-        if (! $this->isDue($discussion, $category)) {
+        if (! $this->mayAnnounce($discussion, $category)) {
             return;
         }
 
@@ -49,6 +52,7 @@ final readonly class DiscussionAnnouncer
                 url: $this->urls->discussion($discussion, absolute: true),
                 excerpt: Str::limit(trim($firstPost->plainText), self::EXCERPT_LENGTH),
                 tags: [$category->name(), ...array_map(static fn (DiscussionTopic $topic): string => $topic->label, $topics)],
+                sourceType: self::SOURCE_TYPE,
             );
         } catch (Throwable $exception) {
             // An announcement that cannot be built (no public URL) is skipped, never half sent
@@ -63,7 +67,10 @@ final readonly class DiscussionAnnouncer
         });
     }
 
-    private function isDue(Discussion $discussion, Category $category): bool
+    /**
+     * The one rule for what is announced, asked again when the message goes out.
+     */
+    public function mayAnnounce(Discussion $discussion, Category $category): bool
     {
         return ! $discussion->isHidden()
             && ! $discussion->isAwaitingApproval()

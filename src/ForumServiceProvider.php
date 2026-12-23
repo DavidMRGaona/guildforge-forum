@@ -8,6 +8,7 @@ use App\Application\Activity\Contracts\ActivitySourceInterface;
 use App\Application\Analytics\DTOs\UsageEventDefinitionDTO;
 use App\Application\Analytics\DTOs\UsageFilterDTO;
 use App\Application\Analytics\DTOs\UsagePropertyDTO;
+use App\Application\AnnouncedContent\Contracts\AnnouncedContentSourceInterface;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
@@ -114,6 +115,7 @@ use Modules\Forum\Filament\Widgets\ForumActivityWidget;
 use Modules\Forum\Infrastructure\Activity\DiscussionActivitySource;
 use Modules\Forum\Infrastructure\Activity\ForumActivityObserver;
 use Modules\Forum\Infrastructure\Activity\PostActivitySource;
+use Modules\Forum\Infrastructure\AnnouncedContent\DiscussionAnnouncedContentSource;
 use Modules\Forum\Infrastructure\Bots\ForumPublisherBot;
 use Modules\Forum\Infrastructure\Dice\RandomIntNumbers;
 use Modules\Forum\Infrastructure\Fetching\DnsHostResolver;
@@ -457,6 +459,17 @@ final class ForumServiceProvider extends ModuleServiceProvider
     public function registerSearchSources(): array
     {
         return [DiscussionSearchSource::class, PostSearchSource::class];
+    }
+
+    /**
+     * Whether what the module announces to the channels can still be announced when the message goes
+     * out (core#1169): the discussions guests can read.
+     *
+     * @return list<class-string<AnnouncedContentSourceInterface>>
+     */
+    public function registerAnnouncedContentSources(): array
+    {
+        return [DiscussionAnnouncedContentSource::class];
     }
 
     /**

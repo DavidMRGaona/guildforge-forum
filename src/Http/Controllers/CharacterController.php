@@ -28,6 +28,7 @@ final class CharacterController extends Controller
 {
     /** Refusals about what the character is now (retired, with posts…), not about what was sent */
     private const array STATE_REASONS = [
+        InvalidCharacterException::NAME_CHANGED,
         InvalidCharacterException::HAS_POSTS,
         InvalidCharacterException::LOCKED,
         InvalidCharacterException::NOT_RETIRED,

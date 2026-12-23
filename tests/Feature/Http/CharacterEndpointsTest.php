@@ -9,6 +9,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\RoleModel;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Modules\Forum\Application\Services\CategoryAccessPolicy;
 use Modules\Forum\Application\Services\CharacterRules;
@@ -225,6 +226,20 @@ final class CharacterEndpointsTest extends ModuleTestCase
         $this->assertTrue($deleted['had_posts'] ?? false);
         // Its posts show their account from then on
         $this->assertSame(0, PostModel::query()->whereNotNull('character_id')->count());
+    }
+
+    public function test_the_name_of_an_erased_accounts_character_stays_as_it_was_left(): void
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        $character = $this->aCharacterOf($this->owner->id, 'Personaje sin nombre');
+        DB::table('users')->where('id', $this->owner->id)->update(['anonymized_at' => now()]);
+        $url = "/foro/personajes/{$character->id()->value}";
+
+        $this->actingAs($moderator)->postJson($url, ['name' => 'Ana Pérez'])
+            ->assertConflict()
+            ->assertJsonPath('reason', 'name_changed')
+            ->assertJsonValidationErrors('name');
+        $this->actingAs($moderator)->postJson($url, ['name' => 'Personaje sin nombre'])->assertOk();
     }
 
     public function test_whoever_moderates_a_category_moderates_the_characters_tied_to_it_only(): void

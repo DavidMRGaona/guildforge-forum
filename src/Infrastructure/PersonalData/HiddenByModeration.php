@@ -20,6 +20,9 @@ final class HiddenByModeration
 {
     private const string LOG = 'forum_moderation_log';
 
+    /** Where each post that left a discussion went, and when */
+    private const string MOVES = 'forum_post_redirects';
+
     /**
      * The person's discussions, and the ones they wrote in, that are hidden.
      *
@@ -46,6 +49,40 @@ final class HiddenByModeration
     public function laterPosts(ErasedPerson $person): array
     {
         return $this->since($person, 'post_id', ModerationAction::PostHidden);
+    }
+
+    /**
+     * The person's posts a split or a merge moved into their discussion once their account was
+     * anonymized: that a hidden one holds them now is a later decision too.
+     *
+     * @return array<string, true> by id
+     */
+    public function laterArrivals(ErasedPerson $person): array
+    {
+        if ($person->anonymizedAt === null) {
+            return [];
+        }
+
+        return $this->set(DB::table(self::MOVES.' as moves')
+            ->join('forum_posts as posts', 'posts.id', '=', 'moves.post_id')
+            ->where('posts.author_id', $person->userId)
+            ->where('moves.created_at', '>', $person->anonymizedAt)
+            ->distinct()
+            ->pluck('moves.post_id')
+            ->all());
+    }
+
+    /**
+     * Leaves out the posts moved into their discussion once the account was anonymized. The query
+     * joins `users`.
+     */
+    public static function notMovedLater(Builder $query, string $postId): Builder
+    {
+        return $query->whereNotExists(static fn (Builder $moves): Builder => $moves
+            ->selectRaw('1')
+            ->from(self::MOVES.' as moves')
+            ->whereColumn('moves.post_id', $postId)
+            ->whereColumn('moves.created_at', '>', 'users.anonymized_at'));
     }
 
     /**

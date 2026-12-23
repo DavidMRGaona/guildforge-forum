@@ -45,6 +45,7 @@ use Modules\Forum\Domain\ValueObjects\PostId;
  * Each action checks first that the person moderates the discussion (what they may not even read
  * is not found), runs under the writer's locks, and logs who did it in the same transaction,
  * always with the discussion as it is once held: its author may have been erased since it was read.
+ * The accounts it is about are held before anything else (aboutDiscussions(), aboutPost()).
  * What moderation does is marked as theirs (a close, a title), so the forum never undoes it.
  * Acting on something already in that state (closing a closed discussion, showing a shown
  * post) throws the domain's InvalidDiscussionException or InvalidPostException.
@@ -66,6 +67,9 @@ final readonly class ForumModeration
         private ImpersonationContextInterface $impersonation,
         private AccountHoldsInterface $accounts,
     ) {}
+
+    /** Times an action is tried when it meets another one that holds what it needs (a deadlock) */
+    private const int ATTEMPTS = 3;
 
     /** At most this many posts are split off at once */
     public const int MAX_SPLIT = 500;
@@ -293,7 +297,7 @@ final readonly class ForumModeration
         }
         $this->checkedReason($reason);
 
-        return DB::transaction(function () use ($moderator, $discussion, $unique, $title, $categoryId, $reason): Discussion {
+        return $this->aboutDiscussions([$discussion->id()], function () use ($moderator, $discussion, $unique, $title, $categoryId, $reason): Discussion {
             $moved = $this->writer->splitDiscussion($discussion->id(), $unique, $categoryId, new DiscussionTitle($title), CarbonImmutable::now());
             $this->logger->record(ModerationAction::DiscussionSplit, $moderator, $moved->from, reason: $reason, details: [
                 'to_number' => $moved->discussion->number(),
@@ -353,7 +357,7 @@ final readonly class ForumModeration
         $this->assertMergeTarget($moderator, $absorbed, $into);
         $this->checkedReason($reason);
 
-        return DB::transaction(function () use ($moderator, $absorbed, $into, $reason): Discussion {
+        return $this->aboutDiscussions([$absorbed->id(), $into->id()], function () use ($moderator, $absorbed, $into, $reason): Discussion {
             $moved = $this->writer->mergeDiscussion($absorbed->id(), $into->id(), CarbonImmutable::now());
             $this->logger->record(ModerationAction::DiscussionMerged, $moderator, $moved->from, reason: $reason, details: [
                 'to_number' => $moved->discussion->number(),
@@ -391,7 +395,7 @@ final readonly class ForumModeration
         $this->checkedReason($reason);
         $posts = count($this->posts->inDiscussion($discussion->id()));
 
-        DB::transaction(function () use ($moderator, $id, $reason, $posts): void {
+        $this->aboutDiscussions([$id], function () use ($moderator, $id, $reason, $posts): void {
             $deleted = $this->writer->deleteDiscussion($id);
             $this->logger->record(ModerationAction::DiscussionDeleted, $moderator, $deleted, reason: $reason, details: ['posts' => $posts]);
         });
@@ -411,7 +415,7 @@ final readonly class ForumModeration
             throw ModerationRefusedException::reasonTooLong(Post::MAX_HIDDEN_REASON_LENGTH);
         }
 
-        return DB::transaction(function () use ($moderator, $id, $reason): Post {
+        return $this->aboutPost($id, function () use ($moderator, $id, $reason): Post {
             $hidden = $this->changePost($moderator, $id, ModerationAction::PostHidden, static fn (Post $post) => $post->hide($reason), $reason);
             // Hiding a reported post settles its reports
             $this->settleReports($moderator, $id, ReportResolution::Hidden, $reason);
@@ -459,7 +463,7 @@ final readonly class ForumModeration
             throw ModerationRefusedException::impersonating();
         }
 
-        $emptied = DB::transaction(function () use ($moderator, $id): Post {
+        $emptied = $this->aboutPost($id, function () use ($moderator, $id): Post {
             $emptied = $this->writer->emptyPost($id, CarbonImmutable::now());
             $this->logger->record(ModerationAction::PostEmptied, $moderator, $this->discussions->findOrFail($emptied->discussionId()), $emptied);
             $this->settleReports($moderator, $id, ReportResolution::Hidden);
@@ -499,7 +503,7 @@ final readonly class ForumModeration
     {
         [$post] = $this->moderatedPost($moderator, $id);
 
-        return DB::transaction(function () use ($moderator, $id, $body, $basedOn, $post): Post {
+        return $this->aboutPost($id, function () use ($moderator, $id, $body, $basedOn, $post): Post {
             $edited = $this->writer->editPost($id, $body, ForumBrowser::accountId($moderator), CarbonImmutable::now(), basedOn: $basedOn);
 
             // The same document again changes nothing, and logs nothing
@@ -529,7 +533,7 @@ final readonly class ForumModeration
             throw InvalidPostException::notPending($id->value);
         }
 
-        return DB::transaction(function () use ($moderator, $id, $discussion): Post {
+        return $this->aboutPost($id, function () use ($moderator, $id, $discussion): Post {
             $approved = $this->writer->approvePost($id, CarbonImmutable::now());
             $opened = $this->discussions->findOrFail($approved->discussionId());
             $this->logger->record(ModerationAction::PostApproved, $moderator, $opened, $approved);
@@ -565,7 +569,7 @@ final readonly class ForumModeration
 
         $this->checkedReason($reason);
 
-        DB::transaction(function () use ($moderator, $post, $discussion, $reason): void {
+        $this->aboutPost($id, function () use ($moderator, $post, $discussion, $reason): void {
             if ($discussion->isAwaitingApproval()) {
                 $current = $this->writer->deleteDiscussion($discussion->id());
             } else {
@@ -591,7 +595,7 @@ final readonly class ForumModeration
         [$post] = $this->moderatedPost($moderator, $id);
         $this->checkedReason($reason);
 
-        return DB::transaction(function () use ($moderator, $post, $resolution, $reason): int {
+        return $this->aboutPost($id, function () use ($moderator, $post, $resolution, $reason): int {
             // Held, so the title the log copies is the one that stays
             $discussion = $this->discussions->findForUpdate($this->posts->findOrFail($post->id())->discussionId());
             $open = $this->reports->openOf($post->id());
@@ -635,6 +639,44 @@ final readonly class ForumModeration
     }
 
     /**
+     * Runs a change to discussions in one transaction, their authors' accounts held before anything
+     * else. An erasure goes over the log before it holds the discussions, so without this an action
+     * in between would log the name for good, or each would wait for what the other holds (forum#184).
+     *
+     * @template TResult
+     *
+     * @param  list<DiscussionId>  $ids
+     * @param  Closure(): TResult  $change
+     * @return TResult
+     */
+    private function aboutDiscussions(array $ids, Closure $change): mixed
+    {
+        return DB::transaction(function () use ($ids, $change): mixed {
+            $this->accounts->hold(array_map(fn (DiscussionId $id): ?string => $this->discussions->find($id)?->authorId(), $ids));
+
+            return $change();
+        }, self::ATTEMPTS);
+    }
+
+    /**
+     * The same for a post: its author, and the one of the discussion it is in.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $change
+     * @return TResult
+     */
+    private function aboutPost(PostId $id, Closure $change): mixed
+    {
+        return DB::transaction(function () use ($id, $change): mixed {
+            $post = $this->posts->find($id);
+            $this->accounts->hold($post instanceof Post ? [$post->authorId(), $this->discussions->find($post->discussionId())?->authorId()] : []);
+
+            return $change();
+        }, self::ATTEMPTS);
+    }
+
+    /**
      * @param  callable(Discussion): void  $apply
      * @param  array<string, string|int|bool|null>|(Closure(): array<string, string|int|bool|null>)  $details  a closure is asked once the change is made
      *
@@ -652,7 +694,7 @@ final readonly class ForumModeration
 
         $this->checkedReason($reason);
 
-        return DB::transaction(function () use ($moderator, $id, $action, $apply, $reason, $details, $moveTo): Discussion {
+        return $this->aboutDiscussions([$id], function () use ($moderator, $id, $action, $apply, $reason, $details, $moveTo): Discussion {
             $changed = $this->writer->changeDiscussion($id, $apply(...), $moveTo);
             $this->logger->record($action, $moderator, $changed, reason: $reason, details: $details instanceof Closure ? $details() : $details);
 
@@ -670,7 +712,7 @@ final readonly class ForumModeration
     {
         $this->moderatedPost($moderator, $id);
 
-        return DB::transaction(function () use ($moderator, $id, $action, $apply, $reason): Post {
+        return $this->aboutPost($id, function () use ($moderator, $id, $action, $apply, $reason): Post {
             $changed = $this->writer->changePost($id, $apply(...));
             // Read again: the writer still holds it, so this is the title that stays (forum#184)
             $this->logger->record($action, $moderator, $this->discussions->findOrFail($changed->discussionId()), $changed, $reason);

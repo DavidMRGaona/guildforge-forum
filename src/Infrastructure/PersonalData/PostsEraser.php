@@ -63,7 +63,8 @@ final readonly class PostsEraser
     {
         $hidden = $this->hidden->discussions($person);
         $later = $this->hidden->laterPosts($person);
-        [$own, $changing, $cards] = $this->readOwn($person, $hidden, $later);
+        $arrived = $this->hidden->laterArrivals($person);
+        [$own, $changing, $cards] = $this->readOwn($person, $hidden, $later, $arrived);
         $unopened = $this->unopenedDiscussions($person);
         $hiddenTitles = $this->hiddenTitles($person, $hidden);
         $titles = array_values(array_diff($this->titlesNaming($person), $hiddenTitles));
@@ -79,7 +80,7 @@ final readonly class PostsEraser
             $images = [...$images, ...$this->dropDiscussion($id)];
         }
         foreach ($changing as $id) {
-            $images = [...$images, ...$this->settle($id, $person, $hidden, $later)];
+            $images = [...$images, ...$this->settle($id, $person, $hidden, $later, $arrived)];
         }
         // Its own count: a hidden discussion's posts were still counted in it
         foreach (array_filter($changed, static fn (string $id): bool => isset($hidden[strtolower($id)])) as $id) {
@@ -88,8 +89,8 @@ final readonly class PostsEraser
         foreach ($titles as $id) {
             $this->retitle($id, static fn (string $title): string => $person->redact($title));
         }
-        foreach (array_filter($hiddenTitles, static fn (string $id): bool => isset($hidden[strtolower($id)])) as $id) {
-            $this->retitle($id, static fn (): string => self::removedTitle());
+        foreach ($hiddenTitles as $id) {
+            $this->retitle($id, static fn (string $title): string => isset($hidden[strtolower($id)]) ? self::removedTitle() : $person->redact($title));
         }
         foreach ($others['posts'] as $id) {
             $this->rewriteOthers(PostModel::query()->find($id), $person, $own);
@@ -110,8 +111,9 @@ final readonly class PostsEraser
      *
      * @param  array<string, true>  $hidden  discussions
      * @param  array<string, true>  $later  posts hidden once the account was anonymized
+     * @param  array<string, true>  $arrived  posts moved into their discussion since then
      */
-    private function isOutOfSight(PostModel $post, array $hidden, array $later): bool
+    private function isOutOfSight(PostModel $post, array $hidden, array $later, array $arrived): bool
     {
         if ($post->content_purged_at !== null) {
             return false;
@@ -120,7 +122,7 @@ final readonly class PostsEraser
         return match (PostStatus::from($post->status)) {
             PostStatus::Pending, PostStatus::Deleted => true,
             PostStatus::Hidden => ! isset($later[strtolower($post->id)]),
-            PostStatus::Visible => isset($hidden[strtolower($post->discussion_id)]),
+            PostStatus::Visible => isset($hidden[strtolower($post->discussion_id)]) && ! isset($arrived[strtolower($post->id)]),
         };
     }
 
@@ -129,9 +131,10 @@ final readonly class PostsEraser
      *
      * @param  array<string, true>  $hidden
      * @param  array<string, true>  $later
+     * @param  array<string, true>  $arrived
      * @return array{array<string, true>, list<string>, array<string, true>}
      */
-    private function readOwn(ErasedPerson $person, array $hidden, array $later): array
+    private function readOwn(ErasedPerson $person, array $hidden, array $later, array $arrived): array
     {
         $own = [];
         $changing = [];
@@ -146,7 +149,7 @@ final readonly class PostsEraser
                     }
                 }
             }
-            if ($this->isOutOfSight($post, $hidden, $later)) {
+            if ($this->isOutOfSight($post, $hidden, $later, $arrived)) {
                 $changing[] = $post->id;
             } elseif ($person->isKnown() && $this->names->redact($post->body, $person) !== $post->body) {
                 $changing[] = $post->id;
@@ -305,16 +308,17 @@ final readonly class PostsEraser
      *
      * @param  array<string, true>  $hidden
      * @param  array<string, true>  $later
+     * @param  array<string, true>  $arrived
      * @return list<string> the images it no longer shows
      */
-    private function settle(string $id, ErasedPerson $person, array $hidden, array $later): array
+    private function settle(string $id, ErasedPerson $person, array $hidden, array $later, array $arrived): array
     {
         $post = PostModel::query()->find($id);
         if (! $post instanceof PostModel) {
             return [];
         }
 
-        if (! $this->isOutOfSight($post, $hidden, $later)) {
+        if (! $this->isOutOfSight($post, $hidden, $later, $arrived)) {
             $this->store($post, $this->names->redact($post->body, $person), $person);
 
             return [];

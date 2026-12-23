@@ -22,6 +22,9 @@ final class InvalidCharacterException extends RuntimeException
 
     public const string TOO_MANY = 'too_many';
 
+    /** Its owner's account was erased: the name stays as it was left */
+    public const string NAME_CHANGED = 'name_changed';
+
     public const string HAS_POSTS = 'has_posts';
 
     public const string LOCKED = 'locked';

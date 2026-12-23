@@ -56,17 +56,20 @@ final readonly class ErasedPerson
         $fullNames = [];
         $everyName = [];
         // An account named as it is seen in public may be named with ordinary words
-        $asWritten = $name !== null && $publicName !== null && self::plain($this->tidy($name)) === self::plain($this->tidy($publicName));
+        $asWritten = $name !== null && $publicName !== null && $this->plain($this->tidy($name)) === $this->plain($this->tidy($publicName));
         foreach ([$name, $publicName] as $index => $candidate) {
             $exact = $asWritten || $index === 1;
             $words = preg_split('/\s+/u', trim((string) $candidate), -1, PREG_SPLIT_NO_EMPTY) ?: [];
             if ($words !== []) {
-                $everyName[] = self::plain(implode(' ', $words));
+                $everyName[] = $this->plain(implode(' ', $words));
             }
             if (count($words) > 1) {
-                $written = array_map(static fn (string $word): string => $exact ? preg_quote($word, '/') : self::anyAccent($word), $words);
-                $patterns[] = '/(?<![\p{L}\p{N}])'.implode('\s+', $written).'(?![\p{L}\p{N}\p{M}])/'.($exact ? 'u' : 'iu');
-                $fullNames[] = self::plain(implode(' ', $words));
+                $flags = $exact ? 'u' : 'iu';
+                $asItIs = $this->wholeWords(array_map(static fn (string $word): string => preg_quote($word, '/'), $words), $flags);
+                $anyAccent = $exact ? $asItIs : $this->wholeWords(array_map($this->anyAccent(...), $words), $flags);
+                // Every accent of a name of some 200 letters does not fit in a pattern: then as it is written
+                $patterns[] = @preg_match($anyAccent, '') === false ? $asItIs : $anyAccent;
+                $fullNames[] = $this->plain(implode(' ', $words));
             }
         }
 
@@ -128,7 +131,7 @@ final readonly class ErasedPerson
      */
     public function isCalled(string $name, bool $evenOneWord = false): bool
     {
-        return in_array(self::plain($this->tidy($name)), $evenOneWord ? $this->everyName : $this->fullNames, true);
+        return in_array($this->plain($this->tidy($name)), $evenOneWord ? $this->everyName : $this->fullNames, true);
     }
 
     /**
@@ -192,15 +195,23 @@ final readonly class ErasedPerson
         return trim((string) preg_replace('/\s+/u', ' ', $text));
     }
 
+    /**
+     * @param  list<string>  $words  a pattern each
+     */
+    private function wholeWords(array $words, string $flags): string
+    {
+        return '/(?<![\p{L}\p{N}])'.implode('\s+', $words).'(?![\p{L}\p{N}\p{M}])/'.$flags;
+    }
+
     /** A pattern for the word whatever accents it is written with, as one letter or with the mark apart */
-    private static function anyAccent(string $word): string
+    private function anyAccent(string $word): string
     {
         static $accented = null;
         if ($accented === null) {
             $accented = [];
             foreach ([...range(0xC0, 0x24F), ...range(0x1E00, 0x1EFF)] as $code) {
                 $letter = mb_chr($code);
-                $plain = self::plain($letter);
+                $plain = $this->plain($letter);
                 if (preg_match('/^[a-z]$/', $plain) === 1) {
                     $accented[$plain] = ($accented[$plain] ?? '').$letter;
                 }
@@ -208,7 +219,7 @@ final readonly class ErasedPerson
         }
 
         $pattern = '';
-        foreach (mb_str_split(self::plain($word)) as $letter) {
+        foreach (mb_str_split($this->plain($word)) as $letter) {
             $pattern .= isset($accented[$letter]) ? '['.$letter.$accented[$letter].']\p{M}*+' : preg_quote($letter, '/').'\p{M}*+';
         }
 
@@ -216,7 +227,7 @@ final readonly class ErasedPerson
     }
 
     /** In lower case and without accents */
-    private static function plain(string $text): string
+    private function plain(string $text): string
     {
         $apart = Normalizer::normalize($text, Normalizer::FORM_D);
 

@@ -62,12 +62,12 @@ final class PostsPersonalDataSource extends AccountPersonalDataSource
                 )))
             ->pluck('posts.author_id')
             ->all();
-        $inHidden = HiddenByModeration::notLater(
+        $inHidden = HiddenByModeration::notMovedLater(HiddenByModeration::notLater(
             $posts()->join('forum_discussions as discussions', 'discussions.id', '=', 'posts.discussion_id')
                 ->where('discussions.is_hidden', true)
                 ->where('posts.status', PostStatus::Visible->value),
             'discussion_id', 'discussions.id', ModerationAction::DiscussionHidden,
-        )->pluck('posts.author_id')->all();
+        ), 'posts.id')->pluck('posts.author_id')->all();
         $titled = HiddenByModeration::notLater(
             DB::table('forum_discussions as discussions')
                 ->join('users', 'users.id', '=', 'discussions.author_id')

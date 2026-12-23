@@ -24,6 +24,7 @@ use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Entities\Suspension;
 use Modules\Forum\Domain\Enums\ReportResolution;
 use Modules\Forum\Domain\Exceptions\ForumActionDeniedException;
+use Modules\Forum\Domain\Exceptions\InvalidCharacterException;
 use Modules\Forum\Domain\Exceptions\InvalidDocumentException;
 use Modules\Forum\Domain\Exceptions\ModerationRefusedException;
 use Modules\Forum\Domain\Repositories\CharacterRepositoryInterface;
@@ -229,10 +230,18 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
         $character = $this->aCharacterOf($this->person->id, 'Personaje sin nombre');
         $this->anonymize();
 
-        app(CharacterService::class)->update($moderator, $character->id()->value, new CharacterInputDTO('Ana Pérez', null, null, null, false));
+        try {
+            app(CharacterService::class)->update($moderator, $character->id()->value, new CharacterInputDTO('Ana Pérez', null, null, null, false));
+            $this->fail('An old form gave the character its name back, or said it did');
+        } catch (InvalidCharacterException $exception) {
+            $this->assertSame(['name_changed', 'name'], [$exception->reason, $exception->field]);
+        }
 
         $this->assertSame('Personaje sin nombre', app(CharacterRepositoryInterface::class)->findOrFail($character->id())->name());
-        $this->assertNothingLoggedNames('Ana');
+        $this->assertSame(0, DB::table('forum_moderation_log')->count());
+
+        app(CharacterService::class)->update($moderator, $character->id()->value, new CharacterInputDTO(' Personaje sin nombre ', null, null, null, false));
+        $this->assertSame(1, DB::table('forum_moderation_log')->count());
     }
 
     public function test_deleting_a_character_erased_meanwhile_logs_the_name_it_was_left_with(): void

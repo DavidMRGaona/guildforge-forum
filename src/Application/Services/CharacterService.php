@@ -127,7 +127,7 @@ final readonly class CharacterService
      *
      * @throws CharacterNotFoundException
      * @throws ForumActionDeniedException when its owner may no longer have characters
-     * @throws InvalidCharacterException
+     * @throws InvalidCharacterException also for another name once its owner's account is erased
      */
     public function update(Authenticatable $actor, string $id, CharacterInputDTO $input): Character
     {
@@ -142,8 +142,12 @@ final readonly class CharacterService
         $portrait = $input->portrait === null ? null : $this->portraits->upload($input->portrait);
 
         return $this->changeLogged($actor, $character->id(), ModerationAction::CharacterEdited, static function (Character $character, bool $ownerErased) use ($input, $categoryId, $portrait, $now): void {
-            // Of an erased account only the name it was left with stays: a form opened before gives nothing back
-            $character->change($ownerErased ? $character->name() : $input->name, $ownerErased ? null : $input->description, $categoryId, $now);
+            // Of an erased account only the name it was left with stays: a form opened before gives nothing
+            // back, and is told so rather than logged as an edit that was not
+            if ($ownerErased && trim($input->name) !== $character->name()) {
+                throw InvalidCharacterException::because(InvalidCharacterException::NAME_CHANGED, 'name', 'The name of an erased account\'s character stays as it was left.');
+            }
+            $character->change($input->name, $ownerErased ? null : $input->description, $categoryId, $now);
 
             if ($portrait !== null && ! $ownerErased) {
                 $character->changePortrait($portrait, $now);
@@ -203,6 +207,7 @@ final readonly class CharacterService
         }
 
         DB::transaction(function () use ($actor, $character, $hasPosts): void {
+            $this->holds->hold([$character->ownerId()]);
             // As it is under the lock: the log copies its name, which an erasure may have taken away since
             $character = $this->characters->findForUpdate($character->id());
             $this->characters->delete($character->id());

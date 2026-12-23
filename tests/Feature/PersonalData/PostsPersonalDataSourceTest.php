@@ -10,6 +10,7 @@ use App\Application\Services\UserServiceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Forum\Application\Services\ForumWriter;
@@ -307,6 +308,59 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
             DB::table('forum_discussions')->orderBy('title')->pluck('title')->all(),
         );
         $this->assertSame([], $this->source()->accountsLeftBehind());
+    }
+
+    public function test_a_discussion_shown_again_meanwhile_keeps_its_title_without_the_name(): void
+    {
+        [$person, , , $discussion, $opening] = $this->aPersonWithAPost('Soy Ana Pérez');
+        DB::table('forum_discussions')->update(['is_hidden' => true, 'title' => 'Mesa de Ana Pérez']);
+        // Another process shows it between the moment the erasure looks for hidden titles and the one it holds them
+        $pending = true;
+        DB::listen(static function (QueryExecuted $query) use (&$pending): void {
+            if ($pending && str_contains($query->sql, '"title" != ?')) {
+                $pending = false;
+                DB::table('forum_discussions')->update(['is_hidden' => false]);
+            }
+        });
+
+        $this->erase($person);
+
+        $this->assertFalse($pending);
+        $this->assertSame('Mesa de [dato retirado]', DB::table('forum_discussions')->where('id', $discussion->id()->value)->value('title'));
+        $this->assertSame('Soy [dato retirado]', $this->row($opening)->plain_text);
+    }
+
+    public function test_a_post_that_came_to_a_hidden_discussion_after_the_erasure_is_moderations_to_decide(): void
+    {
+        [$person, , $category, $visible, $opening] = $this->aPersonWithAPost('A la vista');
+        [$early, $moved] = $this->aDiscussion($category, authorId: $person->id, title: 'Unido antes');
+        [$hidden] = $this->aDiscussion($category, title: 'Oculto');
+        $writer = app(ForumWriter::class);
+        $writer->mergeDiscussion($early->id(), $hidden->id(), new DateTimeImmutable('2026-11-12 10:00:00'));
+        DB::table('forum_discussions')->where('id', $hidden->id()->value)->update(['is_hidden' => true]);
+        $this->aLogEntry(['action' => 'discussion_hidden', 'discussion_id' => $hidden->id()->value, 'created_at' => '2026-11-12 11:00:00']);
+        DB::table('users')->where('id', $person->id)->update(['anonymized_at' => '2026-11-13 10:00:00']);
+        $writer->mergeDiscussion($visible->id(), $hidden->id(), new DateTimeImmutable('2026-11-14 10:00:00'));
+        $this->assertSame([$person->id], $this->source()->accountsLeftBehind());
+
+        $this->erase($person);
+
+        $this->assertSame('', $this->row($moved)->plain_text);
+        $this->assertSame('A la vista', $this->row($opening)->plain_text);
+        $this->assertSame([], $this->source()->accountsLeftBehind());
+    }
+
+    public function test_a_very_long_name_is_still_found(): void
+    {
+        // Its pattern with every accent of every vowel is too large to compile
+        $name = str_repeat('Ououououou', 10).' '.str_repeat('Ououououou', 10);
+        $person = UserModel::factory()->create(['name' => $name, 'display_name' => null, 'email' => 'larga@example.test']);
+        [, $post] = $this->aDiscussion($this->aCategory(), authorId: $person->id);
+        $this->rewrite($post->id()->value, self::aBody("Soy {$name}.")->document, "Soy {$name}.");
+
+        $this->erase($person);
+
+        $this->assertSame('Soy [dato retirado].', $this->row($post)->plain_text);
     }
 
     public function test_a_name_of_ordinary_words_used_in_public_goes_only_as_it_is_written(): void

@@ -9,22 +9,29 @@ use App\Application\Publications\DTOs\PublicationRosterDTO;
 use App\Application\Publications\Enums\PublicationState;
 use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Closure;
 use Illuminate\Database\Connection;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\Publications\SpaceRosterFollows;
+use Modules\Forum\Application\Services\CategoryAccessPolicy;
+use Modules\Forum\Application\Services\ForumModeration;
 use Modules\Forum\Application\Services\ForumWriter;
+use Modules\Forum\Domain\Enums\ReportResolution;
 use Modules\Forum\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Domain\ValueObjects\CategoryId;
+use Modules\Forum\Domain\ValueObjects\DiscussionId;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeCampaignSource;
 use Modules\Forum\Tests\Support\FakePublicationSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
@@ -141,6 +148,71 @@ final class ErasureRaceTest extends ModuleTestCase
         FakeCampaignSource::resetRosters();
     }
 
+    /**
+     * The sources run in the order of their keys: the log is gone over before the discussion is held.
+     * An action that slipped in between would leave the name in the log for good, and one that held
+     * the discussion first could wait for the log while the erasure waits for the discussion. So
+     * moderation waits for the account, before it holds anything else.
+     *
+     * @param  Closure(ForumModeration, UserModel, DiscussionId, PostId, DiscussionId): mixed  $act
+     */
+    #[DataProvider('actionsOfModeration')]
+    public function test_moderation_waits_for_the_account_before_anything_else(bool $aboutTheDiscussion, string $status, Closure $act): void
+    {
+        [$ofDiscussion, $ofPost] = $aboutTheDiscussion ? [$this->person, $this->writer] : [$this->writer, $this->person];
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->update(['author_id' => $ofDiscussion, 'title' => 'Mesa de Ana Pérez']);
+        $reply = (string) Str::uuid();
+        $at = '2026-11-10 11:00:00';
+        $this->second()->table('forum_posts')->insert(['id' => $reply, 'discussion_id' => $this->discussion, 'number' => $status === 'pending' ? null : 2, 'author_id' => $ofPost, 'status' => $status, 'body' => json_encode(self::aBody('Hola')->document), 'plain_text' => 'Hola', 'published_at' => $status === 'pending' ? null : $at, 'created_at' => $at, 'updated_at' => $at]);
+        $this->second()->table('forum_reports')->insert(['id' => (string) Str::uuid(), 'post_id' => $reply, 'reason' => 'spam', 'created_at' => $at]);
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        [$other] = $this->aDiscussion($this->app->make(CategoryRepositoryInterface::class)->findOrFail(CategoryId::fromString($this->category)), title: 'Otro tema');
+        $run = fn (): mixed => $act($this->app->make(ForumModeration::class), $moderator, DiscussionId::fromString($this->discussion), PostId::fromString($reply), $other->id());
+        $this->beginErasure();
+
+        $this->assertWaits($run, for: 'users');
+
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->update(['title' => 'Mesa de [dato retirado]']);
+        $this->second()->commit();
+        $run();
+        $this->assertGreaterThan(0, DB::table('forum_moderation_log')->count());
+        $this->assertSame(0, DB::table('forum_moderation_log')->whereRaw('CAST(details AS TEXT) LIKE ?', ['%Mesa de Ana%'])->count());
+    }
+
+    /**
+     * @return iterable<string, array{bool, string, Closure}>
+     */
+    public static function actionsOfModeration(): iterable
+    {
+        $discussion = [
+            'pin' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->pin($by, $d),
+            'close' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->close($by, $d),
+            'delete' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->delete($by, $d),
+            'split' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->split($by, $d, [2], 'Aparte', $m->moderated($by, $d)->categoryId()),
+            'merge it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $d, $other),
+            'merge into it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $other, $d),
+        ];
+        foreach ($discussion as $name => $act) {
+            yield $name => [true, 'visible', $act];
+        }
+
+        $post = [
+            'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->hidePost($by, $p)],
+            'show a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->showPost($by, $p)],
+            'empty a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->emptyPost($by, $p)],
+            'approve a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->approve($by, $p)],
+            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->reject($by, $p)],
+            'settle reports' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->settleReports($by, $p, ReportResolution::NoAction)],
+        ];
+        foreach ($post as $name => [$status, $act]) {
+            yield "{$name}, of the discussion's author" => [true, $status, $act];
+            yield "{$name}, of the post's author" => [false, $status, $act];
+        }
+
+        // One's own edit is about nobody else, so only the discussion's author is told apart
+        yield "edit a post, of the discussion's author" => [true, 'visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->editPost($by, $p, self::aBody('Otra cosa'))];
+    }
+
     /** The account as the core holds and leaves it while it erases (core#1057) */
     private function beginErasure(): void
     {
@@ -151,9 +223,17 @@ final class ErasureRaceTest extends ModuleTestCase
 
     /**
      * @param  Closure(): mixed  $attempt
+     * @param  string|null  $for  the table it waits for, with nothing else held by then
      */
-    private function assertWaits(Closure $attempt): void
+    private function assertWaits(Closure $attempt, ?string $for = null): void
     {
+        $held = [];
+        DB::listen(static function (QueryExecuted $query) use (&$held): void {
+            if (str_contains($query->sql, 'for update')) {
+                $held[] = $query->sql;
+            }
+        });
+
         try {
             DB::transaction(static function () use ($attempt): void {
                 DB::statement("SET LOCAL lock_timeout = '300ms'");
@@ -162,6 +242,10 @@ final class ErasureRaceTest extends ModuleTestCase
             $this->fail('It did not wait for the other connection');
         } catch (QueryException $exception) {
             $this->assertSame('55P03', $exception->getCode(), 'Expected a lock timeout');
+            if ($for !== null) {
+                $this->assertStringContainsString("from \"{$for}\"", $exception->getSql());
+                $this->assertSame([], $held, 'It held something before it waited');
+            }
         }
     }
 

@@ -455,6 +455,7 @@ return [
             'portrait' => 'El retrato debe ser una imagen en uno de los formatos admitidos.',
             'owner' => 'El personaje no tiene una cuenta válida.',
             'too_many' => 'Ya tienes :max personajes. Borra alguno sin mensajes para crear otro.',
+            'name_changed' => 'La cuenta de este personaje se ha anonimizado y su nombre ya no se puede cambiar. Recarga la página.',
             'has_posts' => 'Este personaje tiene mensajes: retíralo en lugar de borrarlo.',
             'locked' => 'La moderación retiró este personaje y solo ella puede recuperarlo.',
             'not_retired' => 'Este personaje no está retirado.',

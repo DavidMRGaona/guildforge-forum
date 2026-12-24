@@ -81,12 +81,22 @@ return [
         ],
     ],
 
+    'period' => [
+        'days' => '{1} :count day|[2,*] :count days',
+        'years' => '{1} :count year|[2,*] :count years',
+    ],
+
     'reports' => [
         'label' => 'Forum reports',
         'made' => 'The reports you have made, with their reason and your note',
         'made_purpose' => 'Letting the moderators review the reported posts',
         'received' => 'Any reports other people have made about your posts',
         'received_purpose' => 'Letting the moderators review the reported posts. They are not in your copy, which does not even say whether there are any, to protect whoever reports',
+        'kept' => [
+            'until' => 'A report is kept until it is settled, and for :period after',
+            'no_end' => 'Reports are kept with no end date',
+            'unknown' => 'How long reports are kept cannot be told right now',
+        ],
         'record' => 'Report you made',
         'fields' => [
             'reason' => 'Reason',
@@ -113,7 +123,7 @@ return [
             'until' => 'Kept until :day',
             'no_end' => 'Kept with no end date',
             'unknown' => 'Until when it is kept cannot be told right now',
-            'suspended' => 'Kept while the suspension is in force, and for some time after',
+            'suspended' => 'Kept while the suspension is in force, and for :period after',
             'hidden' => 'Kept until :day, or longer while it stays hidden',
         ],
         'records' => [

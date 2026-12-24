@@ -65,8 +65,8 @@ Vaciar un mensaje para siempre queda como **Mensaje vaciado para siempre**, sin 
 
 El historial, las denuncias resueltas y las suspensiones terminadas se borran solos pasado un tiempo: 3 años, si la administración no ha elegido otro. Es el plazo **Registros internos de la administración**, en **Sistema → Configuración → Privacidad**, y solo lo cambia la administración. Si está desactivado, no se borra nada.
 
-- **Historial**: cuenta desde la fecha de cada fila. Si un mensaje o un tema sigue oculto, la última fila que lo ocultó se queda, aunque tenga más años, para saber quién lo hizo y por qué.
-- **Denuncias**: cuentan desde que se resolvieron. Las abiertas no se borran nunca.
+- **Historial**: cuenta desde la fecha de cada fila. Si un mensaje o un tema sigue oculto, la última fila que lo ocultó se queda, aunque tenga más años, para saber quién lo hizo y por qué. De un tema oculto se queda también la fila de su último cambio de título.
+- **Denuncias**: cuentan desde que se resolvieron. Esta limpieza no borra nunca las abiertas.
 - **Suspensiones**: cuentan desde que terminaron o se levantaron. Las que siguen en vigor no se borran nunca.
 
 Lo que hizo la moderación sigue igual: un tema oculto, cerrado o movido no vuelve atrás porque se borre su fila, y lo puedes deshacer como siempre.

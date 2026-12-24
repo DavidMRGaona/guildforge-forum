@@ -100,6 +100,7 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $text = (string) json_encode($this->personalDataSource()->exportFor($subject)->records, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $this->assertStringContainsString('Se guarda hasta el 08/11/2029', $text);
         $this->assertStringContainsString('Se guarda hasta el 20/12/2029, o más tiempo mientras siga oculto', $text);
+        $this->assertStringContainsString('Se guarda mientras la suspensión siga en vigor, y después 3 años más', $text);
 
         // Switched off or unreadable: no day is made up
         foreach (['no_end' => FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::InternalLogs), 'unknown' => FakeRetentionPolicy::failing()] as $kept => $policy) {

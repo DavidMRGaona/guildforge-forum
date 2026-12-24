@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Feature\PersonalData;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Forum\Infrastructure\PersonalData\ReportsPersonalDataSource;
 use Modules\Forum\Tests\Support\SeedsPersonalData;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceTestCase;
+use Tests\Support\Privacy\FakeRetentionPolicy;
 
 final class ReportsPersonalDataSourceTest extends PersonalDataSourceTestCase
 {
@@ -47,6 +50,31 @@ final class ReportsPersonalDataSourceTest extends PersonalDataSourceTestCase
 
         $this->assertTrue($this->personalDataSource()->exportFor($subject)->isEmpty());
         $this->assertStringContainsString('No salen en tu copia', $this->personalDataSource()->describe()[1]->purpose);
+    }
+
+    /** Said in general: a day for each report would tell that it is already settled */
+    public function test_it_says_how_long_reports_are_kept_without_a_day_for_each(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $post = $this->aPlaceOfOthers()->id()->value;
+        $this->aReport($post, $this->accountOf($subject), 'Es spam');
+        $this->aReport($post, $this->accountOf($subject), 'Es spam', resolved: true);
+        [$open, $settled] = $this->personalDataSource()->exportFor($subject)->records;
+        $this->assertSame(array_keys($open->fields), array_keys($settled->fields));
+
+        $policies = [
+            'Una denuncia se guarda hasta que se resuelve, y después 3 años más' => FakeRetentionPolicy::defaults(),
+            'Una denuncia se guarda hasta que se resuelve, y después 1 año más' => FakeRetentionPolicy::defaults()->with(RetentionPeriodKey::InternalLogs, 1),
+            'Las denuncias se guardan sin fecha de fin' => FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::InternalLogs),
+            'Ahora mismo no se puede saber cuánto se guardan las denuncias' => FakeRetentionPolicy::failing(),
+        ];
+        foreach ($policies as $sentence => $policy) {
+            $this->app->instance(RetentionPolicyInterface::class, $policy);
+            foreach ($this->personalDataSource()->describe() as $category) {
+                $this->assertStringEndsWith('. '.$sentence, $category->purpose);
+            }
+        }
     }
 
     public function test_an_open_report_goes_on_without_whoever_made_it(): void

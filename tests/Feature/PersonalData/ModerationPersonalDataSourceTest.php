@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Feature\PersonalData;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
+use App\Domain\Privacy\Enums\RetentionPeriodKey;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Forum\Infrastructure\PersonalData\ModerationPersonalDataSource;
 use Modules\Forum\Tests\Support\SeedsPersonalData;
 use Tests\Support\PersonalData\PersonalDataPerson;
 use Tests\Support\PersonalData\PersonalDataSourceTestCase;
+use Tests\Support\Privacy\FakeRetentionPolicy;
 
 final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
 {
@@ -65,6 +68,46 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertStringNotContainsString('report_resolved', (string) $all);
         $this->assertSame([['action' => 'post_hidden', 'has_reason' => true]], array_map(static fn (array $entry): array => ['action' => $entry['action'], 'has_reason' => $entry['has_reason']], $export->data['about_you']));
         $this->assertSame(['post_edited'], array_column($export->data['done_by_you'], 'action'));
+    }
+
+    public function test_the_copy_says_until_when_each_thing_is_kept(): void
+    {
+        app()->setLocale('es');
+        $this->travelTo('2027-01-15 12:00:00');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $id = $this->accountOf($subject);
+        $others = $this->anAccount()->id;
+        foreach ([['2026-11-01', '2026-11-08', null], ['2026-12-01', '2027-12-01', '2026-12-05'], ['2026-12-10', null, null], ['2027-01-10', '2027-01-20', null]] as [$starts, $ends, $lifted]) {
+            DB::table('forum_suspensions')->insert(['id' => (string) Str::uuid(), 'user_id' => $id, 'reason' => 'Insultos', 'starts_at' => $starts.' 10:00:00', 'ends_at' => $ends === null ? null : $ends.' 10:00:00', 'lifted_at' => $lifted === null ? null : $lifted.' 10:00:00', 'created_at' => $starts.' 10:00:00', 'updated_at' => $starts.' 10:00:00']);
+        }
+        $post = $this->aPlaceOfOthers()->id()->value;
+        DB::table('forum_posts')->where('id', $post)->update(['status' => 'hidden', 'author_id' => $id]);
+        $this->aLogEntry(['subject_user_id' => $id, 'moderator_id' => $others, 'post_id' => $post, 'created_at' => '2026-12-20 10:00:00']);
+        $this->aLogEntry(['subject_user_id' => $id, 'moderator_id' => $others, 'action' => 'post_edited', 'created_at' => '2026-12-21 10:00:00']);
+        $this->aLogEntry(['subject_user_id' => $others, 'moderator_id' => $id, 'action' => 'post_edited', 'created_at' => '2026-12-22 10:00:00']);
+
+        $told = function () use ($subject): array {
+            $data = $this->personalDataSource()->exportFor($subject)->data;
+
+            return array_map(static fn (string $part): array => array_map(static fn (array $thing): array => [$thing['kept'], $thing['kept_until']], $data[$part]), ['suspensions', 'about_you', 'done_by_you']);
+        };
+
+        $this->assertSame([
+            [['until', '2029-11-08'], ['until', '2029-12-05'], ['suspended', null], ['suspended', null]],
+            [['hidden', '2029-12-20'], ['until', '2029-12-21']],
+            [['until', '2029-12-22']],
+        ], $told());
+        $text = (string) json_encode($this->personalDataSource()->exportFor($subject)->records, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('Se guarda hasta el 08/11/2029', $text);
+        $this->assertStringContainsString('Se guarda hasta el 20/12/2029, o más tiempo mientras siga oculto', $text);
+        $this->assertStringContainsString('Se guarda mientras la suspensión siga en vigor, y después 3 años más', $text);
+
+        // Switched off or unreadable: no day is made up
+        foreach (['no_end' => FakeRetentionPolicy::defaults()->disabled(RetentionPeriodKey::InternalLogs), 'unknown' => FakeRetentionPolicy::failing()] as $kept => $policy) {
+            $this->app->instance(RetentionPolicyInterface::class, $policy);
+            $this->assertSame([array_fill(0, 4, [$kept, null]), array_fill(0, 2, [$kept, null]), [[$kept, null]]], $told());
+        }
+        $this->assertStringContainsString('Ahora mismo no se puede saber', (string) json_encode($this->personalDataSource()->exportFor($subject)->records, JSON_UNESCAPED_UNICODE));
     }
 
     public function test_the_log_keeps_what_was_done_without_its_words(): void

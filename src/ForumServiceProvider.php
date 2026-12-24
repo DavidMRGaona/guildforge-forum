@@ -87,6 +87,7 @@ use Modules\Forum\Application\Services\ProfileActivity;
 use Modules\Forum\Application\Usage\ForumUsageCategory;
 use Modules\Forum\Console\Commands\CleanErasedAccountsCommand;
 use Modules\Forum\Console\Commands\IndexPostReferencesCommand;
+use Modules\Forum\Console\Commands\PruneModerationCommand;
 use Modules\Forum\Console\Commands\PurgeDeletedPostsCommand;
 use Modules\Forum\Console\Commands\SyncPublicationDiscussionsCommand;
 use Modules\Forum\Domain\Dice\NumberGenerator;
@@ -333,7 +334,7 @@ final class ForumServiceProvider extends ModuleServiceProvider
             ->by('forum-author-cards:'.self::requesterKey($request)));
 
         if ($this->app->runningInConsole()) {
-            $this->commands([PurgeDeletedPostsCommand::class, CleanErasedAccountsCommand::class, SyncPublicationDiscussionsCommand::class, IndexPostReferencesCommand::class]);
+            $this->commands([PurgeDeletedPostsCommand::class, CleanErasedAccountsCommand::class, PruneModerationCommand::class, SyncPublicationDiscussionsCommand::class, IndexPostReferencesCommand::class]);
         }
 
         // Game tables, campaigns and events get their discussion; each change is checked in the queue
@@ -377,6 +378,8 @@ final class ForumServiceProvider extends ModuleServiceProvider
             $schedule->command('forum:clean-erased-accounts')->dailyAt('04:25')->withoutOverlapping(60);
             // What was published before the module was enabled, or a check that got lost
             $schedule->command('forum:sync-publications')->dailyAt('04:40')->withoutOverlapping(60);
+            // What moderation did longer ago than the site keeps its internal logs (forum#219)
+            $schedule->command('forum:prune-moderation')->dailyAt('04:55')->withoutOverlapping(60);
         });
 
         // The media library learns at once which images a post started or stopped using

@@ -18,7 +18,8 @@ use Modules\Forum\Domain\Enums\ReportReason;
  *
  * Their copy holds the ones they made, never about whom nor what moderation decided. The ones
  * about them are not in it, not even that there are any, and describe() says so: in a small
- * category, knowing that somebody reported may be knowing who.
+ * category, knowing that somebody reported may be knowing who. How long reports are kept is said
+ * there too, in general, so the copy never tells which ones are settled.
  *
  * Erasing deletes the settled ones they made. An open one goes on without them or their words,
  * since the post still waits for moderation. The notes others wrote about their posts go once
@@ -33,6 +34,7 @@ final class ReportsPersonalDataSource extends AccountPersonalDataSource
     public function __construct(
         private readonly ErasedPeople $people,
         private readonly PersonalDataText $text,
+        private readonly ModerationKept $kept,
     ) {}
 
     public function key(): string
@@ -47,15 +49,17 @@ final class ReportsPersonalDataSource extends AccountPersonalDataSource
 
     public function describe(): array
     {
+        $kept = '. '.$this->kept->reports();
+
         return [
             new PersonalDataCategoryDTO(
                 __('forum::personal_data.reports.made'),
-                __('forum::personal_data.reports.made_purpose'),
+                __('forum::personal_data.reports.made_purpose').$kept,
                 PersonalDataLegalBasis::LegitimateInterests,
             ),
             new PersonalDataCategoryDTO(
                 __('forum::personal_data.reports.received'),
-                __('forum::personal_data.reports.received_purpose'),
+                __('forum::personal_data.reports.received_purpose').$kept,
                 PersonalDataLegalBasis::LegitimateInterests,
             ),
         ];

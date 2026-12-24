@@ -81,12 +81,22 @@ return [
         ],
     ],
 
+    'period' => [
+        'days' => '{1} :count día|[2,*] :count días',
+        'years' => '{1} :count año|[2,*] :count años',
+    ],
+
     'reports' => [
         'label' => 'Denuncias del foro',
         'made' => 'Las denuncias que has hecho, con su motivo y tu comentario',
         'made_purpose' => 'Que la moderación revise los mensajes denunciados',
         'received' => 'Las denuncias que otras personas hayan hecho de tus mensajes',
         'received_purpose' => 'Que la moderación revise los mensajes denunciados. No salen en tu copia, ni siquiera si las hay, para proteger a quien denuncia',
+        'kept' => [
+            'until' => 'Una denuncia se guarda hasta que se resuelve, y después :period más',
+            'no_end' => 'Las denuncias se guardan sin fecha de fin',
+            'unknown' => 'Ahora mismo no se puede saber cuánto se guardan las denuncias',
+        ],
         'record' => 'Denuncia que hiciste',
         'fields' => [
             'reason' => 'Motivo',
@@ -109,6 +119,13 @@ return [
         'with_reason' => 'Con un motivo escrito',
         'without_reason' => 'Sin motivo escrito',
         'done_by_you' => 'Lo hiciste tú',
+        'kept' => [
+            'until' => 'Se guarda hasta el :day',
+            'no_end' => 'Se guarda sin fecha de fin',
+            'unknown' => 'Ahora mismo no se puede saber hasta cuándo se guarda',
+            'suspended' => 'Se guarda mientras la suspensión siga en vigor, y después :period más',
+            'hidden' => 'Se guarda hasta el :day, o más tiempo mientras siga oculto',
+        ],
         'records' => [
             'title' => 'Tu título en el foro',
             'suspension' => 'Suspensión en el foro',
@@ -122,6 +139,7 @@ return [
             'starts_at' => 'Desde el',
             'ends_at' => 'Hasta el',
             'lifted_at' => 'Levantada el',
+            'kept' => 'Conservación',
         ],
     ],
 ];

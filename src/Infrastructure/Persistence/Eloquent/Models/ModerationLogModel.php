@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A row of the moderation log, read by the panel. Rows are written only through
- * ModerationLogRepositoryInterface and never changed.
+ * ModerationLogRepositoryInterface. What was done never changes; ModerationPruner deletes them once past
+ * their period (forum#219).
  *
  * @property string $id
  * @property string $action

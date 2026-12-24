@@ -341,7 +341,7 @@ final class ForumModerationPage extends Page implements HasTable
     }
 
     /**
-     * The moderation log, newest first. It is only read here: nothing changes or deletes it.
+     * The moderation log, newest first. It is only read here: old entries go by themselves (ModerationPruner).
      */
     private function historyTable(Table $table): Table
     {

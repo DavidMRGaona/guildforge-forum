@@ -109,6 +109,13 @@ return [
         'with_reason' => 'Con un motivo escrito',
         'without_reason' => 'Sin motivo escrito',
         'done_by_you' => 'Lo hiciste tú',
+        'kept' => [
+            'until' => 'Se guarda hasta el :day',
+            'no_end' => 'Se guarda sin fecha de fin',
+            'unknown' => 'Ahora mismo no se puede saber hasta cuándo se guarda',
+            'suspended' => 'Se guarda mientras la suspensión siga en vigor, y después un tiempo más',
+            'hidden' => 'Se guarda hasta el :day, o más tiempo mientras siga oculto',
+        ],
         'records' => [
             'title' => 'Tu título en el foro',
             'suspension' => 'Suspensión en el foro',
@@ -122,6 +129,7 @@ return [
             'starts_at' => 'Desde el',
             'ends_at' => 'Hasta el',
             'lifted_at' => 'Levantada el',
+            'kept' => 'Conservación',
         ],
     ],
 ];

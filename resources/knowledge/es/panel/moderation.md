@@ -5,7 +5,7 @@ summary: Denuncias, mensajes pendientes de aprobación, suspensiones e historial
 category: content
 audience: panel
 order: 170
-keywords: [moderación del foro, denuncias, denunciar, aprobar, rechazar, pendientes, cuenta nueva, suspender, suspensión, levantar suspensión, historial, registro de moderación, ocultar mensaje, resolver, sin acción, editado, spam, actividad del foro]
+keywords: [plazo de conservación, cuánto se guarda, moderación del foro, denuncias, denunciar, aprobar, rechazar, pendientes, cuenta nueva, suspender, suspensión, levantar suspensión, historial, registro de moderación, ocultar mensaje, resolver, sin acción, editado, spam, actividad del foro]
 related: [forum.site.moderating, forum.panel.categories, forum.panel.permissions, core.panel.message-reports]
 conditions:
   capabilities: [forum.moderates_forum]
@@ -57,9 +57,19 @@ No se puede suspender a la cuenta del foro ni a uno mismo. A quien modera todo e
 
 ## Historial
 
-Todo lo que hace la moderación queda registrado: fijar, cerrar, ocultar, mover, renombrar, borrar, **Mensajes separados**, **Tema unido a otro**, aprobar, rechazar, editar, resolver denuncias, suspender, levantar, y lo que se hace con los personajes de otras personas. Cada fila dice **Cuándo**, **Acción**, **Quién**, **A quién**, el **Tema** y los **Detalles**. Los filtros **Acción** y **Quién** acotan la lista. El historial no se edita ni se borra. Cuando se anonimiza una cuenta, sus filas se quedan con la acción y la fecha, pero sin el motivo. Si los detalles eran un título o un personaje suyo, pone "Textos retirados al anonimizar la cuenta".
+Todo lo que hace la moderación queda registrado: fijar, cerrar, ocultar, mover, renombrar, borrar, **Mensajes separados**, **Tema unido a otro**, aprobar, rechazar, editar, resolver denuncias, suspender, levantar, y lo que se hace con los personajes de otras personas. Cada fila dice **Cuándo**, **Acción**, **Quién**, **A quién**, el **Tema** y los **Detalles**. Los filtros **Acción** y **Quién** acotan la lista. El historial no se edita ni se puede borrar a mano. Cuando se anonimiza una cuenta, sus filas se quedan con la acción y la fecha, pero sin el motivo. Si los detalles eran un título o un personaje suyo, pone "Textos retirados al anonimizar la cuenta".
 
 Vaciar un mensaje para siempre queda como **Mensaje vaciado para siempre**, sin decir qué ponía. Los motivos y los comentarios de denuncias sobre ese mensaje también se quitan. Se hace desde el foro, con el menú **Moderar** del mensaje.
+
+## Cuánto se guarda
+
+El historial, las denuncias resueltas y las suspensiones terminadas se borran solos pasado un tiempo: 3 años, si la administración no ha elegido otro. Es el plazo **Registros internos de la administración**, en **Sistema → Configuración → Privacidad**, y solo lo cambia la administración. Si está desactivado, no se borra nada.
+
+- **Historial**: cuenta desde la fecha de cada fila. Si un mensaje o un tema sigue oculto, la última fila que lo ocultó se queda, aunque tenga más años, para saber quién lo hizo y por qué.
+- **Denuncias**: cuentan desde que se resolvieron. Las abiertas no se borran nunca.
+- **Suspensiones**: cuentan desde que terminaron o se levantaron. Las que siguen en vigor no se borran nunca.
+
+Lo que hizo la moderación sigue igual: un tema oculto, cerrado o movido no vuelve atrás porque se borre su fila, y lo puedes deshacer como siempre.
 
 ## Separar y unir temas
 

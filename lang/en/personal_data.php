@@ -109,6 +109,13 @@ return [
         'with_reason' => 'With a written reason',
         'without_reason' => 'Without a written reason',
         'done_by_you' => 'Done by you',
+        'kept' => [
+            'until' => 'Kept until :day',
+            'no_end' => 'Kept with no end date',
+            'unknown' => 'Until when it is kept cannot be told right now',
+            'suspended' => 'Kept while the suspension is in force, and for some time after',
+            'hidden' => 'Kept until :day, or longer while it stays hidden',
+        ],
         'records' => [
             'title' => 'Your title in the forum',
             'suspension' => 'Forum suspension',
@@ -122,6 +129,7 @@ return [
             'starts_at' => 'From',
             'ends_at' => 'Until',
             'lifted_at' => 'Lifted on',
+            'kept' => 'Retention',
         ],
     ],
 ];

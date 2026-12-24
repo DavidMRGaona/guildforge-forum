@@ -37,6 +37,14 @@ final class SuspensionModel extends Model
      */
     protected $fillable = ['id', 'user_id', 'suspended_by', 'reason', 'starts_at', 'ends_at', 'lifted_at', 'lifted_by'];
 
+    /** When it ended, by itself or lifted, whichever came first; null while it is in force */
+    public function endedAt(CarbonImmutable $now): ?CarbonImmutable
+    {
+        $ends = array_filter([$this->lifted_at, $this->ends_at], static fn (?CarbonImmutable $at): bool => $at instanceof CarbonImmutable && $at <= $now);
+
+        return $ends === [] ? null : min($ends);
+    }
+
     /**
      * @return BelongsTo<UserModel, $this>
      */

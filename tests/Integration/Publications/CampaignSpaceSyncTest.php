@@ -297,9 +297,11 @@ final class CampaignSpaceSyncTest extends ModuleTestCase
         try {
             $this->sync();
             $this->fail('The check should fail so the job is retried.');
-        } catch (RuntimeException) {
-            unset(FakePublicationSource::$failing[FakeCampaignSource::TYPE]);
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Publication source unavailable', $exception->getMessage());
         }
+
+        unset(FakePublicationSource::$failing[FakeCampaignSource::TYPE]);
 
         $this->assertFalse($this->space()->isReadOnly());
     }

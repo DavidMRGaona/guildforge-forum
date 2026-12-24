@@ -236,7 +236,8 @@ final class ForumWriterTest extends ModuleTestCase
         try {
             $this->aReply($discussion, '2026-11-10 18:10:00');
             $this->fail('The write did not fail.');
-        } catch (RuntimeException) {
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Counters failed', $exception->getMessage());
         }
 
         $this->assertSame(1, DB::table('forum_posts')->count());

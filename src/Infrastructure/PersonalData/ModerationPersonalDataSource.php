@@ -15,6 +15,7 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\SuspensionModel;
@@ -24,8 +25,9 @@ use Modules\Forum\Infrastructure\Services\ModerationPruner;
  * What moderation decided about the person: their suspensions, their title and the moderation log.
  * And, for whoever moderated, what they did, never to whom.
  *
- * Their copy holds the reasons they were told (a suspension's). Of the rest of the log, what was done
- * and when, and whether a reason was written, never the reason: it may name who reported. That their
+ * Their copy holds the reasons they were told: a suspension's, and the ones written for them to read
+ * (forum#222). Of the rest of the log, what was done and when, and whether a reason was written, never the
+ * reason: it may name who reported. That their
  * posts were reported is left out too (ReportsPersonalDataSource says so).
  *
  * Erasing deletes the title and takes away the words, not the facts: what was done, when and to which
@@ -166,11 +168,14 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             ->where(static fn (EloquentBuilder $theirs): EloquentBuilder => $theirs->where('subject_user_id', $userId)->orWhere('moderator_id', $userId))
             ->where(ModerationPruner::explainsWhatIsHidden(...))
             ->pluck('id', 'id');
-        foreach ($entries()->where('subject_user_id', $userId)->where('action', '!=', ModerationAction::ReportResolved->value)->get(['id', 'action', 'reason', 'created_at']) as $entry) {
+        foreach ($entries()->where('subject_user_id', $userId)->where('action', '!=', ModerationAction::ReportResolved->value)->get(['id', 'action', 'reason', 'details', 'created_at']) as $entry) {
             $hasReason = $entry->reason !== null;
+            $told = ($entry->details[ModerationLogEntry::FOR_AUTHOR] ?? false) === true ? $entry->reason : null;
             $kept = $this->kept->since($entry->created_at, $period, $still->has($entry->id) ? ModerationKept::HIDDEN : null);
-            $data['about_you'][] = ['action' => $entry->action, 'at' => $this->text->iso($entry->created_at), 'has_reason' => $hasReason, 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
-            PersonalDataText::add($about, $this->happened($entry->action, $this->text->when($entry->created_at)), __('forum::personal_data.moderation.'.($hasReason ? 'with_reason' : 'without_reason')).'. '.$kept['text']);
+            $data['about_you'][] = ['action' => $entry->action, 'at' => $this->text->iso($entry->created_at), 'has_reason' => $hasReason, 'reason' => $told, 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
+            PersonalDataText::add($about, $this->happened($entry->action, $this->text->when($entry->created_at)), ($told === null
+                ? __('forum::personal_data.moderation.'.($hasReason ? 'with_reason' : 'without_reason'))
+                : __('forum::personal_data.moderation.told_reason', ['reason' => rtrim($told, '.')])).'. '.$kept['text']);
         }
         foreach ($entries()->where('moderator_id', $userId)->get(['id', 'action', 'created_at']) as $entry) {
             $kept = $this->kept->since($entry->created_at, $period, $still->has($entry->id) ? ModerationKept::HIDDEN : null);

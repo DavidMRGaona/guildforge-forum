@@ -112,6 +112,7 @@ const dialog = computed(() => {
         confirmLabel: action === null ? '' : t(`forum.moderation.discussion.${action}`),
         danger: action === 'delete',
         askReason: action !== 'rename',
+        reasonReaders: action === 'hide' || action === 'delete' ? ('discussion' as const) : null,
         askTitle: action === 'rename',
         moveTargets: action === 'move' ? props.moderation.moveTargets : [],
         confirmation:
@@ -227,6 +228,7 @@ async function run(action: Action, fields: ModerationDialogFields): Promise<void
             :confirm-label="dialog.confirmLabel"
             :danger="dialog.danger"
             :ask-reason="dialog.askReason"
+            :reason-readers="dialog.reasonReaders"
             :reason-max="moderation.limits.reasonMax"
             :ask-title="dialog.askTitle"
             :initial-title="openedTitle"

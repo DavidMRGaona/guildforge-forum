@@ -214,6 +214,13 @@ export default {
             awaitingApproval:
                 'This discussion is waiting for the moderators to approve its first post. Until then only you and the moderators can see it.',
             awaitingReplies: 'The discussion will take replies once the moderators approve it.',
+            usualReasons: {
+                disrespect: 'It is disrespectful to other people.',
+                spam: 'It is advertising or spam.',
+                off_topic: 'It has nothing to do with the discussion or its category.',
+                personal_data: 'It contains personal data of somebody else.',
+                duplicate: 'It is repeated.',
+            },
             fields: {
                 title: 'New title',
                 titleHelp: 'Between {min} and {max} characters.',
@@ -221,6 +228,16 @@ export default {
                 categoryPlaceholder: 'Choose a category',
                 reason: 'Reason (optional)',
                 reasonHelp: 'It stays in the moderation log.',
+                authorReason: 'Reason',
+                usualReason: 'Usual reason',
+                usualReasonPlaceholder: 'Choose one or write your own',
+                reasonReaders: {
+                    post: 'Whoever wrote the post will read it, in a notice and by mail. They are not told who decided it or who reported it. Do not name them here.',
+                    discussion:
+                        'Whoever started the discussion and everybody who wrote in it will read it, in a notice and by mail. They are not told who decided it. Do not name anybody here.',
+                    emptied:
+                        'Whoever wrote the post will read it, in a notice and by mail. Do not repeat the data you are taking away, or say who asked for it.',
+                },
                 splitTitle: 'Title of the new discussion',
                 splitCategory: 'Category of the new discussion',
                 mergeTarget: 'Discussion to join',
@@ -278,8 +295,7 @@ export default {
                 menu: 'Moderate',
                 hide: 'Hide',
                 hideTitle: 'Hide the post',
-                hideMessage:
-                    'It will read "Post hidden by the moderators". Its author will see the reason.',
+                hideMessage: 'It will read "Post hidden by the moderators".',
                 hiddenReason: 'Reason: {reason}',
                 show: 'Show',
                 approve: 'Approve',

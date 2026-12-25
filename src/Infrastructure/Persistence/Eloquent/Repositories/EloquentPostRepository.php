@@ -232,6 +232,19 @@ final readonly class EloquentPostRepository implements PostRepositoryInterface
             ->all());
     }
 
+    public function authorsIn(DiscussionId $discussionId, PostStatus ...$statuses): array
+    {
+        $authors = PostModel::query()
+            ->where('discussion_id', $discussionId->value)
+            ->whereIn('status', array_column($statuses, 'value'))
+            ->whereNotNull('author_id')
+            ->distinct()
+            ->pluck('author_id')
+            ->all();
+
+        return array_values(array_map(strtolower(...), array_filter($authors, is_string(...))));
+    }
+
     public function countPublishedBy(string $authorId, int $limit): int
     {
         if ($limit < 1) {

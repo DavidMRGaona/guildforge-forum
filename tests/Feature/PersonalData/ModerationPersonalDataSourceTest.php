@@ -70,6 +70,21 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertSame(['post_edited'], array_column($export->data['done_by_you'], 'action'));
     }
 
+    public function test_the_copy_has_the_reasons_written_for_the_person_to_read(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $id = $this->accountOf($subject);
+        $this->aLogEntry(['subject_user_id' => $id, 'reason' => 'Está repetido.', 'details' => json_encode(['for_author' => true])]);
+        $this->aLogEntry(['subject_user_id' => $id, 'reason' => 'Lo denunció Luis']);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertEqualsCanonicalizing(['Está repetido.', null], array_column($export->data['about_you'], 'reason'));
+        $this->assertStringContainsString('Motivo: Está repetido.', (string) json_encode($export->records, JSON_UNESCAPED_UNICODE));
+        $this->assertStringNotContainsString('Luis', (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE));
+    }
+
     public function test_the_copy_says_until_when_each_thing_is_kept(): void
     {
         app()->setLocale('es');

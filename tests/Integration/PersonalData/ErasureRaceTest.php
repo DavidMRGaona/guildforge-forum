@@ -187,7 +187,7 @@ final class ErasureRaceTest extends ModuleTestCase
         $discussion = [
             'pin' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->pin($by, $d),
             'close' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->close($by, $d),
-            'delete' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->delete($by, $d),
+            'delete' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->delete($by, $d, 'Spam'),
             'split' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->split($by, $d, [2], 'Aparte', $m->moderated($by, $d)->categoryId()),
             'merge it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $d, $other),
             'merge into it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $other, $d),
@@ -197,11 +197,11 @@ final class ErasureRaceTest extends ModuleTestCase
         }
 
         $post = [
-            'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->hidePost($by, $p)],
+            'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->hidePost($by, $p, 'Spam')],
             'show a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->showPost($by, $p)],
-            'empty a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->emptyPost($by, $p)],
+            'empty a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->emptyPost($by, $p, 'Spam')],
             'approve a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->approve($by, $p)],
-            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->reject($by, $p)],
+            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->reject($by, $p, 'Spam')],
             'settle reports' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->settleReports($by, $p, ReportResolution::NoAction)],
         ];
         foreach ($post as $name => [$status, $act]) {

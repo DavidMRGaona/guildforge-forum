@@ -71,7 +71,7 @@ final class ModerationController extends Controller
                 'unpin' => $this->moderation->unpin($user, $id),
                 'close' => $this->moderation->close($user, $id, $reason),
                 'reopen' => $this->moderation->reopen($user, $id),
-                'hide' => $this->moderation->hide($user, $id, $reason),
+                'hide' => $this->moderation->hide($user, $id, (string) $reason),
                 'show' => $this->moderation->show($user, $id),
                 'rename' => $this->moderation->rename($user, $id, (string) $this->text($input, 'title'), $this->text($input, 'from')),
                 'move' => $this->moderation->move($user, $id, CategoryId::fromString((string) $this->text($input, 'category')), $reason),
@@ -95,7 +95,7 @@ final class ModerationController extends Controller
             $id = DiscussionId::fromString($discussion);
             $category = $this->categories->find($this->moderation->moderated($user, $id)->categoryId());
 
-            $this->moderation->delete($user, $id, $this->text($input, 'reason'));
+            $this->moderation->delete($user, $id, (string) $this->text($input, 'reason'));
 
             return response()->json(['url' => $category instanceof Category ? $this->urls->category($category) : $this->urls->index()]);
         }));
@@ -224,16 +224,16 @@ final class ModerationController extends Controller
             $reason = $this->text($input, 'reason');
 
             if ($input['action'] === 'reject') {
-                $this->moderation->reject($user, $id, $reason);
+                $this->moderation->reject($user, $id, (string) $reason);
 
                 return response()->json(['removed' => true]);
             }
 
             $changed = match ($input['action']) {
-                'hide' => $this->moderation->hidePost($user, $id, $reason),
+                'hide' => $this->moderation->hidePost($user, $id, (string) $reason),
                 'show' => $this->moderation->showPost($user, $id),
                 'approve' => $this->moderation->approve($user, $id),
-                'empty' => $this->moderation->emptyPost($user, $id),
+                'empty' => $this->moderation->emptyPost($user, $id, (string) $reason),
                 default => abort(422),
             };
 

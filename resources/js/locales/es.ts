@@ -216,6 +216,13 @@ export default {
             awaitingApproval:
                 'Este tema espera a que la moderación apruebe su primer mensaje. Hasta entonces solo lo veis tú y la moderación.',
             awaitingReplies: 'El tema admitirá respuestas cuando la moderación lo apruebe.',
+            usualReasons: {
+                disrespect: 'Falta al respeto a otras personas.',
+                spam: 'Es publicidad o spam.',
+                off_topic: 'No tiene que ver con el tema o con su categoría.',
+                personal_data: 'Contiene datos personales de otra persona.',
+                duplicate: 'Está repetido.',
+            },
             fields: {
                 title: 'Nuevo título',
                 titleHelp: 'Entre {min} y {max} caracteres.',
@@ -223,6 +230,16 @@ export default {
                 categoryPlaceholder: 'Elige una categoría',
                 reason: 'Motivo (opcional)',
                 reasonHelp: 'Queda en el historial de moderación.',
+                authorReason: 'Motivo',
+                usualReason: 'Motivo habitual',
+                usualReasonPlaceholder: 'Elige uno o escribe el tuyo',
+                reasonReaders: {
+                    post: 'Lo leerá quien escribió el mensaje, en un aviso y por correo. No se le dice quién lo ha decidido ni quién lo ha denunciado. No los nombres aquí.',
+                    discussion:
+                        'Lo leerán, en un aviso y por correo, quien abrió el tema y quienes han escrito en él. No se les dice quién lo ha decidido. No nombres a nadie aquí.',
+                    emptied:
+                        'Lo leerá quien escribió el mensaje, en un aviso y por correo. No repitas aquí los datos que estás quitando ni digas quién lo ha pedido.',
+                },
                 splitTitle: 'Título del tema nuevo',
                 splitCategory: 'Categoría del tema nuevo',
                 mergeTarget: 'Tema destino',
@@ -279,8 +296,7 @@ export default {
                 menu: 'Moderar',
                 hide: 'Ocultar',
                 hideTitle: 'Ocultar el mensaje',
-                hideMessage:
-                    'En su lugar quedará "Mensaje oculto por la moderación". Su autor verá el motivo.',
+                hideMessage: 'En su lugar quedará "Mensaje oculto por la moderación".',
                 hiddenReason: 'Motivo: {reason}',
                 show: 'Mostrar',
                 approve: 'Aprobar',

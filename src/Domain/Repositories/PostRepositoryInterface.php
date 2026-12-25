@@ -6,6 +6,7 @@ namespace Modules\Forum\Domain\Repositories;
 
 use DateTimeImmutable;
 use Modules\Forum\Domain\Entities\Post;
+use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Domain\Exceptions\PostNotFoundException;
 use Modules\Forum\Domain\ValueObjects\DiscussionId;
 use Modules\Forum\Domain\ValueObjects\PostId;
@@ -111,6 +112,13 @@ interface PostRepositoryInterface
      * @return list<Post>
      */
     public function pendingIn(DiscussionId $discussionId): array;
+
+    /**
+     * The accounts that wrote posts of the discussion with any of the statuses, each once.
+     *
+     * @return list<string>
+     */
+    public function authorsIn(DiscussionId $discussionId, PostStatus ...$statuses): array;
 
     /**
      * Posts their authors deleted before the given time whose content is still kept, oldest

@@ -28,9 +28,9 @@ final readonly class ModerationLogger
     /**
      * @param  array<string, string|int|bool|null>  $details
      */
-    public function record(ModerationAction $action, Authenticatable $moderator, Discussion $discussion, ?Post $post = null, ?string $reason = null, array $details = []): void
+    public function record(ModerationAction $action, Authenticatable $moderator, Discussion $discussion, ?Post $post = null, ?string $reason = null, array $details = []): ModerationLogEntry
     {
-        $this->log->record(new ModerationLogEntry(
+        $entry = new ModerationLogEntry(
             id: (string) Str::uuid7(),
             action: $action,
             moderatorId: ForumBrowser::accountId($moderator),
@@ -43,10 +43,14 @@ final readonly class ModerationLogger
                 'discussion_title' => $discussion->title()->value,
                 'discussion_number' => $discussion->number(),
                 'post_number' => $post?->number()?->value,
+                ...($action->takesAway() ? [ModerationLogEntry::FOR_AUTHOR => true] : []),
                 ...$details,
             ],
             at: CarbonImmutable::now(),
-        ));
+        );
+        $this->log->record($entry);
+
+        return $entry;
     }
 
     /** Takes away the reasons written about a post emptied for good */

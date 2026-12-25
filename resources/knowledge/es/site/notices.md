@@ -5,7 +5,7 @@ summary: Qué te avisa el foro, por la campana y por correo, cómo elegirlo y c�
 category: community
 audience: site
 order: 60
-keywords: [avisos, notificaciones, correo, correos, campana, respuestas, menciones, citas, me gusta, temas nuevos, silenciar, silencio, resumen diario, dejar de recibir, demasiados correos, seguir, no me llegan]
+keywords: [motivo, mensaje oculto, mensaje borrado, revisar una decisión, avisos, notificaciones, correo, correos, campana, respuestas, menciones, citas, me gusta, temas nuevos, silenciar, silencio, resumen diario, dejar de recibir, demasiados correos, seguir, no me llegan]
 related: [forum.site.overview, forum.site.writing, core.site.private-messages, core.account.mail-preferences, core.account.site-notifications]
 conditions:
   capabilities: [forum.visible]
@@ -27,7 +27,11 @@ Los avisos de los **Mensajes privados** no son del foro: están en la sección *
 
 [[action:profile.show?tab=mail|Elegir mis avisos]]
 
-Además hay avisos de moderación sobre tu propia cuenta: cuando se aprueba un mensaje o un tema tuyo que esperaba revisión (opcional), y cuando te suspenden o te levantan una suspensión. El de suspensión es obligatorio, porque te explica una restricción de tu cuenta.
+Además hay avisos de moderación sobre tu propia cuenta: cuando se aprueba un mensaje o un tema tuyo que esperaba revisión (opcional), y las **Decisiones de la moderación del foro**, que son obligatorias:
+
+- Cuando te suspenden o te levantan una suspensión.
+- Cuando la moderación oculta, borra o rechaza un mensaje o un tema tuyo, o un tema en el que habías escrito. El aviso dice el motivo y cómo pedir que se revise. No dice quién lo ha decidido ni quién lo ha denunciado.
+- Cuando algo que se había ocultado vuelve a verse.
 
 ## Silenciar un tema
 

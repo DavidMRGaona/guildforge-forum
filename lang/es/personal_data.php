@@ -116,6 +116,7 @@ return [
         'no_end' => 'Sin fecha de fin',
         'happened' => ':action, el :date',
         'other_action' => 'Otra acción',
+        'told_reason' => 'Motivo: :reason',
         'with_reason' => 'Con un motivo escrito',
         'without_reason' => 'Sin motivo escrito',
         'done_by_you' => 'Lo hiciste tú',

@@ -11,7 +11,7 @@ use Modules\Forum\Application\Services\ForumVisibility;
 /**
  * The forum's mail categories, in the «Foro» section of the profile. Their keys are stored with
  * each person's choice, so they never change. Every one also shows notices on the site; likes
- * only there. Suspensions are the only mandatory one: whoever is suspended must be told why.
+ * only there. What moderation decides about the person is the only mandatory one: they must be told why.
  */
 final class ForumMailCategories
 {
@@ -30,7 +30,10 @@ final class ForumMailCategories
     /** Moderation published a post or discussion of the person that was waiting for approval */
     public const string APPROVALS = 'forum.approvals';
 
-    /** The person was suspended in the forum: always sent, never held for a digest */
+    /**
+     * What moderation decided about the person: a suspension, or something they wrote that was hidden,
+     * deleted or rejected. Always sent, never held for a digest. The key is stored, so it keeps its name
+     */
     public const string SUSPENSIONS = 'forum.suspensions';
 
     /** For whoever moderates: someone reported a post */

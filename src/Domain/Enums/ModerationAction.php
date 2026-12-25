@@ -36,4 +36,24 @@ enum ModerationAction: string
     case CharacterRetired = 'character_retired';
     case CharacterRestored = 'character_restored';
     case CharacterDeleted = 'character_deleted';
+
+    /**
+     * Whether it takes away something somebody wrote: it needs a reason, which its author reads (forum#222).
+     */
+    public function takesAway(): bool
+    {
+        return in_array($this, [self::DiscussionHidden, self::DiscussionDeleted, self::PostHidden, self::PostRejected, self::PostEmptied], true);
+    }
+
+    /**
+     * What it undoes, when that was something its author was told.
+     */
+    public function undoes(): ?self
+    {
+        return match ($this) {
+            self::DiscussionShown => self::DiscussionHidden,
+            self::PostShown => self::PostHidden,
+            default => null,
+        };
+    }
 }

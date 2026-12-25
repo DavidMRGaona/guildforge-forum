@@ -116,6 +116,7 @@ return [
         'no_end' => 'No end date',
         'happened' => ':action, on :date',
         'other_action' => 'Another action',
+        'told_reason' => 'Reason: :reason',
         'with_reason' => 'With a written reason',
         'without_reason' => 'Without a written reason',
         'done_by_you' => 'Done by you',

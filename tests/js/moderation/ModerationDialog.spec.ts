@@ -61,6 +61,44 @@ describe('ModerationDialog', () => {
         expect(wrapper.emitted('confirm')).toEqual([[{ reason: 'Spam', title: '', category: '' }]]);
     });
 
+    it('needs a reason when whoever wrote what goes will read it, and says who', async () => {
+        const wrapper = await opened({ reasonReaders: 'discussion', reasonMax: 500 });
+        const submit = field('moderation-submit');
+        const reason = field('moderation-reason');
+
+        expect(document.body.textContent).toContain('quien abrió el tema y quienes han escrito');
+        expect(document.body.textContent).not.toContain('Motivo (opcional)');
+        expect(submit.disabled).toBe(true);
+
+        reason.value = '   ';
+        reason.dispatchEvent(new Event('input'));
+        await nextTick();
+        expect(submit.disabled).toBe(true);
+
+        const usual = wrapper.findComponent(FormSelect);
+        usual.vm.$emit('update:modelValue', 'Es publicidad o spam.');
+        await nextTick();
+        expect(reason.value).toBe('Es publicidad o spam.');
+        expect(submit.disabled).toBe(false);
+
+        // Another usual one takes its place; words of one's own are never lost
+        usual.vm.$emit('update:modelValue', 'Está repetido.');
+        await nextTick();
+        expect(reason.value).toBe('Está repetido.');
+        reason.value = 'Mira el tema 12.';
+        reason.dispatchEvent(new Event('input'));
+        usual.vm.$emit('update:modelValue', 'Es publicidad o spam.');
+        await nextTick();
+        expect(reason.value).toBe('Es publicidad o spam. Mira el tema 12.');
+    });
+
+    it('asks for no usual reason when it only stays in the log', async () => {
+        const wrapper = await opened({ askReason: true });
+
+        expect(wrapper.findComponent(FormSelect).exists()).toBe(false);
+        expect(field('moderation-submit').disabled).toBe(false);
+    });
+
     it('asks for a title within bounds when renaming', async () => {
         const wrapper = await opened({
             askTitle: true,

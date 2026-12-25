@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Forum\Application\Services;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -12,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
+use Modules\Forum\Application\DTOs\ModerationDecisionDTO;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\ModerationLogEntry;
@@ -47,6 +50,8 @@ use Modules\Forum\Domain\ValueObjects\PostId;
  * always with the discussion as it is once held: its author may have been erased since it was read.
  * The accounts it is about are held before anything else (aboutDiscussions(), aboutPost()).
  * What moderation does is marked as theirs (a close, a title), so the forum never undoes it.
+ * What takes something away (hiding, deleting, rejecting, emptying) needs a reason, which whoever
+ * wrote it is told after the commit (ModerationAnnouncer, forum#222).
  * Acting on something already in that state (closing a closed discussion, showing a shown
  * post) throws the domain's InvalidDiscussionException or InvalidPostException.
  */
@@ -66,6 +71,8 @@ final readonly class ForumModeration
         private RedirectRepositoryInterface $redirects,
         private ImpersonationContextInterface $impersonation,
         private AccountHoldsInterface $accounts,
+        private ModerationAnnouncer $authors,
+        private NoticesNamingPeopleInterface $notices,
     ) {}
 
     /** Times an action is tried when it meets another one that holds what it needs (a deadlock) */
@@ -118,7 +125,7 @@ final readonly class ForumModeration
      * @throws DiscussionNotFoundException
      * @throws ForumActionDeniedException
      */
-    public function hide(Authenticatable $moderator, DiscussionId $id, ?string $reason = null): Discussion
+    public function hide(Authenticatable $moderator, DiscussionId $id, string $reason): Discussion
     {
         return $this->change($moderator, $id, ModerationAction::DiscussionHidden, static fn (Discussion $discussion) => $discussion->hide(), $reason);
     }
@@ -384,20 +391,22 @@ final readonly class ForumModeration
      *
      * @throws DiscussionNotFoundException
      * @throws ForumActionDeniedException unless the person moderates the whole forum
+     * @throws ModerationRefusedException without a reason, or for one too long
      */
-    public function delete(Authenticatable $moderator, DiscussionId $id, ?string $reason = null): void
+    public function delete(Authenticatable $moderator, DiscussionId $id, string $reason): void
     {
         $discussion = $this->moderated($moderator, $id);
         if (! $this->canDelete($moderator, $discussion)) {
             throw ForumActionDeniedException::because('delete a discussion');
         }
 
-        $this->checkedReason($reason);
+        $reason = $this->requiredReason($reason);
         $posts = count($this->posts->inDiscussion($discussion->id()));
 
         $this->aboutDiscussions([$id], function () use ($moderator, $id, $reason, $posts): void {
+            $writers = $this->authors->writersIn($id);
             $deleted = $this->writer->deleteDiscussion($id);
-            $this->logger->record(ModerationAction::DiscussionDeleted, $moderator, $deleted, reason: $reason, details: ['posts' => $posts]);
+            $this->authors->announce($this->logger->record(ModerationAction::DiscussionDeleted, $moderator, $deleted, reason: $reason, details: ['posts' => $posts]), $writers);
         });
     }
 
@@ -407,13 +416,12 @@ final readonly class ForumModeration
      * @throws PostNotFoundException
      * @throws ForumActionDeniedException
      * @throws InvalidPostException unless it is visible
-     * @throws ModerationRefusedException for a reason too long
+     * @throws ModerationRefusedException without a reason, or for one too long
      */
-    public function hidePost(Authenticatable $moderator, PostId $id, ?string $reason = null): Post
+    public function hidePost(Authenticatable $moderator, PostId $id, string $reason): Post
     {
-        if ($reason !== null && mb_strlen(trim($reason)) > Post::MAX_HIDDEN_REASON_LENGTH) {
-            throw ModerationRefusedException::reasonTooLong(Post::MAX_HIDDEN_REASON_LENGTH);
-        }
+        $this->moderatedPost($moderator, $id);
+        $reason = $this->requiredReason($reason, Post::MAX_HIDDEN_REASON_LENGTH);
 
         return $this->aboutPost($id, function () use ($moderator, $id, $reason): Post {
             $hidden = $this->changePost($moderator, $id, ModerationAction::PostHidden, static fn (Post $post) => $post->hide($reason), $reason);
@@ -445,15 +453,16 @@ final readonly class ForumModeration
     /**
      * Empties a post for good (forum#184): what somebody asks for when a post holds their personal
      * data, whoever wrote it. The log says it was done, never what it said, and its open reports
-     * are settled. What was written about it goes too, since it often repeats it: the notes of its
-     * reports, and the reasons in the log. What was done, when and by whom stays.
+     * are settled. What was written about it before goes too, since it often repeats it: the notes of its
+     * reports, the reasons in the log and the notices that told one. What was done, when and by whom stays,
+     * with the reason given now, which its author reads.
      *
      * @throws PostNotFoundException
      * @throws ForumActionDeniedException unless the person moderates the whole forum
      * @throws InvalidPostException while it awaits approval, or once it is empty
-     * @throws ModerationRefusedException while impersonating, even when nothing would be saved
+     * @throws ModerationRefusedException while impersonating, even when nothing would be saved, and without a reason or for one too long
      */
-    public function emptyPost(Authenticatable $moderator, PostId $id): Post
+    public function emptyPost(Authenticatable $moderator, PostId $id, string $reason): Post
     {
         [, $discussion] = $this->moderatedPost($moderator, $id);
         if (! $this->canEmptyPosts($moderator, $discussion)) {
@@ -462,13 +471,15 @@ final readonly class ForumModeration
         if ($this->impersonation->isActive()) {
             throw ModerationRefusedException::impersonating();
         }
+        $reason = $this->requiredReason($reason);
 
-        $emptied = $this->aboutPost($id, function () use ($moderator, $id): Post {
+        $emptied = $this->aboutPost($id, function () use ($moderator, $id, $reason): Post {
             $emptied = $this->writer->emptyPost($id, CarbonImmutable::now());
-            $this->logger->record(ModerationAction::PostEmptied, $moderator, $this->discussions->findOrFail($emptied->discussionId()), $emptied);
             $this->settleReports($moderator, $id, ReportResolution::Hidden);
             $this->reports->forgetNotesOf($id);
             $this->logger->forgetReasonsOf($id);
+            $this->notices->forget([PersonReference::of(ModerationDecisionDTO::POST, $id->value)]);
+            $this->authors->announce($this->logger->record(ModerationAction::PostEmptied, $moderator, $this->discussions->findOrFail($emptied->discussionId()), $emptied, $reason));
 
             return $emptied;
         });
@@ -559,15 +570,16 @@ final readonly class ForumModeration
      * @throws PostNotFoundException
      * @throws ForumActionDeniedException
      * @throws InvalidPostException unless it awaits approval
+     * @throws ModerationRefusedException without a reason, or for one too long
      */
-    public function reject(Authenticatable $moderator, PostId $id, ?string $reason = null): void
+    public function reject(Authenticatable $moderator, PostId $id, string $reason): void
     {
         [$post, $discussion] = $this->moderatedPost($moderator, $id);
         if ($post->status() !== PostStatus::Pending) {
             throw InvalidPostException::notPending($id->value);
         }
 
-        $this->checkedReason($reason);
+        $reason = $this->requiredReason($reason);
 
         $this->aboutPost($id, function () use ($moderator, $post, $discussion, $reason): void {
             if ($discussion->isAwaitingApproval()) {
@@ -577,7 +589,7 @@ final readonly class ForumModeration
                 $current = $this->discussions->findOrFail($discussion->id());
             }
 
-            $this->logger->record(ModerationAction::PostRejected, $moderator, $current, $post, $reason, ['whole_discussion' => $discussion->isAwaitingApproval()]);
+            $this->authors->announce($this->logger->record(ModerationAction::PostRejected, $moderator, $current, $post, $reason, ['whole_discussion' => $discussion->isAwaitingApproval()]));
         });
     }
 
@@ -692,11 +704,14 @@ final readonly class ForumModeration
             throw ModerationRefusedException::awaitingApproval($id->value);
         }
 
+        $reason = $action->takesAway() ? $this->requiredReason($reason) : $reason;
         $this->checkedReason($reason);
 
         return $this->aboutDiscussions([$id], function () use ($moderator, $id, $action, $apply, $reason, $details, $moveTo): Discussion {
             $changed = $this->writer->changeDiscussion($id, $apply(...), $moveTo);
-            $this->logger->record($action, $moderator, $changed, reason: $reason, details: $details instanceof Closure ? $details() : $details);
+            $entry = $this->logger->record($action, $moderator, $changed, reason: $reason, details: $details instanceof Closure ? $details() : $details);
+            // Only hiding it or showing it again is about what others wrote in it
+            $this->authors->announce($entry, $action->takesAway() || $action->undoes() instanceof ModerationAction ? $this->authors->writersIn($id) : []);
 
             return $changed;
         });
@@ -715,7 +730,7 @@ final readonly class ForumModeration
         return $this->aboutPost($id, function () use ($moderator, $id, $action, $apply, $reason): Post {
             $changed = $this->writer->changePost($id, $apply(...));
             // Read again: the writer still holds it, so this is the title that stays (forum#184)
-            $this->logger->record($action, $moderator, $this->discussions->findOrFail($changed->discussionId()), $changed, $reason);
+            $this->authors->announce($this->logger->record($action, $moderator, $this->discussions->findOrFail($changed->discussionId()), $changed, $reason));
 
             return $changed;
         });
@@ -791,6 +806,24 @@ final readonly class ForumModeration
     private function isMoveTarget(Authenticatable $moderator, Category $category): bool
     {
         return ! $category->isSystem() && $this->policy->isAvailable($category) && $this->policy->canModerate($moderator, $category);
+    }
+
+    /**
+     * The reason without the blanks around it, invisible characters included: whoever wrote what goes reads it.
+     *
+     * @throws ModerationRefusedException without one, or for one too long
+     */
+    private function requiredReason(?string $reason, int $max = ModerationLogEntry::MAX_REASON_LENGTH): string
+    {
+        $reason = (string) preg_replace('/^[\s\p{Z}\p{C}]+|[\s\p{Z}\p{C}]+$/u', '', (string) $reason);
+        if ($reason === '') {
+            throw ModerationRefusedException::reasonRequired();
+        }
+        if (mb_strlen($reason) > $max) {
+            throw ModerationRefusedException::reasonTooLong($max);
+        }
+
+        return $reason;
     }
 
     /**

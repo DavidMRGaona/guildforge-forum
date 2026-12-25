@@ -255,10 +255,10 @@ final class ForumSearchPageTest extends ModuleTestCase
         $reply = $this->aReply($discussion, '2026-11-10 18:10:00', text: 'Inscripciones del torneo');
         $this->get('/foro/buscar?q=torneo')->assertInertia(fn (Assert $page) => $page->where('results.total', 2));
 
-        app(ForumModeration::class)->hidePost($moderator, $reply->id());
+        app(ForumModeration::class)->hidePost($moderator, $reply->id(), 'Spam');
         $this->get('/foro/buscar?q=torneo')->assertInertia(fn (Assert $page) => $page->where('results.total', 1));
 
-        app(ForumModeration::class)->hide($moderator, $discussion->id());
+        app(ForumModeration::class)->hide($moderator, $discussion->id(), 'Spam');
         $this->get('/foro/buscar?q=torneo')->assertInertia(fn (Assert $page) => $page->where('results.total', 0));
     }
 

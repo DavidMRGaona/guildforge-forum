@@ -215,7 +215,7 @@ final class ForumActivityRulesTest extends ModuleTestCase
         [$discussion, $opening] = $this->aDiscussion($this->general, authorId: $this->anaId());
 
         $this->fakeActivity();
-        app(ForumModeration::class)->hidePost($this->moderator, $opening->id());
+        app(ForumModeration::class)->hidePost($this->moderator, $opening->id(), 'Spam');
 
         $this->assertPublished(self::DISCUSSION, $discussion->id()->value);
         $this->assertSame([], $this->discussionFacts($discussion));
@@ -263,7 +263,7 @@ final class ForumActivityRulesTest extends ModuleTestCase
         $reply = $this->replyBy($discussion, $this->anaId(), '2026-11-11 09:30:00');
 
         $this->fakeActivity();
-        app(ForumModeration::class)->delete($this->moderator, $discussion->id());
+        app(ForumModeration::class)->delete($this->moderator, $discussion->id(), 'Spam');
 
         $this->assertPublished(self::DISCUSSION, $discussion->id()->value);
         $this->assertPublished(self::POST, $opening->id()->value);
@@ -470,7 +470,7 @@ final class ForumActivityRulesTest extends ModuleTestCase
         $this->assertSame('Partida del sábado', $topic->title);
         $this->assertStringStartsWith('/', (string) $topic->url);
 
-        app(ForumModeration::class)->hidePost($this->moderator, $reply->id());
+        app(ForumModeration::class)->hidePost($this->moderator, $reply->id(), 'Spam');
         $this->assertSame([], app(PostActivitySource::class)->describe([$reply->id()->value], $this->ana));
     }
 

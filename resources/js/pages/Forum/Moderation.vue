@@ -248,7 +248,7 @@ async function confirm(fields: ModerationDialogFields): Promise<void> {
                 : t('forum.moderation.post.hide')
         "
         :danger="asking?.kind === 'reject'"
-        ask-reason
+        reason-readers="post"
         :reason-max="asking?.kind === 'reject' ? 500 : 300"
         :confirmation="
             asking?.kind === 'reject' ? t('forum.moderation.post.rejectConfirmation') : null

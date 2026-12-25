@@ -369,14 +369,14 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
     {
         $actions = [
             'pin' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->pin($by, $d->id())],
-            'hide the discussion' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->hide($by, $d->id())],
-            'delete the discussion' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->delete($by, $d->id())],
+            'hide the discussion' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->hide($by, $d->id(), 'Spam')],
+            'delete the discussion' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->delete($by, $d->id(), 'Spam')],
             'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->hidePost($by, $p->id(), 'Fuera de lugar')],
             'show a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->showPost($by, $p->id())],
-            'empty a post' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->emptyPost($by, $p->id())],
+            'empty a post' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->emptyPost($by, $p->id(), 'Spam')],
             'edit a post' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->editPost($by, $p->id(), self::aBody('Otra cosa'))],
             'approve a post' => ['pending', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->approve($by, $p->id())],
-            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->reject($by, $p->id())],
+            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->reject($by, $p->id(), 'Spam')],
             'settle reports' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p) => $m->settleReports($by, $p->id(), ReportResolution::NoAction)],
             'split' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d) => $m->split($by, $d->id(), [2], 'Aparte', $d->categoryId())],
             'merge into another' => ['visible', static fn (ForumModeration $m, UserModel $by, Discussion $d, Post $p, Discussion $other) => $m->merge($by, $d->id(), $other->id())],

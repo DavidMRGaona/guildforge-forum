@@ -5,7 +5,7 @@ summary: Fijar, cerrar, mover, ocultar, separar y unir temas, y ocultar mensajes
 category: community
 audience: site
 order: 120
-keywords: [moderar, moderación, fijar, cerrar tema, mover tema, ocultar, mostrar, renombrar, borrar tema, separar mensajes, unir temas, aprobar, rechazar, suspender, título, títulos, denuncias, menú moderar, cola de moderación, vaciar, datos personales, quitar datos]
+keywords: [motivo, avisar al autor, moderar, moderación, fijar, cerrar tema, mover tema, ocultar, mostrar, renombrar, borrar tema, separar mensajes, unir temas, aprobar, rechazar, suspender, título, títulos, denuncias, menú moderar, cola de moderación, vaciar, datos personales, quitar datos]
 related: [forum.site.overview, forum.panel.moderation]
 conditions:
   capabilities: [forum.visible, forum.moderates]
@@ -20,8 +20,8 @@ El menú **Moderar** de la cabecera del tema ofrece:
 - **Cerrar** / **Reabrir**: un tema cerrado no admite respuestas.
 - **Renombrar**: cambia el título.
 - **Mover**: pasa el tema a otra categoría que también moderes. Nunca a las categorías de mesas, campañas o eventos, ni a una que dependa de algo que la web ya no ofrece.
-- **Ocultar** / **Mostrar**: un tema oculto solo lo ve la moderación y deja de salir en las listas.
-- **Borrar**: elimina el tema y todos sus mensajes para siempre, y exige marcar una casilla. Solo lo hace quien modera todo el foro.
+- **Ocultar** / **Mostrar**: un tema oculto solo lo ve la moderación y deja de salir en las listas. Pide un motivo.
+- **Borrar**: elimina el tema y todos sus mensajes para siempre. Pide un motivo y exige marcar una casilla. Solo lo hace quien modera todo el foro.
 - **Separar mensajes** y **Unir a otro tema**, que se explican abajo.
 
 Los temas de mesas, campañas y eventos pertenecen a su publicación: se quedan como están, sin moverlos, separarlos ni unirlos.
@@ -44,21 +44,32 @@ Los mensajes pasan al final del destino y este tema desaparece. Sus direcciones 
 
 ## En un mensaje
 
-- **Ocultar** pone en su lugar "Mensaje oculto por la moderación". Pide un motivo, que ve su autor. **Mostrar** lo devuelve.
-- **Aprobar** y **Rechazar** aparecen en los mensajes **pendientes de aprobación**. Rechazar borra el mensaje (y su tema, si es el primero) para siempre.
-- **Vaciar para siempre**, solo para quien modera todo el foro, borra en el momento el texto, las versiones anteriores y las tiradas, y sus imágenes dejan de verse en el foro. También se quitan los motivos y los comentarios de denuncias sobre ese mensaje. Queda "Mensaje borrado" y nadie puede recuperarlo. Exige marcar una casilla.
+- **Ocultar** pone en su lugar "Mensaje oculto por la moderación". Pide un motivo. **Mostrar** lo devuelve.
+- **Aprobar** y **Rechazar** aparecen en los mensajes **pendientes de aprobación**. Rechazar borra el mensaje (y su tema, si es el primero) para siempre, y pide un motivo.
+- **Vaciar para siempre**, solo para quien modera todo el foro, borra en el momento el texto, las versiones anteriores y las tiradas, y sus imágenes dejan de verse en el foro. También se quitan los motivos y los comentarios de denuncias que había sobre ese mensaje, y los avisos que los repetían. Queda "Mensaje borrado" y nadie puede recuperarlo. Pide un motivo y exige marcar una casilla.
 - **Suspender a su autor** abre un cuadro con el motivo y la duración.
 - **Poner título**, **Cambiar título** y **Quitar título**, solo para quien modera todo el foro, dan a su autor un texto corto (hasta 30 caracteres) que se ve junto a su nombre en todo el foro, salvo cuando escribe como personaje. Cada cambio queda en el historial.
 - Editar un mensaje ajeno queda registrado.
 
 Las denuncias, la cola de pendientes y el historial se ven en la página **Moderación** del foro (el enlace **Moderación**, en la cabecera del foro) y, para quien modera todo el foro, también en el panel.
 
+## El motivo que lee el autor
+
+Para ocultar, borrar, rechazar o vaciar algo hay que escribir un **Motivo**. Puedes elegir un **Motivo habitual** y cambiarlo, o escribir el tuyo.
+
+Quien lo escribió recibe un aviso en la campana y por correo, que dice qué se ha hecho, en qué tema, el motivo y cómo pedir que se revise. No dice quién lo ha decidido ni quién lo ha denunciado, y no lleva el texto del mensaje. Por eso, no nombres a nadie en el motivo ni repitas los datos que estés quitando.
+
+- Si ocultas o borras un tema entero, el aviso llega a quien lo abrió y a todas las personas que habían escrito en él, uno a cada una.
+- Si vuelves a mostrar algo, también se avisa de que vuelve a verse. No se avisa si se ocultó antes de que los motivos fueran para el autor.
+- Si es tuyo, no te llega ningún aviso.
+- El **Motivo (opcional)** de cerrar, mover, separar y unir temas se queda en el historial y no se avisa a nadie.
+
 ## Si alguien pide quitar datos personales
 
 Ocultar un mensaje no borra nada: la moderación lo sigue viendo. Y si lo editas, la versión anterior se guarda. Para quitar de verdad un teléfono, una dirección o el nombre de alguien:
 
 1. Si hace falta que el resto del mensaje se siga leyendo, publica o pide que se publique de nuevo sin ese dato.
-2. En el menú **Moderar** del mensaje, pulsa **Vaciar para siempre** y marca la casilla.
+2. En el menú **Moderar** del mensaje, pulsa **Vaciar para siempre**, escribe el motivo y marca la casilla. En el motivo no repitas el dato ni digas quién lo ha pedido.
 3. Si el diálogo avisa de que hay mensajes que lo citan o le responden, revísalos. Cuenta también los ocultos y los de otros temas: una cita guarda su propia copia del texto. Vacíalos también si lo repiten. El recuento no incluye las versiones anteriores de otros mensajes: si alguno lo citaba y se editó después, la cita sigue en su historial de ediciones.
 4. Si el dato está en el título del tema, cámbialo con **Renombrar**. El historial de moderación guarda el título anterior.
 
@@ -73,4 +84,5 @@ Los mensajes privados son del sitio, no del foro: la moderación del foro no ve 
 - **"No puedes mover el tema a esa categoría"**: solo puedes mover a categorías que moderas, y nunca a las del sistema.
 - **"El tema ya estaba así"**: otra persona lo cambió antes. Recarga la página.
 - **"El mensaje ha cambiado desde que lo abriste"**: la cuenta de su autor se anonimizó, o alguien editó un mensaje suyo, mientras tenías el editor abierto. Recarga la página para partir de lo que hay ahora. Lo mismo dice **"El título ha cambiado desde que abriste el formulario"** al renombrar.
+- **"Escribe el motivo"**: ocultar, borrar, rechazar y vaciar lo necesitan siempre.
 - **"El tema espera aprobación"**: aprueba o rechaza primero su primer mensaje.

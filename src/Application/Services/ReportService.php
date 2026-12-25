@@ -114,7 +114,7 @@ final readonly class ReportService
      * @throws PostNotFoundException
      * @throws ForumActionDeniedException unless the person moderates the post
      * @throws InvalidPostException when hiding a post that is not shown any more
-     * @throws ModerationRefusedException for a reason too long
+     * @throws ModerationRefusedException when hiding without a reason, or for one too long
      */
     public function resolve(Authenticatable $moderator, PostId $postId, ReportResolution $resolution, ?string $reason = null): int
     {
@@ -128,7 +128,7 @@ final readonly class ReportService
 
             // Hiding the post settles its reports as hidden
             if ($resolution === ReportResolution::Hidden && $post->status() === PostStatus::Visible) {
-                $this->moderation->hidePost($moderator, $post->id(), $reason);
+                $this->moderation->hidePost($moderator, $post->id(), (string) $reason);
 
                 return $open;
             }

@@ -92,6 +92,7 @@ use Modules\Forum\Console\Commands\PurgeDeletedPostsCommand;
 use Modules\Forum\Console\Commands\SyncPublicationDiscussionsCommand;
 use Modules\Forum\Domain\Dice\NumberGenerator;
 use Modules\Forum\Domain\Enums\ReportReason;
+use Modules\Forum\Domain\Events\ForumContentModerated;
 use Modules\Forum\Domain\Events\ForumPostApproved;
 use Modules\Forum\Domain\Events\ForumPostReported;
 use Modules\Forum\Domain\Events\ForumUserSuspended;
@@ -130,6 +131,7 @@ use Modules\Forum\Infrastructure\Knowledge\OffersCampaignsCapability;
 use Modules\Forum\Infrastructure\Knowledge\OffersGameTablesCapability;
 use Modules\Forum\Infrastructure\Knowledge\UsesCharactersCapability;
 use Modules\Forum\Infrastructure\Listeners\ApplyForumAccessToMenuLink;
+use Modules\Forum\Infrastructure\Listeners\NotifyAuthorsOfModeration;
 use Modules\Forum\Infrastructure\Listeners\NotifyModeratorsOfReport;
 use Modules\Forum\Infrastructure\Listeners\NotifyPostAuthorOfApproval;
 use Modules\Forum\Infrastructure\Listeners\NotifyUserOfLiftedSuspension;
@@ -356,6 +358,7 @@ final class ForumServiceProvider extends ModuleServiceProvider
         Event::listen(ForumPostApproved::class, [NotifyPostAuthorOfApproval::class, 'handle']);
         Event::listen(ForumUserSuspended::class, [NotifyUserOfSuspension::class, 'handle']);
         Event::listen(ForumUserSuspensionLifted::class, [NotifyUserOfLiftedSuspension::class, 'handle']);
+        Event::listen(ForumContentModerated::class, [NotifyAuthorsOfModeration::class, 'handle']);
         Event::listen(ForumPostReported::class, [NotifyModeratorsOfReport::class, 'handle']);
 
         // Accounts need no listener. Anonymizing one is the core asking the personal data sources

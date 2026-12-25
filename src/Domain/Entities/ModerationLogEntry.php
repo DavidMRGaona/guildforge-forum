@@ -18,6 +18,12 @@ final readonly class ModerationLogEntry
 {
     public const int MAX_REASON_LENGTH = 500;
 
+    /**
+     * Set in the details of an entry whose reason was written for the author to read (forum#222). Reasons
+     * written before were for the log alone: without the mark nobody else is ever told one.
+     */
+    public const string FOR_AUTHOR = 'for_author';
+
     public ?string $moderatorId;
 
     public ?string $subjectUserId;
@@ -48,6 +54,12 @@ final readonly class ModerationLogEntry
 
         $reason = $reason === null ? '' : trim($reason);
         $this->reason = $reason === '' ? null : mb_substr($reason, 0, self::MAX_REASON_LENGTH);
+    }
+
+    /** The reason its author may be told, null when it was written for the log alone or was taken away */
+    public function reasonForAuthor(): ?string
+    {
+        return ($this->details[self::FOR_AUTHOR] ?? false) === true ? $this->reason : null;
     }
 
     private function account(?string $id): ?string

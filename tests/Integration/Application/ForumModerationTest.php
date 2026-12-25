@@ -87,7 +87,7 @@ final class ForumModerationTest extends ModuleTestCase
     public function test_what_the_person_cannot_read_is_not_found(): void
     {
         $discussion = $this->started();
-        $this->moderation()->hide($this->moderator, $discussion->id());
+        $this->moderation()->hide($this->moderator, $discussion->id(), 'Spam');
 
         $this->expectException(DiscussionNotFoundException::class);
 
@@ -100,7 +100,7 @@ final class ForumModerationTest extends ModuleTestCase
 
         $this->moderation()->pin($this->moderator, $discussion->id());
         $this->moderation()->close($this->moderator, $discussion->id(), 'Ya está resuelto');
-        $this->moderation()->hide($this->moderator, $discussion->id());
+        $this->moderation()->hide($this->moderator, $discussion->id(), 'Spam');
 
         $stored = $this->stored($discussion);
         $this->assertTrue($stored->isPinned());
@@ -245,7 +245,7 @@ final class ForumModerationTest extends ModuleTestCase
 
         $this->assertFalse($this->moderation()->canDelete($leader, $discussion));
         try {
-            $this->moderation()->delete($leader, $discussion->id());
+            $this->moderation()->delete($leader, $discussion->id(), 'Spam');
             $this->fail('A category moderator deleted a discussion.');
         } catch (ForumActionDeniedException) {
             $this->assertInstanceOf(Discussion::class, app(DiscussionRepositoryInterface::class)->find($discussion->id()));
@@ -292,11 +292,11 @@ final class ForumModerationTest extends ModuleTestCase
     public function test_a_post_of_a_discussion_the_person_cannot_read_is_not_found(): void
     {
         $reply = $this->aReply($this->started(), '2026-11-10 18:30:00');
-        $this->moderation()->hide($this->moderator, $reply->discussionId());
+        $this->moderation()->hide($this->moderator, $reply->discussionId(), 'Spam');
 
         $this->expectException(PostNotFoundException::class);
 
-        $this->moderation()->hidePost($this->anAccount(), $reply->id());
+        $this->moderation()->hidePost($this->anAccount(), $reply->id(), 'Spam');
     }
 
     public function test_editing_someone_elses_post_keeps_the_version_and_logs_it(): void
@@ -379,7 +379,7 @@ final class ForumModerationTest extends ModuleTestCase
     {
         [$discussion, $first] = $this->aDiscussion($this->general, authorId: strtolower($this->author->id), needsApproval: true);
 
-        $this->moderation()->reject($this->moderator, $first->id());
+        $this->moderation()->reject($this->moderator, $first->id(), 'Spam');
 
         $this->assertNull(app(DiscussionRepositoryInterface::class)->find($discussion->id()));
         $this->assertTrue(ModerationLogModel::query()->sole()->details['whole_discussion'] ?? false);

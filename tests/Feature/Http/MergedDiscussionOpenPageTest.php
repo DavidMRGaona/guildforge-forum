@@ -231,7 +231,7 @@ final class MergedDiscussionOpenPageTest extends ModuleTestCase
     {
         return match ($action) {
             'pin' => $this->postJson(route('forum.moderation.discussions', ['discussion' => $discussion]), ['action' => 'pin']),
-            'delete' => $this->deleteJson(route('forum.moderation.discussions.destroy', ['discussion' => $discussion]), ['confirmed' => true]),
+            'delete' => $this->deleteJson(route('forum.moderation.discussions.destroy', ['discussion' => $discussion]), ['confirmed' => true, 'reason' => 'Spam']),
             'split' => $this->postJson(route('forum.moderation.discussions.split', ['discussion' => $discussion]), [
                 'numbers' => [2], 'title' => 'Aparte', 'category' => $this->general->id()->value, 'confirmed' => true,
             ]),

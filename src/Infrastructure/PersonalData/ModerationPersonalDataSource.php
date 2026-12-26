@@ -15,6 +15,7 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\SuspensionModel;
@@ -24,11 +25,12 @@ use Modules\Forum\Infrastructure\Services\ModerationPruner;
  * What moderation decided about the person: their suspensions, their title and the moderation log.
  * And, for whoever moderated, what they did, never to whom.
  *
- * Their copy holds the reasons they were told (a suspension's). Of the rest of the log, what was done
- * and when, and whether a reason was written, never the reason: it may name who reported. That their
+ * Their copy holds the reasons they were told: a suspension's, and the ones written for them to read
+ * (forum#222). Of the rest of the log, what was done and when, and whether a reason was written, never the
+ * reason: it may name who reported. That their
  * posts were reported is left out too (ReportsPersonalDataSource says so).
  *
- * Erasing deletes the title and takes away the words, not the facts: what was done, when and to which
+ * Erasing deletes the title and which decisions they were told of, and takes away the words, not the facts: what was done, when and to which
  * account, which leads to nobody any more. The titles it copies of their discussions no longer name them.
  * What they did as a moderator stays as it is.
  *
@@ -42,6 +44,8 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
     public const string ERASED = 'erased';
 
     private const string TITLES = 'forum_member_titles';
+
+    private const string TOLD = 'forum_moderation_told';
 
     private const int CHUNK = 500;
 
@@ -68,6 +72,11 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             new PersonalDataCategoryDTO(
                 __('forum::personal_data.moderation.category'),
                 __('forum::personal_data.moderation.purpose'),
+                PersonalDataLegalBasis::LegitimateInterests,
+            ),
+            new PersonalDataCategoryDTO(
+                __('forum::personal_data.moderation.records.told'),
+                __('forum::personal_data.moderation.told_purpose'),
                 PersonalDataLegalBasis::LegitimateInterests,
             ),
             new PersonalDataCategoryDTO(
@@ -118,13 +127,20 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             ->pluck('discussions.author_id')
             ->all();
 
-        return array_values(array_unique(array_filter([...$titled, ...$suspended, ...$logged, ...$copied], is_string(...))));
+        $told = DB::table(self::TOLD.' as told')
+            ->join('users', 'users.id', '=', 'told.user_id')
+            ->whereNotNull('users.anonymized_at')
+            ->distinct()
+            ->pluck('told.user_id')
+            ->all();
+
+        return array_values(array_unique(array_filter([...$told, ...$titled, ...$suspended, ...$logged, ...$copied], is_string(...))));
     }
 
     protected function exportForAccount(string $userId): PersonalDataExportDTO
     {
         $field = static fn (string $name): string => __('forum::personal_data.moderation.fields.'.$name);
-        $data = ['title' => null, 'suspensions' => [], 'about_you' => [], 'done_by_you' => []];
+        $data = ['title' => null, 'suspensions' => [], 'about_you' => [], 'told' => [], 'done_by_you' => []];
         $records = [];
 
         $title = DB::table(self::TITLES)->where('user_id', $userId)->first(['title', 'updated_at']);
@@ -163,19 +179,39 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
         $done = [];
         $entries = static fn (): EloquentBuilder => ModerationLogModel::query()->orderBy('created_at')->orderBy('id');
         $still = ModerationLogModel::query()
-            ->where(static fn (EloquentBuilder $theirs): EloquentBuilder => $theirs->where('subject_user_id', $userId)->orWhere('moderator_id', $userId))
+            ->where(static fn (EloquentBuilder $theirs): EloquentBuilder => $theirs->where('subject_user_id', $userId)->orWhere('moderator_id', $userId)
+                ->orWhereIn('id', DB::table(self::TOLD)->select('entry_id')->where('user_id', $userId)))
             ->where(ModerationPruner::explainsWhatIsHidden(...))
             ->pluck('id', 'id');
-        foreach ($entries()->where('subject_user_id', $userId)->where('action', '!=', ModerationAction::ReportResolved->value)->get(['id', 'action', 'reason', 'created_at']) as $entry) {
+        foreach ($entries()->where('subject_user_id', $userId)->where('action', '!=', ModerationAction::ReportResolved->value)->get(['id', 'action', 'reason', 'details', 'created_at']) as $entry) {
             $hasReason = $entry->reason !== null;
+            $told = ($entry->details[ModerationLogEntry::FOR_AUTHOR] ?? false) === true ? $entry->reason : null;
             $kept = $this->kept->since($entry->created_at, $period, $still->has($entry->id) ? ModerationKept::HIDDEN : null);
-            $data['about_you'][] = ['action' => $entry->action, 'at' => $this->text->iso($entry->created_at), 'has_reason' => $hasReason, 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
-            PersonalDataText::add($about, $this->happened($entry->action, $this->text->when($entry->created_at)), __('forum::personal_data.moderation.'.($hasReason ? 'with_reason' : 'without_reason')).'. '.$kept['text']);
+            $data['about_you'][] = ['action' => $entry->action, 'at' => $this->text->iso($entry->created_at), 'has_reason' => $hasReason, 'reason' => $told, 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
+            PersonalDataText::add($about, $this->happened($entry->action, $this->text->when($entry->created_at)), ($told === null
+                ? __('forum::personal_data.moderation.'.($hasReason ? 'with_reason' : 'without_reason'))
+                : __('forum::personal_data.moderation.told_reason', ['reason' => rtrim($told, '.')])).'. '.$kept['text']);
         }
         foreach ($entries()->where('moderator_id', $userId)->get(['id', 'action', 'created_at']) as $entry) {
             $kept = $this->kept->since($entry->created_at, $period, $still->has($entry->id) ? ModerationKept::HIDDEN : null);
             $data['done_by_you'][] = ['action' => $entry->action, 'at' => $this->text->iso($entry->created_at), 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
             PersonalDataText::add($done, $this->happened($entry->action, $this->text->when($entry->created_at)), __('forum::personal_data.moderation.done_by_you').'. '.$kept['text']);
+        }
+        // What they were told, about their own things or about a discussion of somebody else they wrote in.
+        // It goes with its entry of the log, whose date counts
+        $told = [];
+        foreach (DB::table(self::TOLD.' as told')
+            ->join('forum_moderation_log as log', 'log.id', '=', 'told.entry_id')
+            ->where('told.user_id', $userId)
+            ->orderBy('told.created_at')->orderBy('told.entry_id')
+            ->get(['log.id', 'log.action', 'log.created_at as decided_at', 'told.created_at']) as $notice) {
+            $at = PersonalDataText::stored($notice->created_at);
+            $kept = $this->kept->since(CarbonImmutable::parse((string) $notice->decided_at), $period, $still->has($notice->id) ? ModerationKept::HIDDEN : null);
+            $data['told'][] = ['action' => (string) $notice->action, 'at' => $this->text->iso($at), 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
+            PersonalDataText::add($told, $this->happened((string) $notice->action, $this->text->when($at)), __('forum::personal_data.moderation.told').'. '.$kept['text']);
+        }
+        if ($told !== []) {
+            $records[] = new PersonalDataRecordDTO(__('forum::personal_data.moderation.records.told'), $told);
         }
         if ($about !== []) {
             $records[] = new PersonalDataRecordDTO(__('forum::personal_data.moderation.records.about_you'), $about);
@@ -191,6 +227,7 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
     {
         $person = $this->people->find($userId);
         DB::table(self::TITLES)->where('user_id', $userId)->delete();
+        DB::table(self::TOLD)->where('user_id', $userId)->delete();
         $person->until(SuspensionModel::query()->where('user_id', $userId), 'created_at')
             ->where('reason', '!=', $this->removedReason())
             ->toBase()

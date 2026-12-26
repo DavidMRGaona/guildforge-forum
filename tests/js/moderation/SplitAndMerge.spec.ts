@@ -63,6 +63,7 @@ const moderation: ForumDiscussionModeration = {
         { id: 'c-own', name: 'General', parentName: null },
         { id: 'c-other', name: 'Otra', parentName: null },
     ],
+    peopleToTellUrl: '/foro/temas/d-1/moderacion/avisados',
     limits: { titleMin: 3, titleMax: 120, reasonMax: 500, hiddenReasonMax: 300, splitMax: 500 },
 };
 

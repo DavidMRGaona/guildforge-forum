@@ -4,7 +4,11 @@ import { router } from '@inertiajs/vue3';
 import { useI18n } from 'vue-i18n';
 import { useMergedDiscussion } from '../../composables/useMergedDiscussion';
 import { sendJson } from '../../forum/api';
-import type { ForumConversation, ForumDiscussionModeration } from '../../types/forum';
+import type {
+    ForumConversation,
+    ForumDiscussionModeration,
+    ForumPeopleToTell,
+} from '../../types/forum';
 import MergeDialog from './MergeDialog.vue';
 import ModerationDialog, { type ModerationDialogFields } from './ModerationDialog.vue';
 import ModerationMenu, { type ModerationMenuItem } from './ModerationMenu.vue';
@@ -48,6 +52,9 @@ const mergeOpen = ref(false);
 const mergeError = ref<string | null>(null);
 /** The title the dialog opened with, sent back with the new one: the page may be reloaded meanwhile */
 const openedTitle = ref('');
+/** Who will be told, once the server answers; the dialog works without it */
+const peopleToTell = ref<ForumPeopleToTell | null>(null);
+let openings = 0;
 
 const items = computed<ModerationMenuItem[]>(() => {
     if (props.discussion.isAwaitingApproval) {
@@ -112,6 +119,7 @@ const dialog = computed(() => {
         confirmLabel: action === null ? '' : t(`forum.moderation.discussion.${action}`),
         danger: action === 'delete',
         askReason: action !== 'rename',
+        reasonReaders: action === 'hide' || action === 'delete' ? ('discussion' as const) : null,
         askTitle: action === 'rename',
         moveTargets: action === 'move' ? props.moderation.moveTargets : [],
         confirmation:
@@ -137,10 +145,28 @@ function select(key: string): void {
         pending.value = action;
         openedTitle.value = props.discussion.title;
         dialogOpen.value = true;
+        void askWhoIsTold(action);
 
         return;
     }
     void run(action, { reason: '', title: '', category: '' });
+}
+
+/** Going over everybody who wrote in the discussion takes a while: only asked for when it matters */
+async function askWhoIsTold(action: Action): Promise<void> {
+    openings += 1;
+    const opening = openings;
+    peopleToTell.value = null;
+    if (action !== 'hide' && action !== 'delete') {
+        return;
+    }
+
+    const answer = await sendJson<ForumPeopleToTell>(props.moderation.peopleToTellUrl, 'GET');
+    if (!answer.ok) {
+        reportMerged(answer.mergedInto);
+    } else if (opening === openings) {
+        peopleToTell.value = answer.data;
+    }
 }
 
 async function merge(fields: { target: string; reason: string }): Promise<void> {
@@ -227,6 +253,8 @@ async function run(action: Action, fields: ModerationDialogFields): Promise<void
             :confirm-label="dialog.confirmLabel"
             :danger="dialog.danger"
             :ask-reason="dialog.askReason"
+            :reason-readers="dialog.reasonReaders"
+            :people-to-tell="peopleToTell"
             :reason-max="moderation.limits.reasonMax"
             :ask-title="dialog.askTitle"
             :initial-title="openedTitle"

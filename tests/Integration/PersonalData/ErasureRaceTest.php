@@ -179,6 +179,38 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertSame(0, DB::table('forum_moderation_log')->whereRaw('CAST(details AS TEXT) LIKE ?', ['%Mesa de Ana%'])->count());
     }
 
+    public function test_deleting_a_discussion_asks_who_wrote_in_it_only_once_it_is_held(): void
+    {
+        $asked = false;
+        DB::listen(static function (QueryExecuted $query) use (&$asked): void {
+            $asked = $asked || str_contains($query->sql, 'distinct "author_id"');
+        });
+        $moderator = $this->anAccount('forum:forum.moderate');
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->lockForUpdate()->get();
+
+        // Somebody is replying: until they finish, nobody is counted
+        $this->assertWaits(fn () => $this->app->make(ForumModeration::class)->delete($moderator, DiscussionId::fromString($this->discussion), 'Spam'));
+
+        $this->assertFalse($asked);
+    }
+
+    public function test_deleting_a_discussion_holds_its_category_before_it_as_every_writer_does(): void
+    {
+        $holdsTheDiscussion = false;
+        DB::listen(static function (QueryExecuted $query) use (&$holdsTheDiscussion): void {
+            $holdsTheDiscussion = $holdsTheDiscussion || (str_contains($query->sql, 'from "forum_discussions"') && str_contains($query->sql, 'for update'));
+        });
+        $moderator = $this->anAccount('forum:forum.moderate');
+        // Somebody is replying: they hold the category and will want the discussion next
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_categories')->where('id', $this->category)->lockForUpdate()->get();
+
+        $this->assertWaits(fn () => $this->app->make(ForumModeration::class)->delete($moderator, DiscussionId::fromString($this->discussion), 'Spam'));
+
+        $this->assertFalse($holdsTheDiscussion, 'Each would wait for what the other holds');
+    }
+
     /**
      * @return iterable<string, array{bool, string, Closure}>
      */
@@ -187,7 +219,7 @@ final class ErasureRaceTest extends ModuleTestCase
         $discussion = [
             'pin' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->pin($by, $d),
             'close' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->close($by, $d),
-            'delete' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->delete($by, $d),
+            'delete' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->delete($by, $d, 'Spam'),
             'split' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d) => $m->split($by, $d, [2], 'Aparte', $m->moderated($by, $d)->categoryId()),
             'merge it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $d, $other),
             'merge into it' => static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p, DiscussionId $other) => $m->merge($by, $other, $d),
@@ -197,11 +229,11 @@ final class ErasureRaceTest extends ModuleTestCase
         }
 
         $post = [
-            'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->hidePost($by, $p)],
+            'hide a post' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->hidePost($by, $p, 'Spam')],
             'show a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->showPost($by, $p)],
-            'empty a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->emptyPost($by, $p)],
+            'empty a post' => ['hidden', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->emptyPost($by, $p, 'Spam')],
             'approve a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->approve($by, $p)],
-            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->reject($by, $p)],
+            'reject a post' => ['pending', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->reject($by, $p, 'Spam')],
             'settle reports' => ['visible', static fn (ForumModeration $m, UserModel $by, DiscussionId $d, PostId $p) => $m->settleReports($by, $p, ReportResolution::NoAction)],
         ];
         foreach ($post as $name => [$status, $act]) {

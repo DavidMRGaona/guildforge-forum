@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Feature\PersonalData;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
@@ -29,7 +30,7 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
 
     protected function personalDataTables(): array
     {
-        return ['forum_suspensions', 'forum_member_titles', 'forum_moderation_log'];
+        return ['forum_suspensions', 'forum_member_titles', 'forum_moderation_log', 'forum_moderation_told'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -41,7 +42,8 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->aLogEntry(['subject_user_id' => $id, 'reason' => "Su teléfono es {$person->phone}", 'details' => json_encode(['discussion_title' => "Soy {$person->name()}", 'discussion_number' => 4])]);
         $this->aLogEntry(['subject_user_id' => $id, 'action' => 'title_changed', 'details' => json_encode(['from' => null, 'to' => $person->firstName])]);
         $this->aLogEntry(['subject_user_id' => $id, 'action' => 'character_edited', 'details' => json_encode(['character_name' => $person->name()])]);
-        $this->aLogEntry(['moderator_id' => $id, 'action' => 'post_shown']);
+        $shown = $this->aLogEntry(['moderator_id' => $id, 'action' => 'post_shown']);
+        DB::table('forum_moderation_told')->insert(['entry_id' => $shown, 'user_id' => $id, 'created_at' => $at]);
         // About somebody else's post, in a discussion of the person that is gone or was renamed since
         $gone = (string) Str::uuid();
         $this->aLogEntry(['subject_user_id' => $id, 'discussion_id' => $gone, 'action' => 'discussion_deleted', 'details' => json_encode(['discussion_title' => "Mesa de {$person->name()}", 'discussion_number' => 3])]);
@@ -68,6 +70,21 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->assertStringNotContainsString('report_resolved', (string) $all);
         $this->assertSame([['action' => 'post_hidden', 'has_reason' => true]], array_map(static fn (array $entry): array => ['action' => $entry['action'], 'has_reason' => $entry['has_reason']], $export->data['about_you']));
         $this->assertSame(['post_edited'], array_column($export->data['done_by_you'], 'action'));
+    }
+
+    public function test_the_copy_has_the_reasons_written_for_the_person_to_read(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $id = $this->accountOf($subject);
+        $this->aLogEntry(['subject_user_id' => $id, 'reason' => 'Está repetido.', 'details' => json_encode(['for_author' => true])]);
+        $this->aLogEntry(['subject_user_id' => $id, 'reason' => 'Lo denunció Luis']);
+
+        $export = $this->personalDataSource()->exportFor($subject);
+
+        $this->assertEqualsCanonicalizing(['Está repetido.', null], array_column($export->data['about_you'], 'reason'));
+        $this->assertStringContainsString('Motivo: Está repetido.', (string) json_encode($export->records, JSON_UNESCAPED_UNICODE));
+        $this->assertStringNotContainsString('Luis', (string) json_encode([$export->data, $export->records], JSON_UNESCAPED_UNICODE));
     }
 
     public function test_the_copy_says_until_when_each_thing_is_kept(): void
@@ -108,6 +125,33 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
             $this->assertSame([array_fill(0, 4, [$kept, null]), array_fill(0, 2, [$kept, null]), [[$kept, null]]], $told());
         }
         $this->assertStringContainsString('Ahora mismo no se puede saber', (string) json_encode($this->personalDataSource()->exportFor($subject)->records, JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_the_copy_says_until_when_it_is_kept_that_they_were_told(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $id = $this->accountOf($subject);
+        // Somebody else's discussion they had written in, still hidden, and something shown again
+        [$discussion] = $this->aDiscussion($this->aCategory(), authorId: $this->anAccount()->id);
+        DB::table('forum_discussions')->where('id', $discussion->id()->value)->update(['is_hidden' => true]);
+        $hidden = $this->aLogEntry(['action' => 'discussion_hidden', 'discussion_id' => $discussion->id()->value, 'created_at' => '2026-12-20 10:00:00']);
+        $shown = $this->aLogEntry(['action' => 'post_shown', 'created_at' => '2026-12-21 10:00:00']);
+        // Delivered days later: the row goes with its entry, so the entry's date counts
+        foreach ([$hidden, $shown] as $entry) {
+            DB::table('forum_moderation_told')->insert(['entry_id' => $entry, 'user_id' => $id, 'created_at' => '2026-12-28 10:00:00']);
+        }
+        $told = fn (): array => array_map(static fn (array $notice): array => [$notice['action'], $notice['kept'], $notice['kept_until']], $this->personalDataSource()->exportFor($subject)->data['told']);
+
+        $this->assertEqualsCanonicalizing([['discussion_hidden', 'hidden', '2029-12-20'], ['post_shown', 'until', '2029-12-21']], $told());
+        $text = (string) json_encode($this->personalDataSource()->exportFor($subject)->records, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('Te llegó el aviso. Se guarda hasta el 21/12/2029', $text);
+        $this->assertStringContainsString('Te llegó el aviso. Se guarda hasta el 20/12/2029, o más tiempo mientras siga oculto', $text);
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+        $this->assertSame([['unknown', null], ['unknown', null]], array_map(static fn (array $notice): array => array_slice($notice, 1), $told()));
+
+        $this->assertContains('Avisos que te llegaron de la moderación', array_map(static fn (PersonalDataCategoryDTO $category): string => $category->label, $this->personalDataSource()->describe()));
     }
 
     public function test_the_log_keeps_what_was_done_without_its_words(): void

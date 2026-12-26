@@ -18,6 +18,8 @@ final class ModerationRefusedException extends RuntimeException
 
     public const string IMPERSONATING = 'impersonating';
 
+    public const string REASON_REQUIRED = 'reason_required';
+
     private function __construct(string $message, public readonly string $reason)
     {
         parent::__construct($message);
@@ -71,6 +73,11 @@ final class ModerationRefusedException extends RuntimeException
     public static function reasonTooLong(int $max): self
     {
         return new self("The reason is limited to {$max} characters.", 'reason');
+    }
+
+    public static function reasonRequired(): self
+    {
+        return new self('This needs a reason, which the author reads.', self::REASON_REQUIRED);
     }
 
     public static function awaitingApproval(string $discussionId): self

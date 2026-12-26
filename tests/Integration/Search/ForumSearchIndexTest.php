@@ -170,9 +170,9 @@ final class ForumSearchIndexTest extends ModuleTestCase
         $deleted = $this->aReply($discussion, '2026-11-10 18:13:00', text: 'Borrada');
         $reply = $this->aReply($hiddenDiscussion, '2026-11-10 18:14:00', text: 'En tema oculto');
 
-        app(ForumModeration::class)->hidePost($moderator, $hiddenReply->id());
+        app(ForumModeration::class)->hidePost($moderator, $hiddenReply->id(), 'Spam');
         app(ForumWriter::class)->deletePostByAuthor($deleted->id(), new \DateTimeImmutable('2026-11-10 19:00:00'));
-        app(ForumModeration::class)->hide($moderator, $hiddenDiscussion->id());
+        app(ForumModeration::class)->hide($moderator, $hiddenDiscussion->id(), 'Spam');
 
         $this->assertSame([$discussion->id()->value], $this->ids($this->discussions()->documents()));
         $this->assertNull($this->discussions()->document($hiddenDiscussion->id()->value));
@@ -225,7 +225,7 @@ final class ForumSearchIndexTest extends ModuleTestCase
         [$discussion] = $this->aDiscussion($this->aCategoryFor(CategoryAudience::everyone(), 'general'));
         $reply = $this->aReply($discussion, '2026-11-10 18:10:00');
 
-        app(ForumModeration::class)->hidePost($moderator, $reply->id());
+        app(ForumModeration::class)->hidePost($moderator, $reply->id(), 'Spam');
         $this->assertNull($this->row('forum-post', $reply->id()->value));
 
         app(ForumModeration::class)->showPost($moderator, $reply->id());
@@ -238,7 +238,7 @@ final class ForumSearchIndexTest extends ModuleTestCase
         [$discussion] = $this->aDiscussion($this->aCategoryFor(CategoryAudience::everyone(), 'general'));
         $reply = $this->aReply($discussion, '2026-11-10 18:10:00');
 
-        app(ForumModeration::class)->hide($moderator, $discussion->id());
+        app(ForumModeration::class)->hide($moderator, $discussion->id(), 'Spam');
         $this->assertNull($this->row('forum-discussion', $discussion->id()->value));
         $this->assertNull($this->row('forum-post', $reply->id()->value));
 
@@ -355,8 +355,8 @@ final class ForumSearchIndexTest extends ModuleTestCase
         [$stays] = $this->aDiscussion($category, title: 'Se muda');
         $staysReply = $this->aReply($stays, '2026-11-10 18:11:00');
 
-        app(ForumModeration::class)->reject($moderator, $opening->id());
-        app(ForumModeration::class)->delete($moderator, $gone->id());
+        app(ForumModeration::class)->reject($moderator, $opening->id(), 'Spam');
+        app(ForumModeration::class)->delete($moderator, $gone->id(), 'Spam');
         $this->assertNull($this->row('forum-discussion', $awaiting->id()->value));
         $this->assertNull($this->row('forum-discussion', $gone->id()->value));
         $this->assertNull($this->row('forum-post', $goneReply->id()->value));

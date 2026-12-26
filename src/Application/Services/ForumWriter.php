@@ -715,9 +715,12 @@ final readonly class ForumWriter
      * Locks the discussion's category and then the discussion. Should another write move it
      * between reading its category and locking it, the new category is locked too.
      *
+     * Public for whoever has to read something while nobody writes in it, always in a transaction of
+     * theirs: nobody locks a discussion alone and its category afterwards, or two would wait for each other.
+     *
      * @throws DiscussionNotFoundException
      */
-    private function lockDiscussion(DiscussionId $discussionId): Discussion
+    public function lockDiscussion(DiscussionId $discussionId): Discussion
     {
         $categoryId = $this->discussions->findOrFail($discussionId)->categoryId();
 

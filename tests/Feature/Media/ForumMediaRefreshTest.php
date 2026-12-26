@@ -181,7 +181,7 @@ final class ForumMediaRefreshTest extends ModuleTestCase
         $reply = $this->replyWithImage($discussion);
 
         $this->watchIndexer();
-        app(ForumModeration::class)->delete($this->moderator, $discussion->id());
+        app(ForumModeration::class)->delete($this->moderator, $discussion->id(), 'Spam');
 
         $this->assertRefreshed(PostImageMediaSource::TYPE, $reply->id()->value);
     }
@@ -192,7 +192,7 @@ final class ForumMediaRefreshTest extends ModuleTestCase
         $reply = $this->aReply($discussion, '2026-11-11 09:30:00');
 
         $this->watchIndexer();
-        app(ForumModeration::class)->hidePost($this->moderator, $reply->id());
+        app(ForumModeration::class)->hidePost($this->moderator, $reply->id(), 'Spam');
 
         $this->indexer->shouldNotHaveReceived('refresh', [PostImageMediaSource::TYPE, $reply->id()->value]);
     }
@@ -230,7 +230,7 @@ final class ForumMediaRefreshTest extends ModuleTestCase
         $this->replyAs($discussion, $character);
 
         $this->watchIndexer();
-        app(ForumModeration::class)->delete($this->moderator, $discussion->id());
+        app(ForumModeration::class)->delete($this->moderator, $discussion->id(), 'Spam');
 
         $this->assertRefreshed(CharacterPortraitMediaSource::TYPE, $character->id()->value);
         $this->assertTrue($this->portraitUsage($character)->hidden);

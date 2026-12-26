@@ -6,6 +6,7 @@ namespace Modules\Forum\Tests\Unit\Lang;
 
 use Illuminate\Support\Arr;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -36,6 +37,30 @@ final class TranslationParityTest extends TestCase
     public function test_every_text_has_the_same_plural_variants_in_both_languages(string $file): void
     {
         $this->assertSame([], $this->differences($file, $this->pluralVariants(...)), "Plural variants of {$file} (es, en)");
+    }
+
+    /**
+     * The forum and the panel offer the same usual reasons, each from its own texts (forum#222).
+     */
+    #[TestWith(['es'])]
+    #[TestWith(['en'])]
+    public function test_the_forum_and_the_panel_offer_the_same_usual_reasons(string $locale): void
+    {
+        $browser = (string) file_get_contents(__DIR__."/../../../resources/js/locales/{$locale}.ts");
+        preg_match('/usualReasons: \{(.*?)\n\s*\},/s', $browser, $block);
+        preg_match_all("/(\w+):\s*'([^']*)'/", $block[1] ?? '', $reasons);
+        $offered = array_combine($reasons[1], $reasons[2]);
+
+        /** @var array{moderation: array{usual_reasons: array<string, string>}} $server */
+        $server = require self::LANG_PATH."/{$locale}/messages.php";
+
+        $this->assertNotSame([], $offered);
+        $this->assertSame($server['moderation']['usual_reasons'], $offered);
+        // The dialog lists them by key
+        $dialog = (string) file_get_contents(__DIR__.'/../../../resources/js/components/moderation/ModerationDialog.vue');
+        preg_match('/usualReasonKeys = \[(.*?)\]/s', $dialog, $keys);
+        preg_match_all("/'(\w+)'/", $keys[1] ?? '', $listed);
+        $this->assertSame(array_keys($offered), $listed[1]);
     }
 
     /**

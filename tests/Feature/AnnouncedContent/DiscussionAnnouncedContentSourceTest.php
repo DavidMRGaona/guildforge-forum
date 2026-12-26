@@ -76,7 +76,7 @@ final class DiscussionAnnouncedContentSourceTest extends AnnouncedContentSourceT
         [$discussion, $first] = $this->aDiscussion($this->general);
         $this->aReply($discussion, '2026-11-10 19:00:00');
 
-        $this->moderation()->hidePost($this->aModerator(), $first->id());
+        $this->moderation()->hidePost($this->aModerator(), $first->id(), 'Spam');
 
         $this->assertSame(AnnouncedContentStatus::Withdrawn, $this->announcedContentStatus($discussion->id()->value));
     }
@@ -86,7 +86,7 @@ final class DiscussionAnnouncedContentSourceTest extends AnnouncedContentSourceT
     {
         [$discussion, $first] = $this->aDiscussion($this->general);
 
-        $this->moderation()->emptyPost($this->aModerator(), $first->id());
+        $this->moderation()->emptyPost($this->aModerator(), $first->id(), 'Spam');
 
         $this->assertSame(AnnouncedContentStatus::Withdrawn, $this->announcedContentStatus($discussion->id()->value));
     }
@@ -96,7 +96,7 @@ final class DiscussionAnnouncedContentSourceTest extends AnnouncedContentSourceT
         [$discussion] = $this->aDiscussion($this->general);
         $reply = $this->aReply($discussion, '2026-11-10 19:00:00');
 
-        $this->moderation()->hidePost($this->aModerator(), $reply->id());
+        $this->moderation()->hidePost($this->aModerator(), $reply->id(), 'Spam');
 
         $this->assertSame(AnnouncedContentStatus::Announceable, $this->announcedContentStatus($discussion->id()->value));
     }
@@ -183,7 +183,7 @@ final class DiscussionAnnouncedContentSourceTest extends AnnouncedContentSourceT
 
     protected function withdrawAnnounceableContent(string $id): void
     {
-        $this->moderation()->hide($this->aModerator(), new DiscussionId($id));
+        $this->moderation()->hide($this->aModerator(), new DiscussionId($id), 'Spam');
     }
 
     private function moderation(): ForumModeration

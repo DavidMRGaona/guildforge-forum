@@ -30,6 +30,8 @@ final class ErasedTables
             ['forum_reports', 'reporter_id'],
             // A title only says something about the person while they have an account
             ['forum_member_titles', 'user_id'],
+            // Only to tell them it shows again
+            ['forum_moderation_told', 'user_id'],
         ];
     }
 
@@ -116,6 +118,7 @@ final class ErasedTables
             'forum_discussion_follows.level' => 'one of a closed list',
             'forum_category_follows.origin' => 'one of a closed list',
             'forum_moderation_log.action' => 'one of a closed list',
+            'forum_moderation_told.entry_id' => 'a decision of the history; the row goes with the person told',
             'forum_reports.resolution' => 'one of a closed list',
             'forum_dice_rolls.result' => 'dice',
             'forum_dice_rolls.error' => 'one of a closed list',

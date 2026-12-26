@@ -24,6 +24,8 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -46,6 +48,7 @@ use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Domain\Enums\ReportReason;
 use Modules\Forum\Domain\Enums\ReportResolution;
+use Modules\Forum\Domain\Exceptions\ModerationRefusedException;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Domain\ValueObjects\SuspensionId;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
@@ -226,7 +229,7 @@ final class ForumModerationPage extends Page implements HasTable
                     ->icon('heroicon-o-eye-slash')
                     ->color('warning')
                     ->requiresConfirmation()
-                    ->schema([$this->reasonField(Post::MAX_HIDDEN_REASON_LENGTH)])
+                    ->schema($this->authorReasonFields(Post::MAX_HIDDEN_REASON_LENGTH))
                     ->button()
                     ->labeledFrom('md'),
                 ActionGroup::make([
@@ -477,6 +480,41 @@ final class ForumModerationPage extends Page implements HasTable
     }
 
     /**
+     * The reason of what takes a post away: always asked for, since its author reads it (forum#222). A usual
+     * one fills the text, which can be changed; one already written is never lost.
+     *
+     * @return array{Select, Textarea}
+     */
+    private function authorReasonFields(int $max): array
+    {
+        $usual = array_values(array_filter((array) __('forum::messages.moderation.usual_reasons'), is_string(...)));
+
+        return [
+            Select::make('usual_reason')
+                ->label(__('forum::messages.moderation.panel.usual_reason'))
+                ->placeholder(__('forum::messages.moderation.panel.usual_reason_placeholder'))
+                ->options(array_combine($usual, $usual))
+                ->native(false)
+                ->live()
+                ->dehydrated(false)
+                ->afterStateUpdated(static function (Get $get, Set $set, ?string $state) use ($usual): void {
+                    $written = trim((string) $get('reason'));
+                    if ($state !== null && ($written === '' || in_array($written, $usual, true))) {
+                        $set('reason', $state);
+                    } elseif ($state !== null && ! str_contains($written, $state)) {
+                        $set('reason', $state.' '.$written);
+                    }
+                }),
+            Textarea::make('reason')
+                ->label(__('forum::messages.moderation.panel.author_reason'))
+                ->helperText(__('forum::messages.moderation.panel.author_reason_help'))
+                ->required()
+                ->maxLength($max)
+                ->rows(3),
+        ];
+    }
+
+    /**
      * @return array<int|string, string> days, and «forever» for no end
      */
     private function durationOptions(): array
@@ -527,11 +565,7 @@ final class ForumModerationPage extends Page implements HasTable
             ->modalHeading(__('forum::messages.moderation.panel.reject_heading'))
             ->modalDescription(__('forum::messages.moderation.panel.reject_description'))
             ->schema([
-                Textarea::make('reason')
-                    ->label(__('forum::messages.moderation.panel.reason'))
-                    ->helperText(__('forum::messages.moderation.panel.reason_help'))
-                    ->maxLength(ModerationLogEntry::MAX_REASON_LENGTH)
-                    ->rows(2),
+                ...$this->authorReasonFields(ModerationLogEntry::MAX_REASON_LENGTH),
                 // It cannot be undone: a second confirmation, as every irreversible action
                 Checkbox::make('confirmation')
                     ->label(__('forum::messages.moderation.panel.reject_confirmation'))
@@ -539,7 +573,7 @@ final class ForumModerationPage extends Page implements HasTable
                     ->required(),
             ])
             ->action(function (PostModel $record, array $data): void {
-                $reason = is_string($data['reason'] ?? null) ? $data['reason'] : null;
+                $reason = is_string($data['reason'] ?? null) ? $data['reason'] : '';
                 $this->moderate(fn () => app(ForumModeration::class)->reject($this->moderator(), PostId::fromString($record->id), $reason), __('forum::messages.moderation.panel.rejected'));
             });
     }
@@ -556,6 +590,10 @@ final class ForumModerationPage extends Page implements HasTable
 
         try {
             $action();
+        } catch (ModerationRefusedException $refusal) {
+            Notification::make()->title(__("forum::messages.moderation.errors.{$refusal->reason}"))->danger()->send();
+
+            return;
         } catch (Throwable $exception) {
             report($exception);
             Notification::make()->title(__('forum::messages.moderation.panel.failed'))->danger()->send();

@@ -108,7 +108,7 @@ final class ReportsAndSuspensionsTest extends ModuleTestCase
 
     public function test_a_hidden_post_is_not_found_for_reporters(): void
     {
-        app(ForumModeration::class)->hidePost($this->moderator, $this->post->id());
+        app(ForumModeration::class)->hidePost($this->moderator, $this->post->id(), 'Spam');
 
         $this->expectException(PostNotFoundException::class);
 

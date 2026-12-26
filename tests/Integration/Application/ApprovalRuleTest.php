@@ -70,7 +70,7 @@ final class ApprovalRuleTest extends ModuleTestCase
         $this->threshold(1);
         $newcomer = $this->anAccount();
         [$discussion, $first] = $this->aDiscussion($this->category, authorId: strtolower($newcomer->id));
-        app(ForumModeration::class)->hidePost($this->anAccount('forum:forum.moderate'), $first->id());
+        app(ForumModeration::class)->hidePost($this->anAccount('forum:forum.moderate'), $first->id(), 'Spam');
         $this->aDiscussion($this->category, authorId: strtolower($newcomer->id), needsApproval: true);
 
         $this->assertTrue($this->rule()->needsApproval($newcomer, $this->category));

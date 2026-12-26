@@ -5,7 +5,7 @@ summary: Denuncias, mensajes pendientes de aprobación, suspensiones e historial
 category: content
 audience: panel
 order: 170
-keywords: [plazo de conservación, cuánto se guarda, moderación del foro, denuncias, denunciar, aprobar, rechazar, pendientes, cuenta nueva, suspender, suspensión, levantar suspensión, historial, registro de moderación, ocultar mensaje, resolver, sin acción, editado, spam, actividad del foro]
+keywords: [motivo, avisar al autor, plazo de conservación, cuánto se guarda, moderación del foro, denuncias, denunciar, aprobar, rechazar, pendientes, cuenta nueva, suspender, suspensión, levantar suspensión, historial, registro de moderación, ocultar mensaje, resolver, sin acción, editado, spam, actividad del foro]
 related: [forum.site.moderating, forum.panel.categories, forum.panel.permissions, core.panel.message-reports]
 conditions:
   capabilities: [forum.moderates_forum]
@@ -25,11 +25,11 @@ Cada fila es un mensaje denunciado, con su autor, el tema, los **Motivos** y cu�
 En el menú de la fila:
 
 - **Abrir en el foro** lleva al mensaje.
-- **Ocultar el mensaje** lo oculta (pide un motivo) y resuelve sus denuncias.
+- **Ocultar el mensaje** lo oculta (pide un motivo, que lee su autor) y resuelve sus denuncias.
 - **Resolver sin acción** cierra las denuncias sin tocar el mensaje.
 - **Resolver como editado**, cuando ya has editado el mensaje.
 
-Ocultar o editar un mensaje denunciado también resuelve sus denuncias. La persona denunciada no sabe quién lo hizo.
+Ocultar o editar un mensaje denunciado también resuelve sus denuncias. Quien escribió el mensaje no sabe quién lo denunció ni quién lo ha decidido.
 
 ## Mensajes privados
 
@@ -42,7 +42,7 @@ Una suspensión en el foro tampoco afecta a los mensajes privados: quien está s
 Los mensajes que esperan aprobación: los de quien tiene pocos mensajes en el foro, según la **Aprobación previa** de cada categoría. Si el mensaje abre un tema, se marca como **tema nuevo**.
 
 - **Aprobar** lo publica. Si abre un tema, el tema se anuncia como cualquier otro, y su autor recibe un aviso.
-- **Rechazar** lo borra para siempre, y con él el tema, si es el primer mensaje. Pide marcar "Entiendo que el mensaje se borra y que no se puede deshacer" y admite un **Motivo (opcional)**, que queda en el historial.
+- **Rechazar** lo borra para siempre, y con él el tema, si es el primer mensaje. Pide marcar "Entiendo que el mensaje se borra y que no se puede deshacer" y escribir un **Motivo**, que lee su autor.
 
 Un tema con el primer mensaje pendiente no admite respuestas hasta que se resuelva.
 
@@ -59,7 +59,7 @@ No se puede suspender a la cuenta del foro ni a uno mismo. A quien modera todo e
 
 Todo lo que hace la moderación queda registrado: fijar, cerrar, ocultar, mover, renombrar, borrar, **Mensajes separados**, **Tema unido a otro**, aprobar, rechazar, editar, resolver denuncias, suspender, levantar, y lo que se hace con los personajes de otras personas. Cada fila dice **Cuándo**, **Acción**, **Quién**, **A quién**, el **Tema** y los **Detalles**. Los filtros **Acción** y **Quién** acotan la lista. El historial no se edita ni se puede borrar a mano. Cuando se anonimiza una cuenta, sus filas se quedan con la acción y la fecha, pero sin el motivo. Si los detalles eran un título o un personaje suyo, pone "Textos retirados al anonimizar la cuenta".
 
-Vaciar un mensaje para siempre queda como **Mensaje vaciado para siempre**, sin decir qué ponía. Los motivos y los comentarios de denuncias sobre ese mensaje también se quitan. Se hace desde el foro, con el menú **Moderar** del mensaje.
+Vaciar un mensaje para siempre queda como **Mensaje vaciado para siempre**, sin decir qué ponía. Los motivos y los comentarios de denuncias que había sobre ese mensaje también se quitan, y queda solo el motivo con el que se vació. Se hace desde el foro, con el menú **Moderar** del mensaje.
 
 ## Cuánto se guarda
 
@@ -79,6 +79,7 @@ Se hace desde el foro, no desde esta página: mira la guía de moderar desde el 
 
 - Quien modera recibe un aviso cuando alguien denuncia un mensaje que le toca revisar: por correo solo la primera denuncia de cada mensaje, y en la campana agrupadas por mensaje. Se elige en el tipo **Denuncias de mensajes** de **Avisos**, en sus Ajustes de la cuenta.
 - El autor recibe aviso cuando se aprueba su mensaje o tema, y cuando se le suspende o se levanta la suspensión.
+- También cuando se oculta, se borra o se rechaza algo suyo, con el **Motivo**, y cuando vuelve a verse. No puede desactivarlo. Los motivos que se escribieron antes de que existiera este aviso no se envían a nadie.
 
 ## Si algo no sale bien
 

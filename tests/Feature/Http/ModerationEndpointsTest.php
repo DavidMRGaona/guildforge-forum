@@ -79,11 +79,38 @@ final class ModerationEndpointsTest extends ModuleTestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('moderation.actionsUrl', route('forum.moderation.discussions', ['discussion' => $this->discussion->id()->value]))
                 ->where('moderation.deleteUrl', route('forum.moderation.discussions.destroy', ['discussion' => $this->discussion->id()->value]))
+                // Asked for when the dialog opens, never on each visit
+                ->missing('moderation.peopleToTell')
+                ->where('moderation.peopleToTellUrl', $this->peopleUrl())
                 ->where('moderation.moveTargets', [['id' => $other->id()->value, 'name' => 'Otra', 'parentName' => null]])
                 ->where('posts.0.moderationUrl', route('forum.moderation.posts', ['post' => $this->firstPost->id()->value]))
                 // A moderator may edit anyone's post, never delete it
                 ->where('posts.0.canEdit', true)
                 ->where('posts.0.canDelete', false));
+    }
+
+    public function test_whoever_moderates_a_discussion_asks_who_will_be_told(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        DB::table('forum_posts')->where('id', $reply->id()->value)->update(['author_id' => $this->anAccount()->id]);
+
+        // The moderator is never told
+        $this->actingAs($this->moderator)->getJson($this->peopleUrl())->assertOk()->assertExactJson(['starter' => true, 'writers' => 1]);
+        $this->actingAs($this->author)->getJson($this->peopleUrl())->assertForbidden();
+
+        $this->act('hide', ['reason' => 'Spam'])->assertOk();
+        $this->actingAs($this->author)->getJson($this->peopleUrl())->assertNotFound();
+    }
+
+    public function test_asking_who_will_be_told_has_a_limit_that_leaves_the_actions_alone(): void
+    {
+        $this->actingAs($this->moderator);
+        for ($asked = 0; $asked < 30; $asked++) {
+            $this->getJson($this->peopleUrl())->assertOk();
+        }
+
+        $this->getJson($this->peopleUrl())->assertTooManyRequests();
+        $this->act('pin')->assertOk()->assertHeader('X-RateLimit-Remaining', 59);
     }
 
     public function test_each_discussion_action_answers_the_new_state(): void
@@ -94,7 +121,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $this->act('rename', ['title' => 'Otro título'])->assertOk()
             ->assertJsonPath('discussion.title', 'Otro título')
             ->assertJsonPath('discussion.url', '/foro/t/1-otro-titulo');
-        $this->act('hide')->assertOk()->assertJsonPath('discussion.isHidden', true);
+        $this->act('hide', ['reason' => 'Spam'])->assertOk()->assertJsonPath('discussion.isHidden', true);
         $this->act('show')->assertOk()->assertJsonPath('discussion.isHidden', false);
 
         $this->assertSame(6, ModerationLogModel::query()->count());
@@ -106,6 +133,28 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $this->act('rename', ['title' => 'x'])->assertUnprocessable()->assertJsonPath('reason', 'title');
         $this->act('move', ['category' => $this->general->id()->value])->assertUnprocessable()->assertJsonPath('reason', 'same_category');
         $this->act('fly')->assertUnprocessable()->assertJsonValidationErrors('action');
+    }
+
+    public function test_taking_something_away_without_a_reason_is_refused_and_says_why(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        $pending = $this->aReply($this->discussion, '2026-11-10 19:10:00', needsApproval: true);
+
+        $answers = [
+            $this->act('hide'),
+            $this->actingAs($this->moderator)->deleteJson(route('forum.moderation.discussions.destroy', ['discussion' => $this->discussion->id()->value]), ['confirmed' => true]),
+            $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'hide', 'reason' => '   ']),
+            $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true]),
+            $this->actingAs($this->moderator)->postJson($this->postUrl($pending), ['action' => 'reject']),
+            $this->actingAs($this->moderator)->postJson(route('forum.reports.resolve', ['post' => $reply->id()->value]), ['resolution' => 'hidden']),
+        ];
+
+        foreach ($answers as $answer) {
+            $answer->assertUnprocessable()->assertJsonPath('reason', 'reason_required')->assertJsonPath('message', 'Escribe el motivo. Lo leerá la persona afectada.');
+        }
+        $this->assertSame(0, ModerationLogModel::query()->count());
+        // What takes nothing away needs none
+        $this->act('close')->assertOk();
     }
 
     public function test_moving_through_the_menu(): void
@@ -122,7 +171,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $this->postJson($this->actionsUrl(), ['action' => 'pin'])->assertUnauthorized();
         $this->act('pin', as: $this->author)->assertForbidden();
 
-        $this->act('hide')->assertOk();
+        $this->act('hide', ['reason' => 'Spam'])->assertOk();
         $this->act('pin', as: $this->author)->assertNotFound();
     }
 
@@ -242,7 +291,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
             ->assertJsonPath('removed', true);
 
         $this->assertNull(app(PostRepositoryInterface::class)->find($reply->id()));
-        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'reject'])->assertNotFound();
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'reject', 'reason' => 'Spam'])->assertNotFound();
     }
 
     public function test_starting_more_discussions_than_the_settings_allow_in_an_hour_answers_too_many_requests(): void
@@ -272,7 +321,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         DB::table('forum_post_revisions')->insert(['id' => (string) Str::uuid(), 'post_id' => $id, 'number' => 1, 'body' => json_encode(['type' => 'doc', 'content' => [['type' => 'image', 'attrs' => ['origin' => 'upload', 'src' => $image, 'path' => null, 'alt' => null]]]]), 'plain_text' => 'Mi teléfono', 'created_at' => '2026-11-10 19:30:00']);
         DB::table('forum_reports')->insert(['id' => (string) Str::uuid(), 'post_id' => $id, 'reason' => 'personal_data', 'created_at' => '2026-11-10 20:00:00']);
 
-        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true, 'reason' => 'Spam'])
             ->assertOk()
             ->assertJsonPath('post.status', 'deleted')
             ->assertJsonPath('post.html', null);
@@ -289,7 +338,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $this->assertStringNotContainsString('teléfono', (string) json_encode($entry->getAttributes(), JSON_UNESCAPED_UNICODE));
 
         // There is nothing left to empty
-        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertConflict();
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true, 'reason' => 'Spam'])->assertConflict();
     }
 
     public function test_emptying_a_post_takes_away_what_repeats_it(): void
@@ -304,10 +353,11 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $elsewhere = $this->aReply($this->discussion, '2026-11-10 19:10:00');
         $this->actingAs($this->moderator)->postJson($this->postUrl($elsewhere), ['action' => 'hide', 'reason' => 'Insulta'])->assertOk();
 
-        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertOk();
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true, 'reason' => 'Spam'])->assertOk();
 
         $this->assertSame([], DB::table('forum_reports')->whereNotNull('note')->pluck('note')->all());
-        $this->assertSame(['Insulta'], ModerationLogModel::query()->whereNotNull('reason')->pluck('reason')->all());
+        // The reason given for emptying it stays: its author reads it (forum#222)
+        $this->assertEqualsCanonicalizing(['Insulta', 'Spam'], ModerationLogModel::query()->whereNotNull('reason')->pluck('reason')->all());
         $this->assertSame(1, ModerationLogModel::query()->where('action', 'post_hidden')->where('post_id', $id)->count());
     }
 
@@ -335,7 +385,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
     {
         $this->aReply($this->discussion, '2026-11-10 19:00:00');
 
-        $this->actingAs($this->moderator)->postJson($this->postUrl($this->firstPost), ['action' => 'empty', 'confirmed' => true])->assertOk();
+        $this->actingAs($this->moderator)->postJson($this->postUrl($this->firstPost), ['action' => 'empty', 'confirmed' => true, 'reason' => 'Spam'])->assertOk();
 
         $row = DB::table('forum_discussions')->sole();
         $this->assertSame([1, 0], [(int) $row->post_count, (int) $row->is_hidden]);
@@ -362,7 +412,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
 
         foreach ([[], ['confirmed' => false]] as $answer) {
-            $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', ...$answer])
+            $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'reason' => 'Spam', ...$answer])
                 ->assertUnprocessable()
                 ->assertJsonValidationErrors('confirmed');
         }
@@ -372,7 +422,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $partial = $this->anAccount();
         $partial->roles()->attach($role->id);
         DB::table('forum_categories')->where('id', $this->general->id()->value)->update(['moderators' => json_encode(['role_ids' => [$role->id], 'roster' => null])]);
-        $this->actingAs($partial)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertForbidden();
+        $this->actingAs($partial)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true, 'reason' => 'Spam'])->assertForbidden();
 
         $this->assertSame('Respuesta', DB::table('forum_posts')->where('id', $reply->id()->value)->value('plain_text'));
     }
@@ -385,7 +435,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         // The mode that lets everything run and saves nothing: what goes is let go outside the database
         app(ImpersonationServiceInterface::class)->start($admin, $this->moderator, ImpersonationMode::Simulate);
 
-        $this->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])
+        $this->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true, 'reason' => 'Spam'])
             ->assertForbidden()
             ->assertJsonPath('reason', 'impersonating');
 
@@ -397,7 +447,7 @@ final class ModerationEndpointsTest extends ModuleTestCase
         $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
         $log = Log::spy();
 
-        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true])->assertOk();
+        $this->actingAs($this->moderator)->postJson($this->postUrl($reply), ['action' => 'empty', 'confirmed' => true, 'reason' => 'Spam'])->assertOk();
 
         $log->shouldHaveReceived('info')->once()->with('[Forum] Post emptied for good.', ['actor_id' => $this->moderator->id, 'post_id' => $reply->id()->value]);
     }
@@ -446,6 +496,11 @@ final class ModerationEndpointsTest extends ModuleTestCase
     private function act(string $action, array $fields = [], ?UserModel $as = null): TestResponse
     {
         return $this->actingAs($as ?? $this->moderator)->postJson($this->actionsUrl(), ['action' => $action, ...$fields]);
+    }
+
+    private function peopleUrl(): string
+    {
+        return route('forum.moderation.discussions.people', ['discussion' => $this->discussion->id()->value]);
     }
 
     private function actionsUrl(): string

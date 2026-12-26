@@ -212,8 +212,8 @@ final class PruneModerationCommandTest extends ModuleTestCase
         $author->forceFill(['anonymized_at' => '2026-12-02 10:00:00'])->saveQuietly();
         $this->on('2026-12-03', function () use ($discussion, $post): void {
             $this->moderation()->rename($this->moderator, $discussion->id(), 'Renombrado por la moderación', 'Título de la moderación');
-            $this->moderation()->hide($this->moderator, $discussion->id());
-            $this->moderation()->hidePost($this->moderator, $post->id());
+            $this->moderation()->hide($this->moderator, $discussion->id(), 'Spam');
+            $this->moderation()->hidePost($this->moderator, $post->id(), 'Spam');
         });
 
         $this->prune();
@@ -229,7 +229,7 @@ final class PruneModerationCommandTest extends ModuleTestCase
     {
         $author = $this->anAccount();
         $discussion = $this->started('Vivo en la calle Mayor', $author->id);
-        $this->on('2026-12-02', fn () => $this->moderation()->hide($this->moderator, $discussion->id()));
+        $this->on('2026-12-02', fn () => $this->moderation()->hide($this->moderator, $discussion->id(), 'Spam'));
         $author->forceFill(['anonymized_at' => '2026-12-03 10:00:00'])->saveQuietly();
         $this->on('2026-12-04', fn () => $this->moderation()->rename($this->moderator, $discussion->id(), 'Título de la moderación', 'Vivo en la calle Mayor'));
 
@@ -369,7 +369,7 @@ final class PruneModerationCommandTest extends ModuleTestCase
             $moderation = $this->moderation();
 
             match (mt_rand(1, 6)) {
-                1, 2 => $discussion->isHidden() ? $moderation->show($this->moderator, $discussion->id()) : $moderation->hide($this->moderator, $discussion->id()),
+                1, 2 => $discussion->isHidden() ? $moderation->show($this->moderator, $discussion->id()) : $moderation->hide($this->moderator, $discussion->id(), 'Spam'),
                 3, 4 => $this->togglePost($discussion),
                 5 => $moderation->rename($this->moderator, $discussion->id(), 'Título '.$day->format('Y-m-d'), $discussion->title()->value),
                 default => $this->mergeInto($discussion, $discussions),
@@ -383,7 +383,7 @@ final class PruneModerationCommandTest extends ModuleTestCase
     {
         $posts = array_values(array_filter(app(PostRepositoryInterface::class)->inDiscussion($discussion->id()), static fn (Post $post): bool => in_array($post->status(), [PostStatus::Visible, PostStatus::Hidden], true)));
         $post = $posts[mt_rand(0, count($posts) - 1)];
-        $post->status() === PostStatus::Hidden ? $this->moderation()->showPost($this->moderator, $post->id()) : $this->moderation()->hidePost($this->moderator, $post->id());
+        $post->status() === PostStatus::Hidden ? $this->moderation()->showPost($this->moderator, $post->id()) : $this->moderation()->hidePost($this->moderator, $post->id(), 'Spam');
     }
 
     /**

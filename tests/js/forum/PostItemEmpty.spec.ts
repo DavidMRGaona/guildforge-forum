@@ -93,7 +93,7 @@ describe('emptying a post for good', () => {
         expect(offersToEmpty(mounted(aPost({ status: 'deleted', html: null })))).toBe(false);
     });
 
-    it('sends nothing until its box is ticked, and asks for no reason', async () => {
+    it('sends nothing until it has a reason for its author and its box is ticked', async () => {
         // Hidden, as it usually is by then: the replies readers see are not the ones that count
         const wrapper = mounted(aPost({ status: 'hidden', replyCount: 0, copyCount: 2 }));
         await wrapper.get('[data-testid="moderation-empty"]').trigger('click');
@@ -102,7 +102,7 @@ describe('emptying a post for good', () => {
         expect(dialog?.textContent).toContain('Vaciar el mensaje para siempre');
         expect(dialog?.textContent).toContain('Hay 2 mensajes que le responden o lo citan');
         expect(dialog?.textContent).toContain('sus imágenes dejan de verse en el foro');
-        expect(dialog?.querySelector('[data-testid="moderation-reason"]')).toBeNull();
+        expect(dialog?.textContent).toContain('No repitas aquí los datos que estás quitando');
 
         const form = dialog?.querySelector('form');
         form?.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -113,10 +113,26 @@ describe('emptying a post for good', () => {
         await flushPromises();
         form?.dispatchEvent(new Event('submit', { cancelable: true }));
         await flushPromises();
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        const reason = dialog?.querySelector<HTMLTextAreaElement>(
+            '[data-testid="moderation-reason"]'
+        );
+        if (reason) {
+            reason.value = 'Contiene datos personales de otra persona.';
+            reason.dispatchEvent(new Event('input'));
+        }
+        await flushPromises();
+        form?.dispatchEvent(new Event('submit', { cancelable: true }));
+        await flushPromises();
 
         const [url, options] = fetchMock.mock.calls[0] as [string, RequestInit];
         expect(url).toBe('/foro/mensajes/post-1/moderacion');
-        expect(JSON.parse(String(options.body))).toEqual({ action: 'empty', confirmed: true });
+        expect(JSON.parse(String(options.body))).toEqual({
+            action: 'empty',
+            confirmed: true,
+            reason: 'Contiene datos personales de otra persona.',
+        });
         expect(wrapper.emitted('changed')).toHaveLength(1);
     });
 });

@@ -211,6 +211,8 @@ final class DiscussionController extends Controller
                 'name' => $category->name(),
                 'parentName' => ($parentId = $category->parentId()) instanceof CategoryId ? ($names[$parentId->value] ?? null) : null,
             ], $targets),
+            // Who hears of it when the discussion is hidden or deleted: asked for when the dialog opens
+            'peopleToTellUrl' => route('forum.moderation.discussions.people', ['discussion' => $discussion->id()->value]),
             'limits' => [
                 'titleMin' => DiscussionStarter::MIN_TITLE_LENGTH,
                 'titleMax' => DiscussionStarter::MAX_TITLE_LENGTH,

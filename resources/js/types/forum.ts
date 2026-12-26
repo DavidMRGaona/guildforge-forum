@@ -320,6 +320,8 @@ export interface ForumDiscussionModeration {
     mergeTargetUrl: string | null;
     /** Where split posts may go: the discussion's own category first */
     splitCategories: ForumMoveTarget[];
+    /** Answers who is told when the discussion is hidden or deleted (ForumPeopleToTell) */
+    peopleToTellUrl: string;
     limits: {
         titleMin: number;
         titleMax: number;
@@ -327,6 +329,13 @@ export interface ForumDiscussionModeration {
         hiddenReasonMax: number;
         splitMax: number;
     };
+}
+
+/** Who is told when a discussion is hidden or deleted: only its starter reads the reason */
+export interface ForumPeopleToTell {
+    starter: boolean;
+    /** How many others wrote in it: told without the reason */
+    writers: number;
 }
 
 /** Numbers whose posts moderation moved to another discussion, shown in their place */

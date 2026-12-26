@@ -145,6 +145,47 @@ final class ForumModerationPageTest extends ModuleTestCase
         $this->assertSame('Spam', ModerationLogModel::query()->sole()->reason);
     }
 
+    public function test_taking_a_post_away_needs_a_reason_and_says_its_author_reads_it(): void
+    {
+        $this->actingAs($this->panelUser([self::MODERATE]));
+        [$discussion] = $this->aDiscussion($this->general);
+        $pending = $this->aReply($discussion, '2026-11-10 18:20:00', needsApproval: true);
+        $reply = $this->aReply($discussion, '2026-11-10 18:30:00');
+        app(ReportService::class)->report($this->anAccount(), $reply->id(), ReportReason::Spam, null);
+        $report = ReportModel::query()->sole();
+
+        Livewire::test(ForumModerationPage::class)
+            ->mountTableAction('hide', $report)
+            ->assertMountedActionModalSee('Lo leerá quien escribió el mensaje')
+            ->callMountedTableAction()
+            ->assertHasTableActionErrors(['reason']);
+        Livewire::test(ForumModerationPage::class)
+            ->set('activeTab', ForumModerationPage::TAB_PENDING)
+            ->callTableAction('reject', PostModel::query()->findOrFail($pending->id()->value), ['reason' => ' ', 'confirmation' => true])
+            ->assertHasTableActionErrors(['reason']);
+
+        $this->assertSame(0, ModerationLogModel::query()->count());
+    }
+
+    public function test_a_usual_reason_fills_the_text_and_never_loses_what_was_written(): void
+    {
+        $this->actingAs($this->panelUser([self::MODERATE]));
+        [$discussion] = $this->aDiscussion($this->general);
+        app(ReportService::class)->report($this->anAccount(), $this->aReply($discussion, '2026-11-10 18:30:00')->id(), ReportReason::Spam, null);
+
+        Livewire::test(ForumModerationPage::class)
+            ->mountTableAction('hide', ReportModel::query()->sole())
+            ->setTableActionData(['usual_reason' => 'Es publicidad o spam.'])
+            ->assertTableActionDataSet(['reason' => 'Es publicidad o spam.'])
+            ->setTableActionData(['reason' => 'Mira el tema 12.'])
+            ->setTableActionData(['usual_reason' => 'Está repetido.'])
+            ->assertTableActionDataSet(['reason' => 'Está repetido. Mira el tema 12.'])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame('Está repetido. Mira el tema 12.', ModerationLogModel::query()->where('action', 'post_hidden')->sole()->reason);
+    }
+
     public function test_the_history_tab_lists_the_log_newest_first(): void
     {
         $moderator = $this->panelUser([self::MODERATE]);

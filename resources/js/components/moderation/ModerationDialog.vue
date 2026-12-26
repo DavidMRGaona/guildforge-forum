@@ -284,7 +284,7 @@ function submit(): void {
                         v-if="reasonTooLong"
                         :id="`moderation-reason-error-${uid}`"
                         role="alert"
-                        class="mt-1 text-sm text-red-600 dark:text-red-400"
+                        class="mt-1 text-sm text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]"
                         data-testid="moderation-reason-error"
                     >
                         {{

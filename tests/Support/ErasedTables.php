@@ -118,6 +118,7 @@ final class ErasedTables
             'forum_discussion_follows.level' => 'one of a closed list',
             'forum_category_follows.origin' => 'one of a closed list',
             'forum_moderation_log.action' => 'one of a closed list',
+            'forum_moderation_told.entry_id' => 'a decision of the history; the row goes with the person told',
             'forum_reports.resolution' => 'one of a closed list',
             'forum_dice_rolls.result' => 'dice',
             'forum_dice_rolls.error' => 'one of a closed list',

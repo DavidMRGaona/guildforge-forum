@@ -130,6 +130,10 @@ describe('ModerationDialog', () => {
         expect(people.textContent).toContain('a 1 persona más que ha escrito');
         await wrapper.setProps({ peopleToTell: { starter: true, writers: 0 } });
         expect(people.textContent).toContain('No hay nadie más a quien avisar.');
+        // Nothing is said while the number is on its way, or when it never comes
+        await wrapper.setProps({ peopleToTell: null });
+        expect(people.textContent?.trim()).toBe('');
+        expect(document.body.textContent).toContain('Lo leerá quien abrió el tema');
         await wrapper.setProps({ reasonReaders: 'post', peopleToTell: null });
         expect(document.body.textContent).not.toContain('Si el problema está en el título');
     });

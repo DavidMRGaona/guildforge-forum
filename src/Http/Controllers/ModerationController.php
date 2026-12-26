@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
 use Modules\Forum\Application\Services\ForumModeration;
+use Modules\Forum\Application\Services\ModerationAnnouncer;
 use Modules\Forum\Application\Services\PostContentPresenter;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -43,6 +44,7 @@ final class ModerationController extends Controller
 
     public function __construct(
         private readonly ForumModeration $moderation,
+        private readonly ModerationAnnouncer $authors,
         private readonly DiscussionRepositoryInterface $discussions,
         private readonly CategoryRepositoryInterface $categories,
         private readonly PostContentPresenter $presenter,
@@ -98,6 +100,18 @@ final class ModerationController extends Controller
             $this->moderation->delete($user, $id, (string) $this->text($input, 'reason'));
 
             return response()->json(['url' => $category instanceof Category ? $this->urls->category($category) : $this->urls->index()]);
+        }));
+    }
+
+    /**
+     * Who would be told if the discussion were hidden or deleted now: numbers alone, for whoever moderates it.
+     */
+    public function peopleToTell(Request $request, string $discussion): JsonResponse
+    {
+        return $this->refusals($this->orMergedAnswer($request, $discussion, function () use ($request, $discussion): JsonResponse {
+            $user = $this->user($request);
+
+            return response()->json($this->authors->peopleToTell($user, $this->moderation->moderated($user, DiscussionId::fromString($discussion))));
         }));
     }
 

@@ -158,6 +158,12 @@ Route::prefix('foro')
                 ->whereUuid('discussion')
                 ->middleware('throttle:120,1,forum-mentions')
                 ->name('mentions.index');
+            // Asked for when the dialog of hiding or deleting opens. It goes over everybody who wrote in the
+            // discussion, so it has a limit of its own, which never uses up the one of the actions
+            Route::get('temas/{discussion}/moderacion/avisados', [ModerationController::class, 'peopleToTell'])
+                ->whereUuid('discussion')
+                ->middleware('throttle:30,1,forum-moderation-people')
+                ->name('moderation.discussions.people');
             // Moderation menus of a discussion and of each post; every action is logged
             Route::middleware('throttle:60,1,forum-moderation')->group(function (): void {
                 Route::post('temas/{discussion}/moderacion', [ModerationController::class, 'discussion'])

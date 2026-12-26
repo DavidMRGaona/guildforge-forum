@@ -195,6 +195,22 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertFalse($asked);
     }
 
+    public function test_deleting_a_discussion_holds_its_category_before_it_as_every_writer_does(): void
+    {
+        $holdsTheDiscussion = false;
+        DB::listen(static function (QueryExecuted $query) use (&$holdsTheDiscussion): void {
+            $holdsTheDiscussion = $holdsTheDiscussion || (str_contains($query->sql, 'from "forum_discussions"') && str_contains($query->sql, 'for update'));
+        });
+        $moderator = $this->anAccount('forum:forum.moderate');
+        // Somebody is replying: they hold the category and will want the discussion next
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_categories')->where('id', $this->category)->lockForUpdate()->get();
+
+        $this->assertWaits(fn () => $this->app->make(ForumModeration::class)->delete($moderator, DiscussionId::fromString($this->discussion), 'Spam'));
+
+        $this->assertFalse($holdsTheDiscussion, 'Each would wait for what the other holds');
+    }
+
     /**
      * @return iterable<string, array{bool, string, Closure}>
      */

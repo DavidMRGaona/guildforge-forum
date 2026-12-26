@@ -109,6 +109,7 @@ return [
         'label' => 'Forum moderation',
         'category' => 'Your suspensions, your title and what the moderators have done with your discussions, posts and characters',
         'purpose' => 'Keeping the forum a respectful place and being able to review the moderators\' decisions. Reasons you were not told about are not in your copy, because they may name other people',
+        'told_purpose' => 'Knowing whom to tell when something that was hidden shows again',
         'done' => 'What you have done when moderating the forum',
         'done_purpose' => 'Knowing who made each moderation decision',
         'removed_reason' => 'Reason removed',

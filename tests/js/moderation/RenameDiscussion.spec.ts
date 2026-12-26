@@ -19,7 +19,7 @@ const moderation: ForumDiscussionModeration = {
     mergeUrl: null,
     mergeTargetUrl: null,
     splitCategories: [],
-    peopleToTell: { starter: true, writers: 2 },
+    peopleToTellUrl: '/foro/temas/d-1/moderacion/avisados',
     limits: { titleMin: 3, titleMax: 120, reasonMax: 500, hiddenReasonMax: 300, splitMax: 500 },
 };
 

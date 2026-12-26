@@ -403,8 +403,8 @@ final readonly class ForumModeration
         $reason = $this->requiredReason($reason);
 
         $this->aboutDiscussions([$id], function () use ($moderator, $id, $reason): void {
-            // Held first: whoever is replying right now is counted, and told, or finds it gone
-            $this->discussions->findForUpdate($id);
+            // Held first, as every writer holds it: whoever is replying right now is counted, and told, or finds it gone
+            $this->writer->lockDiscussion($id);
             $posts = count($this->posts->inDiscussion($id));
             $writers = $this->authors->writersIn($id);
             $deleted = $this->writer->deleteDiscussion($id);

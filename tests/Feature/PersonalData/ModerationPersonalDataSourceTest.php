@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Feature\PersonalData;
 
 use App\Application\PersonalData\Contracts\PersonalDataSourceInterface;
+use App\Application\PersonalData\DTOs\PersonalDataCategoryDTO;
 use App\Application\Privacy\Services\RetentionPolicyInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Domain\Privacy\Enums\RetentionPeriodKey;
@@ -124,6 +125,33 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
             $this->assertSame([array_fill(0, 4, [$kept, null]), array_fill(0, 2, [$kept, null]), [[$kept, null]]], $told());
         }
         $this->assertStringContainsString('Ahora mismo no se puede saber', (string) json_encode($this->personalDataSource()->exportFor($subject)->records, JSON_UNESCAPED_UNICODE));
+    }
+
+    public function test_the_copy_says_until_when_it_is_kept_that_they_were_told(): void
+    {
+        app()->setLocale('es');
+        $subject = $this->personalDataAccountSubject(PersonalDataPerson::make());
+        $id = $this->accountOf($subject);
+        // Somebody else's discussion they had written in, still hidden, and something shown again
+        [$discussion] = $this->aDiscussion($this->aCategory(), authorId: $this->anAccount()->id);
+        DB::table('forum_discussions')->where('id', $discussion->id()->value)->update(['is_hidden' => true]);
+        $hidden = $this->aLogEntry(['action' => 'discussion_hidden', 'discussion_id' => $discussion->id()->value, 'created_at' => '2026-12-20 10:00:00']);
+        $shown = $this->aLogEntry(['action' => 'post_shown', 'created_at' => '2026-12-21 10:00:00']);
+        // Delivered days later: the row goes with its entry, so the entry's date counts
+        foreach ([$hidden, $shown] as $entry) {
+            DB::table('forum_moderation_told')->insert(['entry_id' => $entry, 'user_id' => $id, 'created_at' => '2026-12-28 10:00:00']);
+        }
+        $told = fn (): array => array_map(static fn (array $notice): array => [$notice['action'], $notice['kept'], $notice['kept_until']], $this->personalDataSource()->exportFor($subject)->data['told']);
+
+        $this->assertEqualsCanonicalizing([['discussion_hidden', 'hidden', '2029-12-20'], ['post_shown', 'until', '2029-12-21']], $told());
+        $text = (string) json_encode($this->personalDataSource()->exportFor($subject)->records, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        $this->assertStringContainsString('Te llegó el aviso. Se guarda hasta el 21/12/2029', $text);
+        $this->assertStringContainsString('Te llegó el aviso. Se guarda hasta el 20/12/2029, o más tiempo mientras siga oculto', $text);
+
+        $this->app->instance(RetentionPolicyInterface::class, FakeRetentionPolicy::failing());
+        $this->assertSame([['unknown', null], ['unknown', null]], array_map(static fn (array $notice): array => array_slice($notice, 1), $told()));
+
+        $this->assertContains('Avisos que te llegaron de la moderación', array_map(static fn (PersonalDataCategoryDTO $category): string => $category->label, $this->personalDataSource()->describe()));
     }
 
     public function test_the_log_keeps_what_was_done_without_its_words(): void

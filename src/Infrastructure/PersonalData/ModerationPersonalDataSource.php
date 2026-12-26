@@ -75,6 +75,11 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
                 PersonalDataLegalBasis::LegitimateInterests,
             ),
             new PersonalDataCategoryDTO(
+                __('forum::personal_data.moderation.records.told'),
+                __('forum::personal_data.moderation.told_purpose'),
+                PersonalDataLegalBasis::LegitimateInterests,
+            ),
+            new PersonalDataCategoryDTO(
                 __('forum::personal_data.moderation.done'),
                 __('forum::personal_data.moderation.done_purpose'),
                 PersonalDataLegalBasis::LegitimateInterests,
@@ -174,7 +179,8 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
         $done = [];
         $entries = static fn (): EloquentBuilder => ModerationLogModel::query()->orderBy('created_at')->orderBy('id');
         $still = ModerationLogModel::query()
-            ->where(static fn (EloquentBuilder $theirs): EloquentBuilder => $theirs->where('subject_user_id', $userId)->orWhere('moderator_id', $userId))
+            ->where(static fn (EloquentBuilder $theirs): EloquentBuilder => $theirs->where('subject_user_id', $userId)->orWhere('moderator_id', $userId)
+                ->orWhereIn('id', DB::table(self::TOLD)->select('entry_id')->where('user_id', $userId)))
             ->where(ModerationPruner::explainsWhatIsHidden(...))
             ->pluck('id', 'id');
         foreach ($entries()->where('subject_user_id', $userId)->where('action', '!=', ModerationAction::ReportResolved->value)->get(['id', 'action', 'reason', 'details', 'created_at']) as $entry) {
@@ -191,16 +197,18 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             $data['done_by_you'][] = ['action' => $entry->action, 'at' => $this->text->iso($entry->created_at), 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
             PersonalDataText::add($done, $this->happened($entry->action, $this->text->when($entry->created_at)), __('forum::personal_data.moderation.done_by_you').'. '.$kept['text']);
         }
-        // What they were told, about their own things or about a discussion of somebody else they wrote in
+        // What they were told, about their own things or about a discussion of somebody else they wrote in.
+        // It goes with its entry of the log, whose date counts
         $told = [];
         foreach (DB::table(self::TOLD.' as told')
             ->join('forum_moderation_log as log', 'log.id', '=', 'told.entry_id')
             ->where('told.user_id', $userId)
             ->orderBy('told.created_at')->orderBy('told.entry_id')
-            ->get(['log.action', 'told.created_at']) as $notice) {
+            ->get(['log.id', 'log.action', 'log.created_at as decided_at', 'told.created_at']) as $notice) {
             $at = PersonalDataText::stored($notice->created_at);
-            $data['told'][] = ['action' => (string) $notice->action, 'at' => $this->text->iso($at)];
-            PersonalDataText::add($told, $this->happened((string) $notice->action, $this->text->when($at)), __('forum::personal_data.moderation.told'));
+            $kept = $this->kept->since(CarbonImmutable::parse((string) $notice->decided_at), $period, $still->has($notice->id) ? ModerationKept::HIDDEN : null);
+            $data['told'][] = ['action' => (string) $notice->action, 'at' => $this->text->iso($at), 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
+            PersonalDataText::add($told, $this->happened((string) $notice->action, $this->text->when($at)), __('forum::personal_data.moderation.told').'. '.$kept['text']);
         }
         if ($told !== []) {
             $records[] = new PersonalDataRecordDTO(__('forum::personal_data.moderation.records.told'), $told);

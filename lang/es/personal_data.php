@@ -109,6 +109,7 @@ return [
         'label' => 'Moderación del foro',
         'category' => 'Tus suspensiones, tu título y lo que la moderación ha hecho con tus temas, mensajes y personajes',
         'purpose' => 'Mantener la convivencia en el foro y poder revisar las decisiones de la moderación. Los motivos que no se te comunicaron no salen en tu copia, porque pueden nombrar a otras personas',
+        'told_purpose' => 'Saber a quién avisar si algo que se ocultó vuelve a verse',
         'done' => 'Lo que has hecho al moderar el foro',
         'done_purpose' => 'Saber quién tomó cada decisión de moderación',
         'removed_reason' => 'Motivo retirado',

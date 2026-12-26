@@ -16,6 +16,9 @@ use Throwable;
 /**
  * Tells one batch of people of a moderation decision. Bots and deactivated accounts are not found; each
  * notice checks the rest again when delivered.
+ *
+ * It is tried again only while nobody of the batch was told. Once somebody was, whoever is missing goes on
+ * in a job of their own, so nobody is left out and nobody else is told twice.
  */
 final class DeliverModerationNoticesJob implements ShouldQueue
 {
@@ -23,8 +26,7 @@ final class DeliverModerationNoticesJob implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
 
-    /** A retry would tell again whoever was told already */
-    public int $tries = 1;
+    public int $tries = 3;
 
     /**
      * @param  list<string>  $accountIds
@@ -34,15 +36,46 @@ final class DeliverModerationNoticesJob implements ShouldQueue
         public readonly array $accountIds,
     ) {}
 
+    /**
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [30, 300];
+    }
+
     public function handle(): void
     {
-        foreach (UserModel::query()->whereKey($this->accountIds)->whereNull('anonymized_at')->get() as $account) {
+        $accounts = UserModel::query()->whereKey($this->accountIds)->whereNull('anonymized_at')->get();
+        $missing = [];
+        $failure = null;
+        foreach ($accounts as $account) {
             try {
                 $account->notify(new ContentModeratedNotification($this->entryId));
             } catch (Throwable $exception) {
-                // One account that cannot be told does not leave the rest of the batch without it
-                Log::warning('[Forum] A moderation notice could not be sent.', ['entry_id' => $this->entryId, 'user_id' => $account->id, 'exception' => $exception::class]);
+                $missing[] = strtolower($account->id);
+                $failure = $exception;
             }
         }
+
+        if (! $failure instanceof Throwable) {
+            return;
+        }
+        if (count($missing) === $accounts->count()) {
+            throw $failure;
+        }
+
+        Log::warning('[Forum] Some moderation notices could not be sent and are tried again.', ['entry_id' => $this->entryId, 'user_ids' => $missing, 'exception' => $failure::class]);
+        try {
+            self::dispatch($this->entryId, $missing);
+        } catch (Throwable $exception) {
+            // Failing here would tell the others again
+            report($exception);
+        }
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        report($exception);
     }
 }

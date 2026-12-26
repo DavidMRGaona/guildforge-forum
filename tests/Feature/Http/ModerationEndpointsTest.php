@@ -79,13 +79,38 @@ final class ModerationEndpointsTest extends ModuleTestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('moderation.actionsUrl', route('forum.moderation.discussions', ['discussion' => $this->discussion->id()->value]))
                 ->where('moderation.deleteUrl', route('forum.moderation.discussions.destroy', ['discussion' => $this->discussion->id()->value]))
-                // Its author: the moderator is never told
-                ->where('moderation.peopleToTell', ['starter' => true, 'writers' => 0])
+                // Asked for when the dialog opens, never on each visit
+                ->missing('moderation.peopleToTell')
+                ->where('moderation.peopleToTellUrl', $this->peopleUrl())
                 ->where('moderation.moveTargets', [['id' => $other->id()->value, 'name' => 'Otra', 'parentName' => null]])
                 ->where('posts.0.moderationUrl', route('forum.moderation.posts', ['post' => $this->firstPost->id()->value]))
                 // A moderator may edit anyone's post, never delete it
                 ->where('posts.0.canEdit', true)
                 ->where('posts.0.canDelete', false));
+    }
+
+    public function test_whoever_moderates_a_discussion_asks_who_will_be_told(): void
+    {
+        $reply = $this->aReply($this->discussion, '2026-11-10 19:00:00');
+        DB::table('forum_posts')->where('id', $reply->id()->value)->update(['author_id' => $this->anAccount()->id]);
+
+        // The moderator is never told
+        $this->actingAs($this->moderator)->getJson($this->peopleUrl())->assertOk()->assertExactJson(['starter' => true, 'writers' => 1]);
+        $this->actingAs($this->author)->getJson($this->peopleUrl())->assertForbidden();
+
+        $this->act('hide', ['reason' => 'Spam'])->assertOk();
+        $this->actingAs($this->author)->getJson($this->peopleUrl())->assertNotFound();
+    }
+
+    public function test_asking_who_will_be_told_has_a_limit_that_leaves_the_actions_alone(): void
+    {
+        $this->actingAs($this->moderator);
+        for ($asked = 0; $asked < 30; $asked++) {
+            $this->getJson($this->peopleUrl())->assertOk();
+        }
+
+        $this->getJson($this->peopleUrl())->assertTooManyRequests();
+        $this->act('pin')->assertOk()->assertHeader('X-RateLimit-Remaining', 59);
     }
 
     public function test_each_discussion_action_answers_the_new_state(): void
@@ -471,6 +496,11 @@ final class ModerationEndpointsTest extends ModuleTestCase
     private function act(string $action, array $fields = [], ?UserModel $as = null): TestResponse
     {
         return $this->actingAs($as ?? $this->moderator)->postJson($this->actionsUrl(), ['action' => $action, ...$fields]);
+    }
+
+    private function peopleUrl(): string
+    {
+        return route('forum.moderation.discussions.people', ['discussion' => $this->discussion->id()->value]);
     }
 
     private function actionsUrl(): string

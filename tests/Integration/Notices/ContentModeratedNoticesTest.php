@@ -14,11 +14,13 @@ use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
+use Illuminate\Notifications\Events\NotificationSending;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Notifications\Messages\MailMessage;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\Services\ForumModeration;
@@ -47,6 +49,7 @@ use Modules\Forum\Notifications\ForumMailCategories;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\TestWith;
+use RuntimeException;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
 
@@ -77,6 +80,9 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
 
     /** @var list<array{string, MailMessage}> recipient id and mail */
     private array $mailed = [];
+
+    /** @var list<string> whoever cannot be told now */
+    private array $failing = [];
 
     protected function setUp(): void
     {
@@ -337,14 +343,72 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
     {
         $writers = array_map(static fn (): string => (string) Str::uuid(), range(1, NotifyAuthorsOfModeration::BATCH_SIZE + 1));
         $events = $this->withheld(fn () => $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Spam'));
-        Bus::fake([DeliverModerationNoticesJob::class]);
+        $queued = [];
+        // All of them in one go, or none: that is what lets the split be tried again
+        Queue::shouldReceive('bulk')->once()->andReturnUsing(static function (array $jobs) use (&$queued): void {
+            $queued = $jobs;
+        });
 
         $this->deliver(new ForumContentModerated($events[0]->entryId, $writers));
 
-        $jobs = Bus::dispatched(DeliverModerationNoticesJob::class);
-        $this->assertSame([NotifyAuthorsOfModeration::BATCH_SIZE, 1], $jobs->map(static fn (DeliverModerationNoticesJob $job): int => count($job->accountIds))->all());
-        $this->assertSame($writers, $jobs->flatMap(static fn (DeliverModerationNoticesJob $job): array => $job->accountIds)->all());
-        $this->assertSame([1, 1], [$jobs->first()?->tries, app(NotifyAuthorsOfModeration::class)->tries]);
+        $this->assertSame([NotifyAuthorsOfModeration::BATCH_SIZE, 1], array_map(static fn (DeliverModerationNoticesJob $job): int => count($job->accountIds), $queued));
+        $this->assertSame($writers, array_merge(...array_map(static fn (DeliverModerationNoticesJob $job): array => $job->accountIds, $queued)));
+        foreach ([$queued[0], app(NotifyAuthorsOfModeration::class)] as $retried) {
+            $this->assertSame([3, [30, 300]], [$retried->tries, $retried->backoff()]);
+        }
+    }
+
+    public function test_a_group_nobody_of_was_told_is_tried_again_whole(): void
+    {
+        $job = $this->groupOf($this->starter, $this->author);
+        Queue::fake([DeliverModerationNoticesJob::class]);
+        $this->failingFor($this->starter, $this->author);
+
+        try {
+            $job->handle();
+            $this->fail('The queue has to know, or nobody would be told');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('Down', $exception->getMessage());
+        }
+        Queue::assertNothingPushed();
+
+        $this->failing = [];
+        $job->handle();
+        $this->assertCount(1, $this->mailsTo($this->starter));
+        $this->assertCount(1, $this->mailsTo($this->author));
+    }
+
+    public function test_once_somebody_was_told_only_whoever_is_missing_is_tried_again(): void
+    {
+        $job = $this->groupOf($this->starter, $this->author);
+        Queue::fake([DeliverModerationNoticesJob::class]);
+        $this->failingFor($this->author);
+
+        $job->handle();
+
+        $this->assertCount(1, $this->mailsTo($this->starter));
+        $this->assertNothingFor($this->author);
+        $rest = Queue::pushed(DeliverModerationNoticesJob::class);
+        $this->assertCount(1, $rest);
+        $this->assertSame([$job->entryId, [strtolower($this->author->id)]], [$rest[0]->entryId, $rest[0]->accountIds]);
+
+        $this->failing = [];
+        $rest[0]->handle();
+        $this->assertCount(1, $this->mailsTo($this->starter));
+        $this->assertCount(1, $this->mailsTo($this->author));
+    }
+
+    public function test_a_queue_that_fails_half_way_never_tells_the_others_again(): void
+    {
+        $job = $this->groupOf($this->starter, $this->author);
+        $this->failingFor($this->author);
+        Exceptions::fake();
+
+        // The rest runs at once here, and fails too
+        $job->handle();
+
+        Exceptions::assertReported(RuntimeException::class);
+        $this->assertCount(1, $this->mailsTo($this->starter));
     }
 
     public function test_the_number_of_people_to_tell_is_the_number_told(): void
@@ -545,6 +609,24 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
         $this->assertNotNull($category);
         $this->assertSame(ForumMailCategories::SUSPENSIONS, $category->key);
         $this->assertTrue($category->isMandatory() && $category->site && ! $category->digestible);
+    }
+
+    /** The group a hidden discussion is told to, not delivered yet */
+    private function groupOf(UserModel ...$people): DeliverModerationNoticesJob
+    {
+        $events = $this->withheld(fn () => $this->moderation()->hide($this->moderator, $this->discussion->id(), 'Spam'));
+
+        return new DeliverModerationNoticesJob($events[0]->entryId, array_map(static fn (UserModel $user): string => strtolower($user->id), array_values($people)));
+    }
+
+    private function failingFor(UserModel ...$people): void
+    {
+        $this->failing = array_map(static fn (UserModel $user): string => strtolower($user->id), array_values($people));
+        Event::listen(NotificationSending::class, function (NotificationSending $event): void {
+            if (in_array(strtolower((string) $event->notifiable->getKey()), $this->failing, true)) {
+                throw new RuntimeException('Down');
+            }
+        });
     }
 
     private function resolveReport(): void

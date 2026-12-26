@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Infrastructure\Listeners;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\Queue;
 use Modules\Forum\Application\Contracts\ModerationToldInterface;
 use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Events\ForumContentModerated;
@@ -21,13 +22,20 @@ final class NotifyAuthorsOfModeration implements ShouldQueue
 {
     public const int BATCH_SIZE = 100;
 
-    /** A retry would queue the batches already queued a second time */
-    public int $tries = 1;
+    public int $tries = 3;
 
     public function __construct(
         private readonly ModerationLogRepositoryInterface $log,
         private readonly ModerationToldInterface $told,
     ) {}
+
+    /**
+     * @return list<int>
+     */
+    public function backoff(): array
+    {
+        return [30, 300];
+    }
 
     public function handle(ForumContentModerated $event): void
     {
@@ -40,8 +48,10 @@ final class NotifyAuthorsOfModeration implements ShouldQueue
             ? $event->authorIds
             : array_values(array_diff($this->told->believeHidden($entry), [strtolower((string) $entry->moderatorId)]));
 
-        foreach (array_chunk($accounts, self::BATCH_SIZE) as $batch) {
-            DeliverModerationNoticesJob::dispatch($entry->id, $batch);
+        $batches = array_map(static fn (array $batch): DeliverModerationNoticesJob => new DeliverModerationNoticesJob($entry->id, $batch), array_chunk($accounts, self::BATCH_SIZE));
+        if ($batches !== []) {
+            // All at once: either every batch waits in the queue or none does, so a retry repeats nobody
+            Queue::bulk($batches);
         }
     }
 

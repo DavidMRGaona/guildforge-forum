@@ -27,7 +27,7 @@ const props = withDefaults(
         askReason?: boolean;
         /** Who will read the reason, which is then needed; null when it only stays in the log */
         reasonReaders?: 'post' | 'discussion' | 'emptied' | null;
-        /** Who hears of it when a whole discussion goes, as the server counts them */
+        /** Who hears of it when a whole discussion goes, as the server counts them; null until it answers */
         peopleToTell?: ForumPeopleToTell | null;
         reasonMax?: number;
         askTitle?: boolean;
@@ -111,9 +111,7 @@ const reasonDescribedBy = computed(() =>
     [
         `moderation-reason-help-${uid}`,
         props.reasonReaders === 'discussion' ? `moderation-reason-title-${uid}` : null,
-        props.reasonReaders !== null && props.peopleToTell !== null
-            ? `moderation-reason-people-${uid}`
-            : null,
+        props.reasonReaders === 'discussion' ? `moderation-reason-people-${uid}` : null,
         reasonTooLong.value ? `moderation-reason-error-${uid}` : null,
     ]
         .filter((id) => id !== null)
@@ -304,18 +302,22 @@ function submit(): void {
                     >
                         {{ t('forum.moderation.fields.titleWarning') }}
                     </p>
+                    <!-- There from the start, so that it is read out, and nothing moves, once the number comes -->
                     <p
-                        v-if="reasonReaders && peopleToTell !== null"
+                        v-if="reasonReaders === 'discussion'"
                         :id="`moderation-reason-people-${uid}`"
-                        class="mt-2 text-sm text-base-primary"
+                        role="status"
+                        class="mt-2 min-h-10 text-sm text-base-primary"
                         data-testid="moderation-people-to-tell"
                     >
                         {{
-                            t(
-                                'forum.moderation.fields.peopleToTell',
-                                { count: peopleToTell.writers },
-                                peopleToTell.writers
-                            )
+                            peopleToTell === null
+                                ? ''
+                                : t(
+                                      'forum.moderation.fields.peopleToTell',
+                                      { count: peopleToTell.writers },
+                                      peopleToTell.writers
+                                  )
                         }}
                     </p>
                 </div>

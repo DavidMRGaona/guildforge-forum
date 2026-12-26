@@ -51,7 +51,7 @@ final class ModuleBootsTest extends ModuleTestCase
         // source conceals (ConcealsUnusedMediaFiles) in 3.91, the bots
         // (BotInterface, BotsInterface) in 3.94, and the «Bot» label (BotBadge) in 3.96, and the
         // core's private messages (MessagingLinksInterface, UserBlocksInterface, /mensajes) in 3.100
-        $this->assertSame('^3.125.0', $manifest['requires']['core']);
+        $this->assertSame('^3.128.0', $manifest['requires']['core']);
         $this->assertTrue($manifest['storesUtc']);
     }
 

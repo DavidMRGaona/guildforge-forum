@@ -11,6 +11,7 @@ use App\Application\Analytics\DTOs\UsagePropertyDTO;
 use App\Application\AnnouncedContent\Contracts\AnnouncedContentSourceInterface;
 use App\Application\Bots\Contracts\BotInterface;
 use App\Application\Knowledge\Contracts\KnowledgeCapabilityInterface;
+use App\Application\Legal\Contracts\PrivacyPolicyPiecesInterface;
 use App\Application\Mail\Contracts\MailSubjectTitleSourceInterface;
 use App\Application\Mail\DTOs\MailCategoryDTO;
 use App\Application\Media\Contracts\MediaUsageSourceInterface;
@@ -132,6 +133,7 @@ use Modules\Forum\Infrastructure\Knowledge\ModeratesForumCapability;
 use Modules\Forum\Infrastructure\Knowledge\OffersCampaignsCapability;
 use Modules\Forum\Infrastructure\Knowledge\OffersGameTablesCapability;
 use Modules\Forum\Infrastructure\Knowledge\UsesCharactersCapability;
+use Modules\Forum\Infrastructure\Legal\ForumPolicyPieces;
 use Modules\Forum\Infrastructure\Listeners\ApplyForumAccessToMenuLink;
 use Modules\Forum\Infrastructure\Listeners\NotifyAuthorsOfModeration;
 use Modules\Forum\Infrastructure\Listeners\NotifyModeratorsOfReport;
@@ -535,6 +537,16 @@ final class ForumServiceProvider extends ModuleServiceProvider
     public function registerPersonalDataSources(): array
     {
         return self::PERSONAL_DATA_SOURCES;
+    }
+
+    /**
+     * What the privacy policy says about the module (core >= 3.128, core#1278).
+     *
+     * @return array<class-string<PrivacyPolicyPiecesInterface>>
+     */
+    public function registerPrivacyPolicyPieces(): array
+    {
+        return [ForumPolicyPieces::class];
     }
 
     /**

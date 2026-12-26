@@ -8,12 +8,16 @@ use App\Application\Legal\Services\PrivacyPolicyAssemblerInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Forum\Application\DTOs\PostWriterDTO;
+use Modules\Forum\Application\Services\CharacterWriterNames;
 use Modules\Forum\Application\Services\DeletedPostPurger;
+use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Infrastructure\PersonalData\ActivityPersonalDataSource;
 use Modules\Forum\Infrastructure\PersonalData\ModerationPersonalDataSource;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Infrastructure\PersonalData\ReportsPersonalDataSource;
+use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\SeedsPersonalData;
 use Tests\Support\Legal\PrivacyPolicyPiecesTestCase;
 
@@ -22,6 +26,7 @@ use Tests\Support\Legal\PrivacyPolicyPiecesTestCase;
  */
 final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
 {
+    use BuildsCharacters;
     use SeedsPersonalData;
 
     protected ?string $moduleName = 'forum';
@@ -50,7 +55,7 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
     public function test_the_policy_promises_a_notice_only_of_what_is_told(): void
     {
         $said = $this->policyPieces()->uses[1]->data;
-        $this->assertStringContainsString('Le avisamos si le suspendemos o si ocultamos, borramos, rechazamos o vaciamos algo suyo. De otras decisiones, como editar un mensaje, cambiar el título de un tema, cerrarlo o moverlo, no le avisamos.', $said);
+        $this->assertStringContainsString('Le avisamos, con el motivo, si le suspendemos o si ocultamos, borramos, rechazamos o vaciamos algo suyo. Si quitamos un tema entero, avisamos a quienes escribieron en él, pero el motivo solo lo recibe quien lo abrió. De otras decisiones, como editar un mensaje, cambiar el título de un tema, cerrarlo o moverlo, no le avisamos.', $said);
 
         $told = array_filter(ModerationAction::cases(), static fn (ModerationAction $action): bool => $action->takesAway());
         $this->assertEqualsCanonicalizing(['discussion_hidden', 'discussion_deleted', 'post_hidden', 'post_rejected', 'post_emptied'], array_column($told, 'value'));
@@ -104,6 +109,38 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
         $this->assertDatabaseHas('forum_moderation_log', ['id' => $entry, 'action' => 'post_hidden', 'reason' => null]);
         $this->assertDatabaseHas('forum_reports', ['id' => $open, 'reporter_id' => null, 'note' => null]);
         $this->assertDatabaseMissing('forum_reports', ['id' => $solved]);
+    }
+
+    /**
+     * «lleva los motivos que se escribieron para usted, y de los demás solo dice que los hay»
+     */
+    public function test_the_copy_holds_the_reasons_written_for_the_person_only(): void
+    {
+        $this->assertStringContainsString('La copia de sus datos lleva los motivos que se escribieron para usted, y de los demás solo dice que los hay.', $this->policyPieces()->uses[1]->data);
+
+        $id = (string) $this->anAccount()->id;
+        $this->aLogEntry(['subject_user_id' => $id, 'reason' => 'Lleva un teléfono', 'details' => json_encode([ModerationLogEntry::FOR_AUTHOR => true])]);
+        $this->aLogEntry(['subject_user_id' => $id, 'reason' => 'Lo contó Luis', 'created_at' => '2026-11-12 10:00:00']);
+
+        $about = $this->app->make(ModerationPersonalDataSource::class)->exportFor(PersonalDataSubject::forAccount($id))->data['about_you'];
+
+        $this->assertSame([['Lleva un teléfono', true], [null, true]], array_map(static fn (array $entry): array => [$entry['reason'], $entry['has_reason']], $about));
+    }
+
+    /**
+     * A character never hides who writes: a post shows both names
+     */
+    public function test_a_post_in_character_names_the_person_too(): void
+    {
+        $this->assertStringContainsString('Si escribe como un personaje suyo, ven el nombre del personaje y también su nombre público, si lo tiene.', $this->policyPieces()->recipients[0]->text);
+
+        $writer = $this->anAccount();
+        $writer->forceFill(['display_name' => 'Marta'])->save();
+        $character = $this->aCharacterOf((string) $writer->id);
+
+        $names = $this->app->make(CharacterWriterNames::class)->namesFor(['post' => new PostWriterDTO((string) $writer->id, $character->id()->value, false)], null);
+
+        $this->assertSame('Marta', $names['post']->name);
     }
 
     /**

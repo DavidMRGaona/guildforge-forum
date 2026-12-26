@@ -541,7 +541,7 @@ Lo que el foro guarda de una persona lo exporta y lo borra el core a través de 
 
 ### Política de privacidad
 
-Lo que la política de privacidad del sitio dice de el foro está en `src/Infrastructure/Legal/ForumPolicyPieces.php` (contrato del core `docs/modules/privacy-policy-pieces.md`), solo en castellano y sin `lang/`. **Si cambia qué datos se guardan, cuánto tiempo o quién los ve, hay que repasar ese texto en el mismo cambio.** `tests/Feature/Legal/PrivacyPolicyPiecesTest.php` compara sus frases con lo que hace el código.
+Lo que la política de privacidad del sitio dice del foro está en `src/Infrastructure/Legal/ForumPolicyPieces.php` (contrato del core `docs/modules/privacy-policy-pieces.md`), solo en castellano y sin `lang/`. **Si cambia qué datos se guardan, cuánto tiempo o quién los ve, hay que repasar ese texto en el mismo cambio.** `tests/Feature/Legal/PrivacyPolicyPiecesTest.php` compara sus frases con lo que hace el código.
 
 ## Acceso al foro
 

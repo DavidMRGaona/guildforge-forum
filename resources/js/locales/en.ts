@@ -235,11 +235,12 @@ export default {
                     'If the problem is in the title, change it before hiding or deleting the discussion: the notice names it.',
                 reasonTooLong: 'The reason is too long: {count} of {max} characters.',
                 peopleToTell:
-                    'There is nobody to tell. | 1 person will be told. | {count} people will be told.',
+                    'There is nobody else to tell. | 1 more person who wrote in the discussion will be told, without the reason. | {count} more people who wrote in the discussion will be told, without the reason.',
                 reasonReaders: {
                     post: 'Whoever wrote the post will read it, in a notice and by mail. They are not told who decided it or who reported it. Do not name them here.',
                     discussion:
-                        'Whoever started the discussion and everybody who wrote in it will read it, in a notice and by mail. They are not told who decided it. Do not name anybody here.',
+                        'Whoever started the discussion will read it, in a notice and by mail. They are not told who decided it. Do not name anybody here.',
+                    nobody: 'Whoever started the discussion will get no notice, so the reason only stays in the moderation log.',
                     emptied:
                         'Whoever wrote the post will read it, in a notice and by mail. Do not repeat the data you are taking away, or say who asked for it.',
                 },

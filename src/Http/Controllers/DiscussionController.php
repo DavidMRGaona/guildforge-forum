@@ -213,7 +213,7 @@ final class DiscussionController extends Controller
                 'name' => $category->name(),
                 'parentName' => ($parentId = $category->parentId()) instanceof CategoryId ? ($names[$parentId->value] ?? null) : null,
             ], $targets),
-            // How many people hear of it when the discussion is hidden or deleted
+            // Who hears of it when the discussion is hidden or deleted
             'peopleToTell' => $this->authors->peopleToTell($moderator, $discussion),
             'limits' => [
                 'titleMin' => DiscussionStarter::MIN_TITLE_LENGTH,

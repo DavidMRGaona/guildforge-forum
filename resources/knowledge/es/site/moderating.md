@@ -59,10 +59,10 @@ Para ocultar, borrar, rechazar o vaciar algo hay que escribir un **Motivo**. Pue
 
 Quien lo escribió recibe un aviso en la campana y por correo, que dice qué se ha hecho, en qué tema, el motivo y cómo pedir que se revise. No dice quién lo ha decidido ni quién lo ha denunciado, y no lleva el texto del mensaje. Por eso, no nombres a nadie en el motivo ni repitas los datos que estés quitando.
 
-- Si ocultas o borras un tema entero, el aviso llega a quien lo abrió y a todas las personas que habían escrito en él, uno a cada una. El diálogo dice a cuántas se avisará.
+- Si ocultas o borras un tema entero, el motivo solo lo lee quien lo abrió. A las demás personas que habían escrito en él se las avisa una vez, sin el motivo: el aviso dice que la decisión es sobre el tema entero y dónde preguntar. El diálogo dice a cuántas se avisará.
 - El aviso nombra el tema. Si el problema está en el título, cámbialo antes de ocultar o borrar el tema.
 - Si vuelves a mostrar algo, se avisa de que vuelve a verse a quien le llegó el aviso de que se había ocultado. A nadie más.
-- Si es tuyo, no te llega ningún aviso.
+- Si es tuyo, no te llega ningún aviso. Si es un tema tuyo, a quienes habían escrito en él sí se los avisa.
 - El **Motivo (opcional)** de cerrar, mover, separar y unir temas se queda en el historial y no se avisa a nadie.
 
 ## Si alguien pide quitar datos personales

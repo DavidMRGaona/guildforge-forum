@@ -237,11 +237,12 @@ export default {
                     'Si el problema está en el título, cámbialo antes de ocultar o borrar el tema: el aviso lo nombra.',
                 reasonTooLong: 'El motivo es demasiado largo: {count} de {max} caracteres.',
                 peopleToTell:
-                    'No hay nadie a quien avisar. | Se avisará a 1 persona. | Se avisará a {count} personas.',
+                    'No hay nadie más a quien avisar. | Se avisará, sin el motivo, a 1 persona más que ha escrito en el tema. | Se avisará, sin el motivo, a {count} personas más que han escrito en el tema.',
                 reasonReaders: {
                     post: 'Lo leerá quien escribió el mensaje, en un aviso y por correo. No se le dice quién lo ha decidido ni quién lo ha denunciado. No los nombres aquí.',
                     discussion:
-                        'Lo leerán, en un aviso y por correo, quien abrió el tema y quienes han escrito en él. No se les dice quién lo ha decidido. No nombres a nadie aquí.',
+                        'Lo leerá quien abrió el tema, en un aviso y por correo. No se le dice quién lo ha decidido. No nombres a nadie aquí.',
+                    nobody: 'A quien abrió el tema no le llegará ningún aviso, así que el motivo solo queda en el historial de moderación.',
                     emptied:
                         'Lo leerá quien escribió el mensaje, en un aviso y por correo. No repitas aquí los datos que estás quitando ni digas quién lo ha pedido.',
                 },

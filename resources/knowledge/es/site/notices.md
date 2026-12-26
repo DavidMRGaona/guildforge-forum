@@ -30,7 +30,8 @@ Los avisos de los **Mensajes privados** no son del foro: están en la sección *
 Además hay avisos de moderación sobre tu propia cuenta: cuando se aprueba un mensaje o un tema tuyo que esperaba revisión (opcional), y las **Decisiones de la moderación del foro**, que son obligatorias:
 
 - Cuando te suspenden o te levantan una suspensión.
-- Cuando la moderación oculta, borra o rechaza un mensaje o un tema tuyo, o un tema en el que habías escrito. El aviso dice el motivo y cómo pedir que se revise. No dice quién lo ha decidido ni quién lo ha denunciado.
+- Cuando la moderación oculta, borra o rechaza un mensaje o un tema tuyo. El aviso dice el motivo y cómo pedir que se revise. No dice quién lo ha decidido ni quién lo ha denunciado.
+- Cuando oculta o borra un tema de otra persona en el que habías escrito. La decisión es sobre el tema entero, así que el aviso no lleva el motivo y te dice dónde preguntar.
 - Cuando algo que se había ocultado vuelve a verse.
 
 ## Silenciar un tema

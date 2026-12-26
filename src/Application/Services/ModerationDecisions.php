@@ -67,13 +67,19 @@ final readonly class ModerationDecisions
         }
 
         $isOwn = $entry->subjectUserId !== null && strtolower($entry->subjectUserId) === $accountId;
+        // The reason is about whoever started the discussion: nobody else who wrote in it is given it
+        $reason = $isOwn && $entry->action->takesAway() ? $entry->reasonForAuthor() : null;
+        if ($isOwn && $entry->action->takesAway() && $reason === null) {
+            return null;
+        }
         $reads = $discussion instanceof Discussion && $this->access->canRead($person, $discussion);
         $number = $reads && $post instanceof Post ? $post->number()?->value : null;
 
         return new ModerationDecisionDTO(
             key: $this->key($entry, $isOwn),
             discussion: $this->titleFor($person, $entry, $discussion),
-            reason: $entry->action->takesAway() ? $entry->reasonForAuthor() : null,
+            reason: $reason,
+            isGivenBack: ! $entry->action->takesAway(),
             isOwn: $isOwn,
             aboutId: $isOwn ? null : $entry->subjectUserId,
             postId: $entry->postId,
@@ -101,12 +107,12 @@ final readonly class ModerationDecisions
     private function stillHolds(ModerationLogEntry $entry, ?Post $post, ?Discussion $discussion): bool
     {
         return match ($entry->action) {
-            ModerationAction::PostHidden => $entry->reasonForAuthor() !== null && $post?->status() === PostStatus::Hidden && $this->isLast($entry, $post->id()),
+            ModerationAction::PostHidden => $entry->isForAuthor() && $post?->status() === PostStatus::Hidden && $this->isLast($entry, $post->id()),
             ModerationAction::PostShown => $post?->status() === PostStatus::Visible && $this->isLast($entry, $post->id()),
-            ModerationAction::DiscussionHidden => $entry->reasonForAuthor() !== null && $discussion?->isHidden() === true && $this->isLast($entry, $discussion->id()),
+            ModerationAction::DiscussionHidden => $entry->isForAuthor() && $discussion?->isHidden() === true && $this->isLast($entry, $discussion->id()),
             ModerationAction::DiscussionShown => $discussion?->isHidden() === false && $this->isLast($entry, $discussion->id()),
             // Nothing brings these back
-            ModerationAction::DiscussionDeleted, ModerationAction::PostRejected, ModerationAction::PostEmptied => $entry->reasonForAuthor() !== null,
+            ModerationAction::DiscussionDeleted, ModerationAction::PostRejected, ModerationAction::PostEmptied => $entry->isForAuthor(),
             default => false,
         };
     }

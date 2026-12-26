@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { FormCheckbox, FormSelect } from '@/components/form';
 import BaseButton from '@/components/ui/BaseButton.vue';
 import { categoryTreeOptions } from '../../forum/categoryOptions';
-import type { ForumMoveTarget } from '../../types/forum';
+import type { ForumMoveTarget, ForumPeopleToTell } from '../../types/forum';
 
 export interface ModerationDialogFields {
     reason: string;
@@ -27,8 +27,8 @@ const props = withDefaults(
         askReason?: boolean;
         /** Who will read the reason, which is then needed; null when it only stays in the log */
         reasonReaders?: 'post' | 'discussion' | 'emptied' | null;
-        /** How many people that is, when the server says so */
-        peopleToTell?: number | null;
+        /** Who hears of it when a whole discussion goes, as the server counts them */
+        peopleToTell?: ForumPeopleToTell | null;
         reasonMax?: number;
         askTitle?: boolean;
         /** The title field's label (a new title by default) */
@@ -91,6 +91,19 @@ const usualReasons = computed(() =>
 const usualReasonOptions = computed(() =>
     usualReasons.value.map((text) => ({ value: text, label: text }))
 );
+
+/** Who reads the reason: nobody when whoever started the discussion is not told */
+const reasonHelp = computed(() => {
+    if (props.reasonReaders === null) {
+        return t('forum.moderation.fields.reasonHelp');
+    }
+    const readers =
+        props.reasonReaders === 'discussion' && props.peopleToTell?.starter === false
+            ? 'nobody'
+            : props.reasonReaders;
+
+    return t(`forum.moderation.fields.reasonReaders.${readers}`);
+});
 
 /** Typing stops at the limit, but a usual reason put before one's own words may go past it */
 const reasonTooLong = computed(() => reason.value.length > props.reasonMax);
@@ -282,11 +295,7 @@ function submit(): void {
                         }}
                     </p>
                     <p :id="`moderation-reason-help-${uid}`" class="mt-1 text-xs text-base-muted">
-                        {{
-                            reasonReaders
-                                ? t(`forum.moderation.fields.reasonReaders.${reasonReaders}`)
-                                : t('forum.moderation.fields.reasonHelp')
-                        }}
+                        {{ reasonHelp }}
                     </p>
                     <p
                         v-if="reasonReaders === 'discussion'"
@@ -298,14 +307,14 @@ function submit(): void {
                     <p
                         v-if="reasonReaders && peopleToTell !== null"
                         :id="`moderation-reason-people-${uid}`"
-                        class="mt-2 text-sm font-medium text-base-primary"
+                        class="mt-2 text-sm text-base-primary"
                         data-testid="moderation-people-to-tell"
                     >
                         {{
                             t(
                                 'forum.moderation.fields.peopleToTell',
-                                { count: peopleToTell },
-                                peopleToTell
+                                { count: peopleToTell.writers },
+                                peopleToTell.writers
                             )
                         }}
                     </p>

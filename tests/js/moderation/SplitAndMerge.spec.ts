@@ -63,7 +63,7 @@ const moderation: ForumDiscussionModeration = {
         { id: 'c-own', name: 'General', parentName: null },
         { id: 'c-other', name: 'Otra', parentName: null },
     ],
-    peopleToTell: 2,
+    peopleToTell: { starter: true, writers: 2 },
     limits: { titleMin: 3, titleMax: 120, reasonMax: 500, hiddenReasonMax: 300, splitMax: 500 },
 };
 

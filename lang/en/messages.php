@@ -624,8 +624,8 @@ return [
             ],
             'suspensions' => [
                 'label' => 'Decisions of the forum moderation',
-                'description' => 'When moderation suspends you in the forum, or hides, deletes or rejects something you wrote, with the reason.',
-                'reason' => 'It tells you of a decision about you or something you wrote, with its reason.',
+                'description' => 'When moderation suspends you in the forum, or hides, deletes or rejects something of yours, with the reason. Also when it hides or deletes a discussion you wrote in.',
+                'reason' => 'It tells you of a decision about you or something you wrote.',
             ],
             'reports' => [
                 'label' => 'Reported posts',
@@ -701,10 +701,11 @@ return [
                 'discussion_shown_with_yours' => 'A forum discussion where you had written shows again',
             ],
             'reason' => 'Reason: :reason',
-            // For whoever only wrote in a discussion somebody else started
-            'reason_with_yours' => 'Reason: :reason',
             'review_at' => 'If you disagree, you can ask for it to be reviewed by writing to :email.',
             'review' => 'If you disagree, you can ask the association to review it.',
+            // For whoever only wrote in a discussion somebody else started: never the reason
+            'whole_discussion_at' => 'The decision is about the whole discussion, not about your post in particular. If you have any questions, you can write to :email.',
+            'whole_discussion' => 'The decision is about the whole discussion, not about your post in particular. If you have any questions, you can ask the association.',
             'open_discussion' => 'See the discussion',
             'open_forum' => 'Go to the forum',
         ],

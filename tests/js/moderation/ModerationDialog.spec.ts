@@ -66,7 +66,7 @@ describe('ModerationDialog', () => {
         const submit = field('moderation-submit');
         const reason = field('moderation-reason');
 
-        expect(document.body.textContent).toContain('quien abrió el tema y quienes han escrito');
+        expect(document.body.textContent).toContain('Lo leerá quien abrió el tema');
         expect(document.body.textContent).not.toContain('Motivo (opcional)');
         expect(submit.disabled).toBe(true);
 
@@ -110,20 +110,26 @@ describe('ModerationDialog', () => {
         expect(reason.getAttribute('aria-invalid')).toBe('true');
     });
 
-    it('says how many people will be told, and that the notice names the title', async () => {
-        const wrapper = await opened({ reasonReaders: 'discussion', peopleToTell: 3 });
+    it('says who reads the reason and how many others are told without it', async () => {
+        const wrapper = await opened({
+            reasonReaders: 'discussion',
+            peopleToTell: { starter: true, writers: 3 },
+        });
         const people = field('moderation-people-to-tell');
 
-        expect(people.textContent).toContain('Se avisará a 3 personas.');
+        expect(document.body.textContent).toContain('Lo leerá quien abrió el tema');
+        expect(people.textContent).toContain('Se avisará, sin el motivo, a 3 personas más');
         expect(field('moderation-reason').getAttribute('aria-describedby')).toContain(people.id);
         expect(document.body.textContent).toContain(
             'Si el problema está en el título, cámbialo antes'
         );
 
-        await wrapper.setProps({ peopleToTell: 1 });
-        expect(people.textContent).toContain('Se avisará a 1 persona.');
-        await wrapper.setProps({ peopleToTell: 0 });
-        expect(people.textContent).toContain('No hay nadie a quien avisar.');
+        await wrapper.setProps({ peopleToTell: { starter: false, writers: 1 } });
+        expect(document.body.textContent).toContain('no le llegará ningún aviso');
+        expect(document.body.textContent).not.toContain('Lo leerá quien abrió el tema');
+        expect(people.textContent).toContain('a 1 persona más que ha escrito');
+        await wrapper.setProps({ peopleToTell: { starter: true, writers: 0 } });
+        expect(people.textContent).toContain('No hay nadie más a quien avisar.');
         await wrapper.setProps({ reasonReaders: 'post', peopleToTell: null });
         expect(document.body.textContent).not.toContain('Si el problema está en el título');
     });

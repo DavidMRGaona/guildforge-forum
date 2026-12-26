@@ -43,15 +43,20 @@ final readonly class ModerationAnnouncer
     }
 
     /**
-     * How many people would be told if this person hid or deleted the discussion now.
+     * Who would be told if this person hid or deleted the discussion now: whoever started it, who reads the
+     * reason, and how many others who wrote in it, who do not.
+     *
+     * @return array{starter: bool, writers: int}
      */
-    public function peopleToTell(Authenticatable $moderator, Discussion $discussion): int
+    public function peopleToTell(Authenticatable $moderator, Discussion $discussion): array
     {
         $people = $this->accounts->mentionable($this->others(ForumBrowser::accountId($moderator), [$discussion->authorId(), ...$this->writersIn($discussion->id())]));
+        if (! $this->visibility->isOpen()) {
+            $people = array_filter($people, fn (string $id): bool => $this->visibility->isVisibleTo($this->accounts->active($id)));
+        }
+        $starter = in_array(strtolower((string) $discussion->authorId()), $people, true);
 
-        return $this->visibility->isOpen()
-            ? count($people)
-            : count(array_filter($people, fn (string $id): bool => $this->visibility->isVisibleTo($this->accounts->active($id))));
+        return ['starter' => $starter, 'writers' => count($people) - (int) $starter];
     }
 
     /**

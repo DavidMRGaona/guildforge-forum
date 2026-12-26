@@ -24,6 +24,7 @@ use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\Services\ForumModeration;
 use Modules\Forum\Application\Services\ForumWriter;
 use Modules\Forum\Application\Services\ModerationAnnouncer;
+use Modules\Forum\Application\Services\ModerationDecisions;
 use Modules\Forum\Application\Services\ReportService;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -198,12 +199,52 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
         $this->assertSame('La moderación ha borrado tu tema "La tumba"', $this->latest($this->starter)->title);
         $this->assertSame('La moderación ha borrado el tema "La tumba", en el que habías escrito', $this->latest($this->author)->title);
         $this->assertSame('/foro', $this->latest($this->author)->url);
+        // The reason is for whoever started it alone
+        $this->assertStringStartsWith('Motivo: Es publicidad.', (string) $this->latest($this->starter)->body);
+        $this->assertSame('La decisión es sobre el tema entero, no sobre tu mensaje en concreto. Si tienes dudas, puedes preguntar a la asociación.', $this->latest($this->author)->body);
         foreach ([$this->starter, $this->author] as $told) {
             $this->assertSame(1, app(SiteNotificationServiceInterface::class)->total($told));
             $this->assertCount(1, $this->mailsTo($told));
         }
         $this->assertNothingFor($this->moderator);
         $this->assertNothingFor($away);
+    }
+
+    /**
+     * What each decision about a whole discussion leaves for whoever only wrote in it, by every way.
+     */
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_whoever_only_wrote_in_a_discussion_never_gets_the_reason_by_any_way(bool $startedByTheModerator): void
+    {
+        app(SettingsServiceInterface::class)->set('legal_entity_email', 'hola@example.test');
+        if ($startedByTheModerator) {
+            [$this->discussion] = $this->aDiscussion($this->category, authorId: strtolower($this->moderator->id), title: 'La tumba');
+            $this->replyBy($this->author, 'Yo voy');
+        }
+
+        $this->moderation()->hide($this->moderator, $this->discussion->id(), 'Reservado para quien lo abrió');
+
+        $whole = 'La decisión es sobre el tema entero, no sobre tu mensaje en concreto. Si tienes dudas, puedes preguntar escribiendo a hola@example.test.';
+        $this->assertSame('La moderación ha ocultado el tema "La tumba", en el que habías escrito', $this->latest($this->author)->title);
+        $this->assertSame($whole, $this->latest($this->author)->body);
+        $this->assertStringContainsString($whole, $this->textOf($this->mailTo($this->author)));
+        $this->assertStringNotContainsString('Motivo', $this->textOf($this->mailTo($this->author)));
+        $this->assertNothingFor($this->moderator);
+
+        $this->moderation()->show($this->moderator, $this->discussion->id());
+        $this->moderation()->delete($this->moderator, $this->discussion->id(), 'Reservado para quien lo abrió');
+
+        $this->assertCount(3, $this->mailsTo($this->author));
+        $copy = app(PersonalDataReaderInterface::class)->exportFor(PersonalDataSubject::forAccount(strtolower($this->author->id)));
+        $everything = [
+            DB::table('site_notifications')->where('user_id', $this->author->id)->get(),
+            array_map($this->textOf(...), $this->mailsTo($this->author)),
+            $copy,
+            app(ModerationDecisions::class)->for($this->author, ModerationLogModel::query()->where('action', 'discussion_deleted')->sole()->id),
+        ];
+        $this->assertStringContainsString('discussion_deleted', print_r($copy, true));
+        $this->assertStringNotContainsString('Reservado', print_r($everything, true));
     }
 
     public function test_hiding_a_discussion_and_showing_it_again_tells_both(): void
@@ -312,12 +353,15 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
         $this->replyBy($this->moderator, 'La mía');
         $this->replyBy($gone = $this->anAccount(), 'Me voy');
         $gone->delete();
-        $expected = app(ModerationAnnouncer::class)->peopleToTell($this->moderator, $this->discussion);
+        $announcer = app(ModerationAnnouncer::class);
+        $expected = $announcer->peopleToTell($this->moderator, $this->discussion);
+        $this->assertSame(['starter' => true, 'writers' => 1], $expected);
+        // Whoever started it is not told of what they do themselves
+        $this->assertSame(['starter' => false, 'writers' => 2], $announcer->peopleToTell($this->starter, $this->discussion));
 
         $this->moderation()->hide($this->moderator, $this->discussion->id(), 'Spam');
 
-        $this->assertSame(2, $expected);
-        $this->assertSame($expected, DB::table('forum_moderation_told')->count());
+        $this->assertSame((int) $expected['starter'] + $expected['writers'], DB::table('forum_moderation_told')->count());
     }
 
     public function test_in_preview_only_whoever_sees_the_forum_counts(): void
@@ -325,7 +369,7 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
         config(['modules.settings.forum.access' => ForumAccessMode::Preview->value]);
         $this->replyBy($this->anAccount('forum:forum.preview'), 'Yo lo veo');
 
-        $this->assertSame(1, app(ModerationAnnouncer::class)->peopleToTell($this->moderator, $this->discussion));
+        $this->assertSame(['starter' => false, 'writers' => 1], app(ModerationAnnouncer::class)->peopleToTell($this->moderator, $this->discussion));
     }
 
     public function test_a_reason_written_for_the_log_alone_is_never_told(): void
@@ -418,10 +462,10 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
 
         $this->moderation()->delete($this->moderator, $this->discussion->id(), $reason);
 
-        $body = (string) $this->latest($this->author)->body;
+        $body = (string) $this->latest($this->starter)->body;
         $this->assertStringContainsString('… Si no estás de acuerdo', $body);
         $this->assertStringEndsWith('que se revise.', $body);
-        $this->assertStringContainsString($reason, $this->textOf($this->mailTo($this->author)));
+        $this->assertStringContainsString($reason, $this->textOf($this->mailTo($this->starter)));
     }
 
     public function test_the_mail_shows_the_reason_and_the_title_as_text(): void

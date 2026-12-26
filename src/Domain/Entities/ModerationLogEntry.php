@@ -56,10 +56,16 @@ final readonly class ModerationLogEntry
         $this->reason = $reason === '' ? null : mb_substr($reason, 0, self::MAX_REASON_LENGTH);
     }
 
+    /** Whether the reason was written for the author to read, and so people are told of the decision */
+    public function isForAuthor(): bool
+    {
+        return ($this->details[self::FOR_AUTHOR] ?? false) === true;
+    }
+
     /** The reason its author may be told, null when it was written for the log alone or was taken away */
     public function reasonForAuthor(): ?string
     {
-        return ($this->details[self::FOR_AUTHOR] ?? false) === true ? $this->reason : null;
+        return $this->isForAuthor() ? $this->reason : null;
     }
 
     private function account(?string $id): ?string

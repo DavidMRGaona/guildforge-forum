@@ -22,7 +22,8 @@ use Modules\Forum\Application\Services\ModerationDecisions;
 
 /**
  * «La moderación ha ocultado tu mensaje en "La tumba"», with the reason and how to ask for it to be looked at
- * again, or that it shows again (forum#222), on the site and by mail. Only the id of the entry of the
+ * again, or that it shows again (forum#222), on the site and by mail. Whoever only wrote in a discussion that
+ * goes whole is told so, never the reason: it was written for whoever started it. Only the id of the entry of the
  * moderation log waits in the queue: everything is read when it is delivered, and nothing is said when it is
  * no longer true. Never who decided it, who reported it nor what the post said.
  */
@@ -74,9 +75,11 @@ final class ContentModeratedNotification extends Notification implements HasMail
             ->line(LiteralMailLine::of(static fn (Closure $literal): string => $decision->sentence($literal((string) $decision->discussion)).'.'));
 
         if ($decision->reason !== null) {
+            $mail->line(LiteralMailLine::translated('forum::messages.notices.moderated.reason', ['reason' => $decision->reason]));
+        }
+        if (! $decision->isGivenBack) {
             $address = app(ModerationDecisions::class)->reviewAddress();
-            $mail->line(LiteralMailLine::translated($this->reasonKey($decision), ['reason' => $decision->reason]))
-                ->line($address === null ? __('forum::messages.notices.moderated.review') : LiteralMailLine::translated('forum::messages.notices.moderated.review_at', ['email' => $address]));
+            $mail->line($address === null ? __($this->contactKey($decision)) : LiteralMailLine::translated($this->contactKey($decision).'_at', ['email' => $address]));
         }
 
         return $mail->action(__('forum::messages.notices.moderated.'.($decision->leadsToDiscussion ? 'open_discussion' : 'open_forum')), $decision->url);
@@ -93,9 +96,9 @@ final class ContentModeratedNotification extends Notification implements HasMail
             title: $decision->sentence(Str::limit((string) $decision->discussion, self::BELL_TITLE, '…')),
             url: $decision->path,
             body: $this->bellBody($decision),
-            icon: $decision->isGivenBack() ? 'circle-check' : 'ban',
-            // Nobody is named, but the reason is about somebody: it goes with their account, or with the
-            // post once it is emptied for good
+            icon: $decision->isGivenBack ? 'circle-check' : 'ban',
+            // Nobody is named, but it is about somebody (their title, or a reason): it goes with their
+            // account, or with the post once it is emptied for good
             namedPeople: [
                 PersonReference::account($decision->aboutId),
                 ...($decision->postId === null ? [] : [PersonReference::of(ModerationDecisionDTO::POST, $decision->postId)]),
@@ -109,29 +112,34 @@ final class ContentModeratedNotification extends Notification implements HasMail
      */
     private function bellBody(ModerationDecisionDTO $decision): ?string
     {
-        if ($decision->reason === null) {
+        if ($decision->isGivenBack) {
             return null;
         }
 
         $address = app(ModerationDecisions::class)->reviewAddress();
-        $review = (string) ($address === null ? __('forum::messages.notices.moderated.review') : __('forum::messages.notices.moderated.review_at', ['email' => $address]));
-        $reason = fn (string $text): string => __($this->reasonKey($decision), ['reason' => $text]);
-        $room = SiteNotificationDTO::BODY_MAX_LENGTH - mb_strlen($review) - mb_strlen($reason('')) - 2;
+        $contact = (string) ($address === null ? __($this->contactKey($decision)) : __($this->contactKey($decision).'_at', ['email' => $address]));
+        if ($decision->reason === null) {
+            return $contact;
+        }
+
+        $reason = static fn (string $text): string => __('forum::messages.notices.moderated.reason', ['reason' => $text]);
+        $room = SiteNotificationDTO::BODY_MAX_LENGTH - mb_strlen($contact) - mb_strlen($reason('')) - 2;
         $text = Str::squish($decision->reason);
         // Another sentence follows it on the same line
         if (preg_match('/[.!?…]$/u', $text) !== 1) {
             $text .= '.';
         }
 
-        return $reason(mb_strlen($text) > $room ? rtrim(mb_substr($text, 0, max(0, $room - 1))).'…' : $text).' '.$review;
+        return $reason(mb_strlen($text) > $room ? rtrim(mb_substr($text, 0, max(0, $room - 1))).'…' : $text).' '.$contact;
     }
 
     /**
-     * Whoever only wrote in a discussion somebody else started has a text of their own.
+     * How to ask for a review, or, for whoever only wrote in the discussion, that it is not about their post
+     * and where to ask. With an address, the key ends in `_at`.
      */
-    private function reasonKey(ModerationDecisionDTO $decision): string
+    private function contactKey(ModerationDecisionDTO $decision): string
     {
-        return 'forum::messages.notices.moderated.'.($decision->isOwn ? 'reason' : 'reason_with_yours');
+        return 'forum::messages.notices.moderated.'.($decision->isOwn ? 'review' : 'whole_discussion');
     }
 
     /**

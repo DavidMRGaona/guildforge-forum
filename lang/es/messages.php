@@ -624,8 +624,8 @@ return [
             ],
             'suspensions' => [
                 'label' => 'Decisiones de la moderación del foro',
-                'description' => 'Cuando la moderación te suspende en el foro, u oculta, borra o rechaza algo que has escrito, con el motivo.',
-                'reason' => 'Te avisa de una decisión sobre ti o sobre algo que has escrito, con su motivo.',
+                'description' => 'Cuando la moderación te suspende en el foro, u oculta, borra o rechaza algo tuyo, con el motivo. También cuando oculta o borra un tema en el que has escrito.',
+                'reason' => 'Te avisa de una decisión sobre ti o sobre algo que has escrito.',
             ],
             'reports' => [
                 'label' => 'Denuncias de mensajes',
@@ -701,10 +701,11 @@ return [
                 'discussion_shown_with_yours' => 'Vuelve a verse un tema del foro en el que habías escrito',
             ],
             'reason' => 'Motivo: :reason',
-            // For whoever only wrote in a discussion somebody else started
-            'reason_with_yours' => 'Motivo: :reason',
             'review_at' => 'Si no estás de acuerdo, puedes pedir que se revise escribiendo a :email.',
             'review' => 'Si no estás de acuerdo, puedes pedir a la asociación que se revise.',
+            // For whoever only wrote in a discussion somebody else started: never the reason
+            'whole_discussion_at' => 'La decisión es sobre el tema entero, no sobre tu mensaje en concreto. Si tienes dudas, puedes preguntar escribiendo a :email.',
+            'whole_discussion' => 'La decisión es sobre el tema entero, no sobre tu mensaje en concreto. Si tienes dudas, puedes preguntar a la asociación.',
             'open_discussion' => 'Ver el tema',
             'open_forum' => 'Ir al foro',
         ],

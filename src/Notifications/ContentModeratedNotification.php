@@ -15,6 +15,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
+use LogicException;
 use Modules\Forum\Application\DTOs\ModerationDecisionDTO;
 use Modules\Forum\Application\Services\ForumVisibility;
 use Modules\Forum\Application\Services\ModerationDecisions;
@@ -31,6 +32,9 @@ final class ContentModeratedNotification extends Notification implements HasMail
 
     /** A title may take the whole line of the bell */
     private const int BELL_TITLE = 80;
+
+    /** @var array<string, ModerationDecisionDTO|null> by person, read once per delivery */
+    private array $decisions = [];
 
     public function __construct(
         public readonly string $entryId,
@@ -61,8 +65,7 @@ final class ContentModeratedNotification extends Notification implements HasMail
     {
         $decision = $this->decision($notifiable);
         if (! $decision instanceof ModerationDecisionDTO) {
-            // shouldSend() said no already; a mail with nothing in it is never built
-            return new MailMessage;
+            throw new LogicException('A moderation notice with nothing to tell was about to be mailed: shouldSend() is asked first.');
         }
 
         $mail = (new MailMessage)
@@ -72,7 +75,7 @@ final class ContentModeratedNotification extends Notification implements HasMail
 
         if ($decision->reason !== null) {
             $address = app(ModerationDecisions::class)->reviewAddress();
-            $mail->line(LiteralMailLine::translated('forum::messages.notices.moderated.reason', ['reason' => $decision->reason]))
+            $mail->line(LiteralMailLine::translated($this->reasonKey($decision), ['reason' => $decision->reason]))
                 ->line($address === null ? __('forum::messages.notices.moderated.review') : LiteralMailLine::translated('forum::messages.notices.moderated.review_at', ['email' => $address]));
         }
 
@@ -112,15 +115,36 @@ final class ContentModeratedNotification extends Notification implements HasMail
 
         $address = app(ModerationDecisions::class)->reviewAddress();
         $review = (string) ($address === null ? __('forum::messages.notices.moderated.review') : __('forum::messages.notices.moderated.review_at', ['email' => $address]));
-        $reason = static fn (string $text): string => __('forum::messages.notices.moderated.reason', ['reason' => $text]);
+        $reason = fn (string $text): string => __($this->reasonKey($decision), ['reason' => $text]);
         $room = SiteNotificationDTO::BODY_MAX_LENGTH - mb_strlen($review) - mb_strlen($reason('')) - 2;
         $text = Str::squish($decision->reason);
+        // Another sentence follows it on the same line
+        if (preg_match('/[.!?…]$/u', $text) !== 1) {
+            $text .= '.';
+        }
 
         return $reason(mb_strlen($text) > $room ? rtrim(mb_substr($text, 0, max(0, $room - 1))).'…' : $text).' '.$review;
     }
 
+    /**
+     * Whoever only wrote in a discussion somebody else started has a text of their own.
+     */
+    private function reasonKey(ModerationDecisionDTO $decision): string
+    {
+        return 'forum::messages.notices.moderated.'.($decision->isOwn ? 'reason' : 'reason_with_yours');
+    }
+
+    /**
+     * Read once per delivery: what shouldSend() said yes to is what goes out, even when it is undone in
+     * between, never a mail with nothing in it. Nothing is read before it waits in the queue.
+     */
     private function decision(object $notifiable): ?ModerationDecisionDTO
     {
-        return app(ModerationDecisions::class)->for($notifiable, $this->entryId);
+        $key = spl_object_id($notifiable).':'.(method_exists($notifiable, 'getKey') ? (string) $notifiable->getKey() : '');
+        if (! array_key_exists($key, $this->decisions)) {
+            $this->decisions[$key] = app(ModerationDecisions::class)->for($notifiable, $this->entryId);
+        }
+
+        return $this->decisions[$key];
     }
 }

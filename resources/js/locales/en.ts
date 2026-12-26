@@ -231,6 +231,11 @@ export default {
                 authorReason: 'Reason',
                 usualReason: 'Usual reason',
                 usualReasonPlaceholder: 'Choose one or write your own',
+                titleWarning:
+                    'If the problem is in the title, change it before hiding or deleting the discussion: the notice names it.',
+                reasonTooLong: 'The reason is too long: {count} of {max} characters.',
+                peopleToTell:
+                    'There is nobody to tell. | 1 person will be told. | {count} people will be told.',
                 reasonReaders: {
                     post: 'Whoever wrote the post will read it, in a notice and by mail. They are not told who decided it or who reported it. Do not name them here.',
                     discussion:

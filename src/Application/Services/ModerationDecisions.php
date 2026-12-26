@@ -74,6 +74,7 @@ final readonly class ModerationDecisions
             key: $this->key($entry, $isOwn),
             discussion: $this->titleFor($person, $entry, $discussion),
             reason: $entry->action->takesAway() ? $entry->reasonForAuthor() : null,
+            isOwn: $isOwn,
             aboutId: $isOwn ? null : $entry->subjectUserId,
             postId: $entry->postId,
             path: $reads ? $this->urls->discussion($discussion, $number) : $this->urls->index(),

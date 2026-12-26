@@ -4,31 +4,44 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\Listeners;
 
-use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Support\Facades\Notification;
+use Modules\Forum\Application\Contracts\ModerationToldInterface;
+use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Events\ForumContentModerated;
-use Modules\Forum\Notifications\ContentModeratedNotification;
+use Modules\Forum\Domain\Repositories\ModerationLogRepositoryInterface;
+use Modules\Forum\Infrastructure\Jobs\DeliverModerationNoticesJob;
 use Throwable;
 
 /**
- * Tells whoever wrote it what moderation decided. Bots and deactivated accounts are not found; each notice
- * checks the rest again when delivered.
+ * Splits whoever is to be told of a moderation decision into batches, one DeliverModerationNoticesJob each:
+ * a long discussion has many writers. What is shown again is told to whoever knew it was hidden, asked for
+ * here, after the commit: from then on nobody else is told that it is.
  */
 final class NotifyAuthorsOfModeration implements ShouldQueue
 {
-    /** A long discussion may have many writers */
-    private const int CHUNK = 200;
+    public const int BATCH_SIZE = 100;
 
-    public int $tries = 3;
+    /** A retry would queue the batches already queued a second time */
+    public int $tries = 1;
+
+    public function __construct(
+        private readonly ModerationLogRepositoryInterface $log,
+        private readonly ModerationToldInterface $told,
+    ) {}
 
     public function handle(ForumContentModerated $event): void
     {
-        foreach (array_chunk($event->authorIds, self::CHUNK) as $ids) {
-            $authors = UserModel::query()->whereKey($ids)->whereNull('anonymized_at')->get();
-            if ($authors->isNotEmpty()) {
-                Notification::send($authors, new ContentModeratedNotification($event->entryId));
-            }
+        $entry = $this->log->find($event->entryId);
+        if (! $entry instanceof ModerationLogEntry) {
+            return;
+        }
+
+        $accounts = $entry->action->takesAway()
+            ? $event->authorIds
+            : array_values(array_diff($this->told->believeHidden($entry), [strtolower((string) $entry->moderatorId)]));
+
+        foreach (array_chunk($accounts, self::BATCH_SIZE) as $batch) {
+            DeliverModerationNoticesJob::dispatch($entry->id, $batch);
         }
     }
 

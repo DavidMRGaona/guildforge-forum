@@ -701,6 +701,8 @@ return [
                 'discussion_shown_with_yours' => 'A forum discussion where you had written shows again',
             ],
             'reason' => 'Reason: :reason',
+            // For whoever only wrote in a discussion somebody else started
+            'reason_with_yours' => 'Reason: :reason',
             'review_at' => 'If you disagree, you can ask for it to be reviewed by writing to :email.',
             'review' => 'If you disagree, you can ask the association to review it.',
             'open_discussion' => 'See the discussion',

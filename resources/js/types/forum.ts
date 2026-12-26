@@ -320,6 +320,8 @@ export interface ForumDiscussionModeration {
     mergeTargetUrl: string | null;
     /** Where split posts may go: the discussion's own category first */
     splitCategories: ForumMoveTarget[];
+    /** How many people are told when the discussion is hidden or deleted */
+    peopleToTell: number;
     limits: {
         titleMin: number;
         titleMax: number;

@@ -401,9 +401,11 @@ final readonly class ForumModeration
         }
 
         $reason = $this->requiredReason($reason);
-        $posts = count($this->posts->inDiscussion($discussion->id()));
 
-        $this->aboutDiscussions([$id], function () use ($moderator, $id, $reason, $posts): void {
+        $this->aboutDiscussions([$id], function () use ($moderator, $id, $reason): void {
+            // Held first: whoever is replying right now is counted, and told, or finds it gone
+            $this->discussions->findForUpdate($id);
+            $posts = count($this->posts->inDiscussion($id));
             $writers = $this->authors->writersIn($id);
             $deleted = $this->writer->deleteDiscussion($id);
             $this->authors->announce($this->logger->record(ModerationAction::DiscussionDeleted, $moderator, $deleted, reason: $reason, details: ['posts' => $posts]), $writers);
@@ -710,8 +712,8 @@ final readonly class ForumModeration
         return $this->aboutDiscussions([$id], function () use ($moderator, $id, $action, $apply, $reason, $details, $moveTo): Discussion {
             $changed = $this->writer->changeDiscussion($id, $apply(...), $moveTo);
             $entry = $this->logger->record($action, $moderator, $changed, reason: $reason, details: $details instanceof Closure ? $details() : $details);
-            // Only hiding it or showing it again is about what others wrote in it
-            $this->authors->announce($entry, $action->takesAway() || $action->undoes() instanceof ModerationAction ? $this->authors->writersIn($id) : []);
+            // Only hiding it takes away what others wrote in it
+            $this->authors->announce($entry, $action->takesAway() ? $this->authors->writersIn($id) : []);
 
             return $changed;
         });

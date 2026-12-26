@@ -92,6 +92,42 @@ describe('ModerationDialog', () => {
         expect(reason.value).toBe('Es publicidad o spam. Mira el tema 12.');
     });
 
+    it('says why it cannot go on when a usual reason makes the text too long', async () => {
+        const wrapper = await opened({ reasonReaders: 'post', reasonMax: 30 });
+        const reason = field('moderation-reason');
+        reason.value = 'Mira el tema 12, por favor.';
+        reason.dispatchEvent(new Event('input'));
+        await nextTick();
+        expect(document.body.querySelector('[data-testid="moderation-reason-error"]')).toBeNull();
+
+        wrapper.findComponent(FormSelect).vm.$emit('update:modelValue', 'Está repetido.');
+        await nextTick();
+
+        const error = field('moderation-reason-error');
+        expect(field('moderation-submit').disabled).toBe(true);
+        expect(error.textContent).toContain('El motivo es demasiado largo: 42 de 30 caracteres.');
+        expect(reason.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
+        expect(reason.getAttribute('aria-invalid')).toBe('true');
+    });
+
+    it('says how many people will be told, and that the notice names the title', async () => {
+        const wrapper = await opened({ reasonReaders: 'discussion', peopleToTell: 3 });
+        const people = field('moderation-people-to-tell');
+
+        expect(people.textContent).toContain('Se avisará a 3 personas.');
+        expect(field('moderation-reason').getAttribute('aria-describedby')).toContain(people.id);
+        expect(document.body.textContent).toContain(
+            'Si el problema está en el título, cámbialo antes'
+        );
+
+        await wrapper.setProps({ peopleToTell: 1 });
+        expect(people.textContent).toContain('Se avisará a 1 persona.');
+        await wrapper.setProps({ peopleToTell: 0 });
+        expect(people.textContent).toContain('No hay nadie a quien avisar.');
+        await wrapper.setProps({ reasonReaders: 'post', peopleToTell: null });
+        expect(document.body.textContent).not.toContain('Si el problema está en el título');
+    });
+
     it('asks for no usual reason when it only stays in the log', async () => {
         const wrapper = await opened({ askReason: true });
 

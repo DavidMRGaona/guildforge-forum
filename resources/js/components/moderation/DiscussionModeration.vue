@@ -229,6 +229,7 @@ async function run(action: Action, fields: ModerationDialogFields): Promise<void
             :danger="dialog.danger"
             :ask-reason="dialog.askReason"
             :reason-readers="dialog.reasonReaders"
+            :people-to-tell="moderation.peopleToTell"
             :reason-max="moderation.limits.reasonMax"
             :ask-title="dialog.askTitle"
             :initial-title="openedTitle"

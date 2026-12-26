@@ -55,6 +55,7 @@ const moderation: ForumDiscussionModeration = {
     mergeUrl: '/foro/temas/d-1/unir',
     mergeTargetUrl: '/foro/temas/d-1/unir/destino',
     splitCategories: [{ id: 'c-own', name: 'General', parentName: null }],
+    peopleToTell: 2,
     limits: { titleMin: 3, titleMax: 120, reasonMax: 500, hiddenReasonMax: 300, splitMax: 500 },
 };
 

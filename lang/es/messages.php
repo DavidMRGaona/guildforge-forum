@@ -701,6 +701,8 @@ return [
                 'discussion_shown_with_yours' => 'Vuelve a verse un tema del foro en el que habías escrito',
             ],
             'reason' => 'Motivo: :reason',
+            // For whoever only wrote in a discussion somebody else started
+            'reason_with_yours' => 'Motivo: :reason',
             'review_at' => 'Si no estás de acuerdo, puedes pedir que se revise escribiendo a :email.',
             'review' => 'Si no estás de acuerdo, puedes pedir a la asociación que se revise.',
             'open_discussion' => 'Ver el tema',

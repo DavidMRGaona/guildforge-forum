@@ -116,6 +116,7 @@ return [
         'no_end' => 'No end date',
         'happened' => ':action, on :date',
         'other_action' => 'Another action',
+        'told' => 'You were told',
         'told_reason' => 'Reason: :reason',
         'with_reason' => 'With a written reason',
         'without_reason' => 'Without a written reason',
@@ -130,6 +131,7 @@ return [
         'records' => [
             'title' => 'Your title in the forum',
             'suspension' => 'Forum suspension',
+            'told' => 'Moderation notices you were sent',
             'about_you' => 'Decisions about your discussions, posts and characters',
             'done_by_you' => 'What you did when moderating',
         ],

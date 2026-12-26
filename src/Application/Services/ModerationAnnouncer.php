@@ -5,32 +5,35 @@ declare(strict_types=1);
 namespace Modules\Forum\Application\Services;
 
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
+use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
+use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\ModerationLogEntry;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Domain\Events\ForumContentModerated;
-use Modules\Forum\Domain\Repositories\ModerationLogRepositoryInterface;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\DiscussionId;
-use Modules\Forum\Domain\ValueObjects\PostId;
 
 /**
- * Announces, after the commit, what moderation took away and what it gives back, with everybody to tell
- * (forum#222). A whole discussion takes the posts of others with it: each person who wrote in it is told,
- * once. Never whoever did it, and what was hidden before its author was told why is given back in silence.
+ * Announces, after the commit, what moderation took away and what it gives back (forum#222). A whole
+ * discussion takes the posts of others with it: each person who wrote in it is told, once. Never whoever
+ * did it. What is given back is told to whoever knew it was hidden (NotifyAuthorsOfModeration).
  */
 final readonly class ModerationAnnouncer
 {
     public function __construct(
         private PostRepositoryInterface $posts,
-        private ModerationLogRepositoryInterface $log,
+        private AccountDirectoryInterface $accounts,
+        private ForumVisibility $visibility,
         private ImpersonationContextInterface $impersonation,
     ) {}
 
     /**
-     * Whoever wrote something in the discussion that would go with it. Asked for before deleting it: nothing
-     * is left to ask afterwards. What moderation had hidden, or its author deleted, was gone already.
+     * Whoever wrote something in the discussion that would go with it. Asked for before deleting it, with
+     * the discussion held: nothing is left to ask afterwards. What moderation had hidden, or its author
+     * deleted, was gone already.
      *
      * @return list<string>
      */
@@ -40,26 +43,25 @@ final readonly class ModerationAnnouncer
     }
 
     /**
+     * How many people would be told if this person hid or deleted the discussion now.
+     */
+    public function peopleToTell(Authenticatable $moderator, Discussion $discussion): int
+    {
+        $people = $this->accounts->mentionable($this->others(ForumBrowser::accountId($moderator), [$discussion->authorId(), ...$this->writersIn($discussion->id())]));
+
+        return $this->visibility->isOpen()
+            ? count($people)
+            : count(array_filter($people, fn (string $id): bool => $this->visibility->isVisibleTo($this->accounts->active($id))));
+    }
+
+    /**
      * @param  list<string>  $writers  whoever else wrote in the discussion, when it takes their posts too
      */
     public function announce(ModerationLogEntry $entry, array $writers = []): void
     {
-        $silent = [$entry->moderatorId];
-        $undone = $entry->action->undoes();
-        if ($undone instanceof ModerationAction) {
-            $hidden = $this->lastHidden($entry, $undone);
-            if ($hidden?->reasonForAuthor() === null) {
-                return;
-            }
-            // Whoever hid something of their own was not told then either
-            $silent[] = $hidden->moderatorId;
-        } elseif (! $entry->action->takesAway()) {
-            return;
-        }
-
-        $authors = array_map(strtolower(...), array_filter([$entry->subjectUserId, ...$writers], is_string(...)));
-        $authors = array_values(array_diff(array_unique($authors), array_map(static fn (?string $id): string => strtolower((string) $id), $silent)));
-        if ($authors === [] || $this->impersonation->isActive()) {
+        $takesAway = $entry->action->takesAway();
+        $authors = $takesAway ? $this->others($entry->moderatorId, [$entry->subjectUserId, ...$writers]) : [];
+        if (($takesAway ? $authors === [] : ! $entry->action->undoes() instanceof ModerationAction) || $this->impersonation->isActive()) {
             return;
         }
 
@@ -67,12 +69,14 @@ final readonly class ModerationAnnouncer
         DB::afterCommit(static fn () => event($event));
     }
 
-    private function lastHidden(ModerationLogEntry $shown, ModerationAction $undone): ?ModerationLogEntry
+    /**
+     * @param  list<string|null>  $people
+     * @return list<string> each once, without whoever moderates
+     */
+    private function others(?string $moderatorId, array $people): array
     {
-        if ($undone === ModerationAction::PostHidden) {
-            return $shown->postId === null ? null : $this->log->last(PostId::fromString($shown->postId), $undone);
-        }
+        $people = array_unique(array_map(strtolower(...), array_filter($people, is_string(...))));
 
-        return $shown->discussionId === null ? null : $this->log->last(DiscussionId::fromString($shown->discussionId), $undone);
+        return array_values(array_diff($people, [strtolower((string) $moderatorId)]));
     }
 }

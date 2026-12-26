@@ -116,6 +116,7 @@ return [
         'no_end' => 'Sin fecha de fin',
         'happened' => ':action, el :date',
         'other_action' => 'Otra acción',
+        'told' => 'Te llegó el aviso',
         'told_reason' => 'Motivo: :reason',
         'with_reason' => 'Con un motivo escrito',
         'without_reason' => 'Sin motivo escrito',
@@ -130,6 +131,7 @@ return [
         'records' => [
             'title' => 'Tu título en el foro',
             'suspension' => 'Suspensión en el foro',
+            'told' => 'Avisos que te llegaron de la moderación',
             'about_you' => 'Decisiones sobre tus temas, mensajes y personajes',
             'done_by_you' => 'Lo que hiciste al moderar',
         ],

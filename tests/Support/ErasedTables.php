@@ -30,6 +30,8 @@ final class ErasedTables
             ['forum_reports', 'reporter_id'],
             // A title only says something about the person while they have an account
             ['forum_member_titles', 'user_id'],
+            // Only to tell them it shows again
+            ['forum_moderation_told', 'user_id'],
         ];
     }
 

@@ -24,6 +24,7 @@ use Modules\Forum\Application\Services\ForumBrowser;
 use Modules\Forum\Application\Services\ForumModeration;
 use Modules\Forum\Application\Services\ForumRedirects;
 use Modules\Forum\Application\Services\MemberTitleService;
+use Modules\Forum\Application\Services\ModerationAnnouncer;
 use Modules\Forum\Application\Services\SuspensionService;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -66,6 +67,7 @@ final class DiscussionController extends Controller
         private readonly SeoMetadataFactoryInterface $seo,
         private readonly EngagementPresenter $engagement,
         private readonly ForumModeration $moderation,
+        private readonly ModerationAnnouncer $authors,
         private readonly CategoryRepositoryInterface $categories,
         private readonly SuspensionService $suspensionService,
         private readonly MemberTitleService $titles,
@@ -211,6 +213,8 @@ final class DiscussionController extends Controller
                 'name' => $category->name(),
                 'parentName' => ($parentId = $category->parentId()) instanceof CategoryId ? ($names[$parentId->value] ?? null) : null,
             ], $targets),
+            // How many people hear of it when the discussion is hidden or deleted
+            'peopleToTell' => $this->authors->peopleToTell($moderator, $discussion),
             'limits' => [
                 'titleMin' => DiscussionStarter::MIN_TITLE_LENGTH,
                 'titleMax' => DiscussionStarter::MAX_TITLE_LENGTH,

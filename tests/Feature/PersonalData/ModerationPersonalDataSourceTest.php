@@ -29,7 +29,7 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
 
     protected function personalDataTables(): array
     {
-        return ['forum_suspensions', 'forum_member_titles', 'forum_moderation_log'];
+        return ['forum_suspensions', 'forum_member_titles', 'forum_moderation_log', 'forum_moderation_told'];
     }
 
     protected function seedPersonalData(PersonalDataSubject $subject, PersonalDataPerson $person): void
@@ -41,7 +41,8 @@ final class ModerationPersonalDataSourceTest extends PersonalDataSourceTestCase
         $this->aLogEntry(['subject_user_id' => $id, 'reason' => "Su teléfono es {$person->phone}", 'details' => json_encode(['discussion_title' => "Soy {$person->name()}", 'discussion_number' => 4])]);
         $this->aLogEntry(['subject_user_id' => $id, 'action' => 'title_changed', 'details' => json_encode(['from' => null, 'to' => $person->firstName])]);
         $this->aLogEntry(['subject_user_id' => $id, 'action' => 'character_edited', 'details' => json_encode(['character_name' => $person->name()])]);
-        $this->aLogEntry(['moderator_id' => $id, 'action' => 'post_shown']);
+        $shown = $this->aLogEntry(['moderator_id' => $id, 'action' => 'post_shown']);
+        DB::table('forum_moderation_told')->insert(['entry_id' => $shown, 'user_id' => $id, 'created_at' => $at]);
         // About somebody else's post, in a discussion of the person that is gone or was renamed since
         $gone = (string) Str::uuid();
         $this->aLogEntry(['subject_user_id' => $id, 'discussion_id' => $gone, 'action' => 'discussion_deleted', 'details' => json_encode(['discussion_title' => "Mesa de {$person->name()}", 'discussion_number' => 3])]);

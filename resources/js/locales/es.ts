@@ -233,6 +233,11 @@ export default {
                 authorReason: 'Motivo',
                 usualReason: 'Motivo habitual',
                 usualReasonPlaceholder: 'Elige uno o escribe el tuyo',
+                titleWarning:
+                    'Si el problema está en el título, cámbialo antes de ocultar o borrar el tema: el aviso lo nombra.',
+                reasonTooLong: 'El motivo es demasiado largo: {count} de {max} caracteres.',
+                peopleToTell:
+                    'No hay nadie a quien avisar. | Se avisará a 1 persona. | Se avisará a {count} personas.',
                 reasonReaders: {
                     post: 'Lo leerá quien escribió el mensaje, en un aviso y por correo. No se le dice quién lo ha decidido ni quién lo ha denunciado. No los nombres aquí.',
                     discussion:

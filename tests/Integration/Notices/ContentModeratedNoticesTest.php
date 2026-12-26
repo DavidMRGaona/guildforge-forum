@@ -8,6 +8,7 @@ use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\Mail\Services\MailCategoryRegistryInterface;
 use App\Application\PersonalData\Services\PersonalDataReaderInterface;
 use App\Application\Services\SettingsServiceInterface;
+use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SiteNotifications\DTOs\SiteNotificationItemDTO;
 use App\Application\SiteNotifications\Services\SiteNotificationServiceInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
@@ -15,11 +16,14 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Str;
 use Modules\Forum\Application\Contracts\SystemAccountInterface;
 use Modules\Forum\Application\Services\ForumModeration;
 use Modules\Forum\Application\Services\ForumWriter;
+use Modules\Forum\Application\Services\ModerationAnnouncer;
 use Modules\Forum\Application\Services\ReportService;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -34,12 +38,14 @@ use Modules\Forum\Domain\Repositories\CategoryRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Domain\ValueObjects\CategoryModerators;
 use Modules\Forum\Domain\ValueObjects\PostId;
+use Modules\Forum\Infrastructure\Jobs\DeliverModerationNoticesJob;
 use Modules\Forum\Infrastructure\Listeners\NotifyAuthorsOfModeration;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
 use Modules\Forum\Notifications\ContentModeratedNotification;
 use Modules\Forum\Notifications\ForumMailCategories;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\Time\UsesUtcStorage;
 
@@ -120,7 +126,33 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
     {
         $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Spam');
 
-        $this->assertStringEndsWith('puedes pedir a la asociación que se revise.', (string) $this->latest($this->author)->body);
+        // A reason without a full stop does not run into the next sentence
+        $this->assertSame('Motivo: Spam. Si no estás de acuerdo, puedes pedir a la asociación que se revise.', $this->latest($this->author)->body);
+    }
+
+    #[TestWith(['¿Otra vez?', '¿Otra vez? Si'])]
+    #[TestWith(['¡Basta!', '¡Basta! Si'])]
+    #[TestWith(['Y así…', 'Y así… Si'])]
+    #[TestWith(['Mira "esto"', 'Mira "esto". Si'])]
+    public function test_the_bell_ends_the_reason_only_when_it_does_not_end_by_itself(string $reason, string $shown): void
+    {
+        $this->moderation()->hidePost($this->moderator, $this->reply->id(), $reason);
+
+        $this->assertStringContainsString($shown, (string) $this->latest($this->author)->body);
+    }
+
+    public function test_a_reason_that_just_fits_keeps_its_full_stop_and_the_whole_review(): void
+    {
+        $body = 'Motivo: '.str_repeat('a', 222).'. Si no estás de acuerdo, puedes pedir a la asociación que se revise.';
+        $this->assertSame(SiteNotificationDTO::BODY_MAX_LENGTH, mb_strlen($body) + 1);
+
+        $this->moderation()->hidePost($this->moderator, $this->reply->id(), str_repeat('a', 222));
+
+        $this->assertSame($body, $this->latest($this->author)->body);
+
+        // One more letter and it is cut
+        $this->moderation()->emptyPost($this->moderator, $this->reply->id(), str_repeat('a', 223));
+        $this->assertStringContainsString('a… Si no estás', $this->latest($this->author)->body);
     }
 
     /**
@@ -207,12 +239,102 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
         $this->assertStringContainsString('El segundo motivo', (string) $this->latest($this->author)->body);
     }
 
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function test_what_is_hidden_and_shown_before_anybody_hears_of_it_says_nothing(bool $wholeDiscussion): void
+    {
+        $events = $this->withheld(function () use ($wholeDiscussion): void {
+            if ($wholeDiscussion) {
+                $this->moderation()->hide($this->moderator, $this->discussion->id(), 'Un error');
+                $this->moderation()->show($this->moderator, $this->discussion->id());
+            } else {
+                $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Un error');
+                $this->moderation()->showPost($this->moderator, $this->reply->id());
+            }
+        });
+        $this->assertCount(2, $events);
+
+        foreach ($events as $event) {
+            $this->deliver($event);
+        }
+
+        $this->assertNothingFor($this->author);
+        $this->assertNothingFor($this->starter);
+    }
+
+    public function test_whoever_knew_it_was_hidden_hears_that_it_shows_even_after_a_change_they_never_heard_of(): void
+    {
+        $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Lo que supo');
+        $events = $this->withheld(function (): void {
+            $this->moderation()->showPost($this->moderator, $this->reply->id());
+            $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Lo que no supo');
+            $this->moderation()->showPost($this->moderator, $this->reply->id());
+        });
+
+        foreach ($events as $event) {
+            $this->deliver($event);
+        }
+
+        $this->assertStringStartsWith('Vuelve a verse tu mensaje', $this->latest($this->author)->title);
+        $this->assertSame(2, app(SiteNotificationServiceInterface::class)->total($this->author));
+        $this->assertCount(2, $this->mailsTo($this->author));
+    }
+
+    public function test_a_decision_undone_while_its_mail_is_written_never_leaves_it_empty(): void
+    {
+        $this->withheld(fn () => $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Un error'));
+        $notification = new ContentModeratedNotification(ModerationLogModel::query()->sole()->id);
+        $this->assertTrue($notification->shouldSend($this->author, 'mail'));
+
+        $this->withheld(fn () => $this->moderation()->showPost($this->moderator, $this->reply->id()));
+
+        $this->assertStringContainsString('Un error', $this->textOf($notification->toMail($this->author)));
+        $this->assertFalse((new ContentModeratedNotification($notification->entryId))->shouldSend($this->author, 'mail'));
+    }
+
+    public function test_a_long_discussion_is_told_in_batches_that_never_repeat(): void
+    {
+        $writers = array_map(static fn (): string => (string) Str::uuid(), range(1, NotifyAuthorsOfModeration::BATCH_SIZE + 1));
+        $events = $this->withheld(fn () => $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Spam'));
+        Bus::fake([DeliverModerationNoticesJob::class]);
+
+        $this->deliver(new ForumContentModerated($events[0]->entryId, $writers));
+
+        $jobs = Bus::dispatched(DeliverModerationNoticesJob::class);
+        $this->assertSame([NotifyAuthorsOfModeration::BATCH_SIZE, 1], $jobs->map(static fn (DeliverModerationNoticesJob $job): int => count($job->accountIds))->all());
+        $this->assertSame($writers, $jobs->flatMap(static fn (DeliverModerationNoticesJob $job): array => $job->accountIds)->all());
+        $this->assertSame([1, 1], [$jobs->first()?->tries, app(NotifyAuthorsOfModeration::class)->tries]);
+    }
+
+    public function test_the_number_of_people_to_tell_is_the_number_told(): void
+    {
+        $this->replyBy($this->author, 'Otra');
+        $this->replyBy($this->moderator, 'La mía');
+        $this->replyBy($gone = $this->anAccount(), 'Me voy');
+        $gone->delete();
+        $expected = app(ModerationAnnouncer::class)->peopleToTell($this->moderator, $this->discussion);
+
+        $this->moderation()->hide($this->moderator, $this->discussion->id(), 'Spam');
+
+        $this->assertSame(2, $expected);
+        $this->assertSame($expected, DB::table('forum_moderation_told')->count());
+    }
+
+    public function test_in_preview_only_whoever_sees_the_forum_counts(): void
+    {
+        config(['modules.settings.forum.access' => ForumAccessMode::Preview->value]);
+        $this->replyBy($this->anAccount('forum:forum.preview'), 'Yo lo veo');
+
+        $this->assertSame(1, app(ModerationAnnouncer::class)->peopleToTell($this->moderator, $this->discussion));
+    }
+
     public function test_a_reason_written_for_the_log_alone_is_never_told(): void
     {
         $this->moderation()->hidePost($this->moderator, $this->reply->id(), 'Lo denunció Luis');
         DB::table('site_notifications')->delete();
         $this->mailed = [];
-        // As a version before this one left it
+        // As a version before this one left it: nobody was told
+        DB::table('forum_moderation_told')->delete();
         $entry = ModerationLogModel::query()->where('action', 'post_hidden')->sole();
         $entry->update(['details' => array_diff_key($entry->details ?? [], [ModerationLogEntry::FOR_AUTHOR => true])]);
 
@@ -396,18 +518,21 @@ final class ContentModeratedNoticesTest extends ModuleTestCase
     private function withheld(callable $do): array
     {
         $events = [];
+        $real = Event::getFacadeRoot();
         Event::fake([ForumContentModerated::class]);
         $do();
         foreach (Event::dispatched(ForumContentModerated::class) as [$event]) {
             $events[] = $event;
         }
+        // Whatever is delivered from here on is delivered for real
+        Event::swap($real);
 
         return $events;
     }
 
     private function deliver(ForumContentModerated $event): void
     {
-        (new NotifyAuthorsOfModeration)->handle($event);
+        app(NotifyAuthorsOfModeration::class)->handle($event);
     }
 
     private function replyBy(UserModel $user, string $text, bool $pending = false): Post

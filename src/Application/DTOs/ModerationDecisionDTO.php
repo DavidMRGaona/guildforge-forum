@@ -17,12 +17,14 @@ final readonly class ModerationDecisionDTO
      * @param  string  $key  the text that says it, under `notices.moderated`
      * @param  string|null  $discussion  the title, when the person may still know it
      * @param  string|null  $reason  why; null when something is shown again
-     * @param  string|null  $aboutId  the account it is about when it is not the person's own discussion
+     * @param  bool  $isOwn  whether it is about what the person wrote; false for a discussion of somebody else they wrote in
+     * @param  string|null  $aboutId  the account it is about, when it is somebody else's discussion
      */
     public function __construct(
         public string $key,
         public ?string $discussion,
         public ?string $reason,
+        public bool $isOwn,
         public ?string $aboutId,
         public ?string $postId,
         public string $path,

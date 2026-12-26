@@ -179,6 +179,22 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertSame(0, DB::table('forum_moderation_log')->whereRaw('CAST(details AS TEXT) LIKE ?', ['%Mesa de Ana%'])->count());
     }
 
+    public function test_deleting_a_discussion_asks_who_wrote_in_it_only_once_it_is_held(): void
+    {
+        $asked = false;
+        DB::listen(static function (QueryExecuted $query) use (&$asked): void {
+            $asked = $asked || str_contains($query->sql, 'distinct "author_id"');
+        });
+        $moderator = $this->anAccount('forum:forum.moderate');
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->lockForUpdate()->get();
+
+        // Somebody is replying: until they finish, nobody is counted
+        $this->assertWaits(fn () => $this->app->make(ForumModeration::class)->delete($moderator, DiscussionId::fromString($this->discussion), 'Spam'));
+
+        $this->assertFalse($asked);
+    }
+
     /**
      * @return iterable<string, array{bool, string, Closure}>
      */

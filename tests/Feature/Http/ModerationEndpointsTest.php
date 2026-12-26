@@ -79,6 +79,8 @@ final class ModerationEndpointsTest extends ModuleTestCase
             ->assertInertia(fn (AssertableInertia $page) => $page
                 ->where('moderation.actionsUrl', route('forum.moderation.discussions', ['discussion' => $this->discussion->id()->value]))
                 ->where('moderation.deleteUrl', route('forum.moderation.discussions.destroy', ['discussion' => $this->discussion->id()->value]))
+                // Its author: the moderator is never told
+                ->where('moderation.peopleToTell', 1)
                 ->where('moderation.moveTargets', [['id' => $other->id()->value, 'name' => 'Otra', 'parentName' => null]])
                 ->where('posts.0.moderationUrl', route('forum.moderation.posts', ['post' => $this->firstPost->id()->value]))
                 // A moderator may edit anyone's post, never delete it

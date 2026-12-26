@@ -12,7 +12,7 @@ final readonly class ForumContentModerated
 {
     /**
      * @param  string  $entryId  the entry of the moderation log
-     * @param  list<string>  $authorIds  each account to tell, once, however much of what they wrote it is about
+     * @param  list<string>  $authorIds  each account to tell, once, however much of what they wrote it is about; nobody when something shows again, told to whoever knew it was hidden
      */
     public function __construct(
         public string $entryId,

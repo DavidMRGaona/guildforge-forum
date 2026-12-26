@@ -27,6 +27,8 @@ const props = withDefaults(
         askReason?: boolean;
         /** Who will read the reason, which is then needed; null when it only stays in the log */
         reasonReaders?: 'post' | 'discussion' | 'emptied' | null;
+        /** How many people that is, when the server says so */
+        peopleToTell?: number | null;
         reasonMax?: number;
         askTitle?: boolean;
         /** The title field's label (a new title by default) */
@@ -47,6 +49,7 @@ const props = withDefaults(
         danger: false,
         askReason: false,
         reasonReaders: null,
+        peopleToTell: null,
         reasonMax: 500,
         askTitle: false,
         titleLabel: null,
@@ -89,6 +92,21 @@ const usualReasonOptions = computed(() =>
     usualReasons.value.map((text) => ({ value: text, label: text }))
 );
 
+/** Typing stops at the limit, but a usual reason put before one's own words may go past it */
+const reasonTooLong = computed(() => reason.value.length > props.reasonMax);
+const reasonDescribedBy = computed(() =>
+    [
+        `moderation-reason-help-${uid}`,
+        props.reasonReaders === 'discussion' ? `moderation-reason-title-${uid}` : null,
+        props.reasonReaders !== null && props.peopleToTell !== null
+            ? `moderation-reason-people-${uid}`
+            : null,
+        reasonTooLong.value ? `moderation-reason-error-${uid}` : null,
+    ]
+        .filter((id) => id !== null)
+        .join(' ')
+);
+
 /** A usual reason fills the text, which can be changed. One already written is never lost. */
 function chooseUsualReason(value: string | number | null): void {
     const chosen = value === null ? '' : String(value);
@@ -113,7 +131,7 @@ const valid = computed(
         (!asksMove.value || category.value !== '') &&
         (props.confirmation === null || confirmed.value) &&
         (props.reasonReaders === null || reason.value.trim() !== '') &&
-        reason.value.length <= props.reasonMax
+        !reasonTooLong.value
 );
 
 watch(
@@ -245,14 +263,50 @@ function submit(): void {
                         :required="reasonReaders !== null"
                         :maxlength="reasonMax"
                         class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary"
-                        :aria-describedby="`moderation-reason-help-${uid}`"
+                        :aria-describedby="reasonDescribedBy"
+                        :aria-invalid="reasonTooLong"
                         data-testid="moderation-reason"
                     />
+                    <p
+                        v-if="reasonTooLong"
+                        :id="`moderation-reason-error-${uid}`"
+                        role="alert"
+                        class="mt-1 text-sm text-red-600 dark:text-red-400"
+                        data-testid="moderation-reason-error"
+                    >
+                        {{
+                            t('forum.moderation.fields.reasonTooLong', {
+                                count: reason.length,
+                                max: reasonMax,
+                            })
+                        }}
+                    </p>
                     <p :id="`moderation-reason-help-${uid}`" class="mt-1 text-xs text-base-muted">
                         {{
                             reasonReaders
                                 ? t(`forum.moderation.fields.reasonReaders.${reasonReaders}`)
                                 : t('forum.moderation.fields.reasonHelp')
+                        }}
+                    </p>
+                    <p
+                        v-if="reasonReaders === 'discussion'"
+                        :id="`moderation-reason-title-${uid}`"
+                        class="mt-1 text-xs text-base-muted"
+                    >
+                        {{ t('forum.moderation.fields.titleWarning') }}
+                    </p>
+                    <p
+                        v-if="reasonReaders && peopleToTell !== null"
+                        :id="`moderation-reason-people-${uid}`"
+                        class="mt-2 text-sm font-medium text-base-primary"
+                        data-testid="moderation-people-to-tell"
+                    >
+                        {{
+                            t(
+                                'forum.moderation.fields.peopleToTell',
+                                { count: peopleToTell },
+                                peopleToTell
+                            )
                         }}
                     </p>
                 </div>

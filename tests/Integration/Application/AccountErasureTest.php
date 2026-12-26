@@ -289,5 +289,8 @@ final class AccountErasureTest extends ModuleTestCase
             'reason' => 'spam', 'created_at' => '2026-11-11 10:00:00',
         ]);
         DB::table('forum_member_titles')->insert(['user_id' => $id, 'title' => 'Bardo', 'created_at' => '2026-11-11 10:00:00', 'updated_at' => '2026-11-11 10:00:00']);
+        $entry = (string) Str::uuid();
+        DB::table('forum_moderation_log')->insert(['id' => $entry, 'action' => 'post_shown', 'created_at' => '2026-11-11 10:00:00']);
+        DB::table('forum_moderation_told')->insert(['entry_id' => $entry, 'user_id' => $id, 'created_at' => '2026-11-11 10:00:00']);
     }
 }

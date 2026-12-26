@@ -30,7 +30,7 @@ use Modules\Forum\Infrastructure\Services\ModerationPruner;
  * reason: it may name who reported. That their
  * posts were reported is left out too (ReportsPersonalDataSource says so).
  *
- * Erasing deletes the title and takes away the words, not the facts: what was done, when and to which
+ * Erasing deletes the title and which decisions they were told of, and takes away the words, not the facts: what was done, when and to which
  * account, which leads to nobody any more. The titles it copies of their discussions no longer name them.
  * What they did as a moderator stays as it is.
  *
@@ -44,6 +44,8 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
     public const string ERASED = 'erased';
 
     private const string TITLES = 'forum_member_titles';
+
+    private const string TOLD = 'forum_moderation_told';
 
     private const int CHUNK = 500;
 
@@ -120,13 +122,20 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             ->pluck('discussions.author_id')
             ->all();
 
-        return array_values(array_unique(array_filter([...$titled, ...$suspended, ...$logged, ...$copied], is_string(...))));
+        $told = DB::table(self::TOLD.' as told')
+            ->join('users', 'users.id', '=', 'told.user_id')
+            ->whereNotNull('users.anonymized_at')
+            ->distinct()
+            ->pluck('told.user_id')
+            ->all();
+
+        return array_values(array_unique(array_filter([...$told, ...$titled, ...$suspended, ...$logged, ...$copied], is_string(...))));
     }
 
     protected function exportForAccount(string $userId): PersonalDataExportDTO
     {
         $field = static fn (string $name): string => __('forum::personal_data.moderation.fields.'.$name);
-        $data = ['title' => null, 'suspensions' => [], 'about_you' => [], 'done_by_you' => []];
+        $data = ['title' => null, 'suspensions' => [], 'about_you' => [], 'told' => [], 'done_by_you' => []];
         $records = [];
 
         $title = DB::table(self::TITLES)->where('user_id', $userId)->first(['title', 'updated_at']);
@@ -182,6 +191,20 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             $data['done_by_you'][] = ['action' => $entry->action, 'at' => $this->text->iso($entry->created_at), 'kept' => $kept['kept'], 'kept_until' => $kept['kept_until']];
             PersonalDataText::add($done, $this->happened($entry->action, $this->text->when($entry->created_at)), __('forum::personal_data.moderation.done_by_you').'. '.$kept['text']);
         }
+        // What they were told, about their own things or about a discussion of somebody else they wrote in
+        $told = [];
+        foreach (DB::table(self::TOLD.' as told')
+            ->join('forum_moderation_log as log', 'log.id', '=', 'told.entry_id')
+            ->where('told.user_id', $userId)
+            ->orderBy('told.created_at')->orderBy('told.entry_id')
+            ->get(['log.action', 'told.created_at']) as $notice) {
+            $at = PersonalDataText::stored($notice->created_at);
+            $data['told'][] = ['action' => (string) $notice->action, 'at' => $this->text->iso($at)];
+            PersonalDataText::add($told, $this->happened((string) $notice->action, $this->text->when($at)), __('forum::personal_data.moderation.told'));
+        }
+        if ($told !== []) {
+            $records[] = new PersonalDataRecordDTO(__('forum::personal_data.moderation.records.told'), $told);
+        }
         if ($about !== []) {
             $records[] = new PersonalDataRecordDTO(__('forum::personal_data.moderation.records.about_you'), $about);
         }
@@ -196,6 +219,7 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
     {
         $person = $this->people->find($userId);
         DB::table(self::TITLES)->where('user_id', $userId)->delete();
+        DB::table(self::TOLD)->where('user_id', $userId)->delete();
         $person->until(SuspensionModel::query()->where('user_id', $userId), 'created_at')
             ->where('reason', '!=', $this->removedReason())
             ->toBase()

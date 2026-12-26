@@ -539,6 +539,10 @@ Lo que el foro guarda de una persona lo exporta y lo borra el core a través de 
 - **Copias que no son del foro**: las que el foro guardó de imágenes de otros sitios las comparten todos los mensajes que ponen la misma dirección, así que se quedan. Los avisos de la campana y los resúmenes por correo de otras personas son del core.
 - `tests/Integration/Persistence/AccountDataCoverageTest.php` falla si hay una tabla o una columna sin decidir en `tests/Support/ErasedTables.php`.
 
+### Política de privacidad
+
+Lo que la política de privacidad del sitio dice de el foro está en `src/Infrastructure/Legal/ForumPolicyPieces.php` (contrato del core `docs/modules/privacy-policy-pieces.md`), solo en castellano y sin `lang/`. **Si cambia qué datos se guardan, cuánto tiempo o quién los ve, hay que repasar ese texto en el mismo cambio.** `tests/Feature/Legal/PrivacyPolicyPiecesTest.php` compara sus frases con lo que hace el código.
+
 ## Acceso al foro
 
 El ajuste *Acceso al foro* (`access`) decide quién ve el foro en el sitio: **Solo vista previa** (por defecto; también para un valor que no se reconoce) o **Abierto a todo el sitio**. Lo decide una sola regla, `ForumVisibility::isVisibleTo()`: abierto, cuentan las reglas de cada categoría; en vista previa, solo quien tiene `forum:forum.preview` (la administración lo tiene siempre). Para el resto, también quien modera el foro, el foro no existe:

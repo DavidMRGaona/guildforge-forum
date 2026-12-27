@@ -479,7 +479,7 @@ El nombre de la cuenta (`users.name`), que suele ser el nombre y los apellidos r
 | Página de moderación del panel | El nombre de la cuenta | El nombre de la cuenta |
 
 - El foro pide un nombre público para escribir, así que sin él solo quedan mensajes anteriores a esa regla. Las cuentas anonimizadas y los bots salen como siempre.
-- **Texto guardado**: cada mensaje guarda además su texto plano (`forum_posts.plain_text`), con los nombres de quien se mencionaba al escribirlo. Lo usan el buscador, los extractos de los avisos y la descripción de la página. Un mensaje antiguo que menciona a alguien sin nombre público puede tener ahí el nombre de la cuenta. `ForumWriter::changePlainText($id, static function (): void {})` lo escribe otra vez desde el documento y actualiza el buscador, sin marcar el mensaje como editado.
+- **Texto guardado**: cada mensaje guarda además su texto plano (`forum_posts.plain_text`), con los nombres de quien se mencionaba al escribirlo. Lo usan el buscador, los extractos de los avisos y la descripción de la página. Un mensaje antiguo que menciona a alguien que entonces no tenía nombre público puede tener ahí el nombre de la cuenta, aunque ahora ya lo tenga. `ForumWriter::changePlainText($id, static function (): void {})` lo escribe otra vez desde el documento y actualiza el buscador, sin marcar el mensaje como editado.
 - `AccountNameNeverShownTest` recorre estas salidas y falla si vuelve a salir el nombre de la cuenta.
 
 ## Tarjeta del autor

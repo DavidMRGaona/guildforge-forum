@@ -20,6 +20,7 @@ use Modules\Forum\Domain\ValueObjects\DiscussionId;
 use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\Jobs\DeliverPostNoticesJob;
+use Modules\Forum\Infrastructure\Jobs\ReopenDigestLinesJob;
 use Modules\Forum\Notifications\PostLikedNotification;
 use Modules\Forum\Notifications\SpaceOpenedNotification;
 use Throwable;
@@ -62,6 +63,10 @@ final readonly class QueuedForumNotices implements ForumNoticesInterface
     public function forgetPosts(array $postIds): void
     {
         $this->named->forget(array_map(static fn (PostId $id): PersonReference => PersonReference::of(PostNoticeDTO::EXCERPT, $id->value), $postIds));
+
+        foreach (array_chunk($postIds, ReopenDigestLinesJob::MAX_POSTS) as $ids) {
+            ReopenDigestLinesJob::dispatch(array_map(static fn (PostId $id): string => $id->value, $ids))->afterCommit();
+        }
     }
 
     public function forgetDiscussion(DiscussionId $discussionId): void

@@ -39,6 +39,20 @@ interface FollowsInterface
     public function claimReplyMail(string $accountId, DiscussionId $discussionId, int $postNumber, int $readThrough): bool;
 
     /**
+     * Whose latest reply mail of the discussion went out for one of these posts, and for which.
+     *
+     * @param  list<int>  $postNumbers
+     * @return array<string, int> post number by account id
+     */
+    public function replyMailsFor(DiscussionId $discussionId, array $postNumbers): array;
+
+    /**
+     * Lets go of the reply mail claimed for a post, so the next reply may claim one. Nothing when
+     * another post claimed it since.
+     */
+    public function releaseReplyMail(string $accountId, DiscussionId $discussionId, int $postNumber): void;
+
+    /**
      * Accounts following the discussion.
      *
      * @return list<string>

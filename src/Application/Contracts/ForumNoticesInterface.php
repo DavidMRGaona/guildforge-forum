@@ -43,6 +43,7 @@ interface ForumNoticesInterface
      * excerpt of any of them go, for everybody, and the lines about them waiting for the daily digest.
      * A group goes whole. What moderation told their authors stays. In the caller's transaction: when
      * it fails, what the caller was doing fails too, never leaving the excerpt behind (forum#197).
+     * Whoever loses the only line the digest had for a discussion gets one for the next reply.
      *
      * @param  list<PostId>  $postIds
      */

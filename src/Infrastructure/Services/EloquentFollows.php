@@ -26,6 +26,8 @@ final readonly class EloquentFollows implements FollowsInterface
 
     public const string PREFERENCES = 'forum_user_preferences';
 
+    private const int CHUNK = 500;
+
     public function __construct(
         private TimezoneServiceInterface $timezone,
     ) {}
@@ -72,6 +74,27 @@ final readonly class EloquentFollows implements FollowsInterface
                 $query->whereNull('mailed_through')->orWhere('mailed_through', '<=', $readThrough);
             })
             ->update(['mailed_through' => $postNumber]) > 0;
+    }
+
+    public function replyMailsFor(DiscussionId $discussionId, array $postNumbers): array
+    {
+        $claims = [];
+        foreach (array_chunk($postNumbers, self::CHUNK) as $numbers) {
+            foreach (DB::table(self::DISCUSSIONS)->where('discussion_id', $discussionId->value)->whereIn('mailed_through', $numbers)->get(['user_id', 'mailed_through']) as $row) {
+                $claims[strtolower((string) $row->user_id)] = (int) $row->mailed_through;
+            }
+        }
+
+        return $claims;
+    }
+
+    public function releaseReplyMail(string $accountId, DiscussionId $discussionId, int $postNumber): void
+    {
+        DB::table(self::DISCUSSIONS)
+            ->where('user_id', strtolower($accountId))
+            ->where('discussion_id', $discussionId->value)
+            ->where('mailed_through', $postNumber)
+            ->update(['mailed_through' => null]);
     }
 
     public function discussionFollowers(DiscussionId $discussionId): array

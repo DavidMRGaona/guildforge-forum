@@ -12,7 +12,10 @@ use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\DTOs\PostNoticeDTO;
 use Modules\Forum\Application\Services\DeletedPostPurger;
@@ -30,6 +33,7 @@ use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Notifications\ForumMailCategories;
+use Modules\Forum\Notifications\ReplyPostedNotification;
 use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -65,6 +69,9 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
     private Discussion $discussion;
 
     private Post $opening;
+
+    /** @var list<string> posts of the reply mails sent at once */
+    private array $mailedReplies = [];
 
     protected function setUp(): void
     {
@@ -122,18 +129,78 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
         $this->assertSame([1, 1], $this->toldOf($this->opening, $this->follower));
     }
 
-    public function test_a_group_goes_whole_with_one_of_its_posts(): void
+    /**
+     * @param  Closure(self, Post): mixed  $withdraw
+     */
+    #[DataProvider('withdrawals')]
+    public function test_a_group_goes_whole_and_the_digest_tells_the_next_reply_instead(Closure $withdraw): void
     {
         $reply = $this->replyBy($this->author, 'Se retira');
         $other = $this->replyBy($this->moderator, 'Se queda');
         $this->assertSame(2, (int) DB::table('site_notifications')->where('category', ForumMailCategories::REPLIES)->where('user_id', $this->id($this->follower))->value('count'));
+        // One line for the discussion until it is read: the first reply's stands for both
+        $this->assertSame(1, $this->toldOf($reply, $this->follower)[1]);
+        $this->assertSame(0, $this->toldOf($other, $this->follower)[1]);
+
+        $withdraw($this, $reply);
+
+        $this->assertSame(0, $this->bellOf($this->follower, ForumMailCategories::REPLIES));
+        $this->assertSame([0, 0], $this->toldOf($reply, $this->follower));
+        $this->assertSame([0, 1], $this->toldOf($other, $this->follower));
+        // Still one line for the discussion
+        $last = $this->replyBy($this->author, 'Una más');
+        $this->assertSame(0, $this->toldOf($last, $this->follower)[1]);
+    }
+
+    public function test_the_digest_tells_the_next_reply_after_the_only_one_is_withdrawn(): void
+    {
+        $this->moderation()->hidePost($this->moderator, $this->replyBy($this->author, 'Se retira')->id(), 'Spam');
+
+        $next = $this->replyBy($this->author, 'La siguiente');
+
+        $this->assertSame([1, 1], $this->toldOf($next, $this->follower));
+    }
+
+    public function test_the_digest_tells_again_once_a_hidden_discussion_shows(): void
+    {
+        $reply = $this->replyBy($this->author, 'Hola');
+        $this->moderation()->hide($this->moderator, $this->discussion->id(), 'Spam');
+        $this->assertSame([0, 0], $this->toldOf($reply, $this->follower));
+        $this->moderation()->show($this->moderator, $this->discussion->id());
+
+        $next = $this->replyBy($this->author, 'La siguiente');
+
+        $this->assertSame(1, $this->toldOf($next, $this->follower)[1]);
+    }
+
+    public function test_the_digest_never_tells_a_reply_already_read_nor_one_told_as_a_mention(): void
+    {
+        $reply = $this->replyBy($this->author, 'Se retira');
+        $read = $this->replyBy($this->moderator, 'Leída');
+        $this->followerReads($read);
+        $mention = $this->replyBy($this->moderator, 'Mira', mentions: [$this->follower]);
 
         $this->moderation()->hidePost($this->moderator, $reply->id(), 'Spam');
 
-        $this->assertSame(0, $this->bellOf($this->follower, ForumMailCategories::REPLIES));
-        // The digest keeps a line per post: only that post's goes
-        $this->assertSame([0, 0], $this->toldOf($reply, $this->follower));
-        $this->assertSame([0, 1], $this->toldOf($other, $this->follower));
+        $this->assertSame(0, $this->toldOf($read, $this->follower)[1]);
+        $this->assertSame(0, $this->toldOf($mention, $this->follower)[1]);
+    }
+
+    public function test_who_gets_each_mail_at_once_gets_none_again_for_what_was_already_mailed(): void
+    {
+        $this->app->make(MailPreferenceServiceInterface::class)->update($this->follower, [ForumMailCategories::REPLIES => MailDelivery::Immediate]);
+        Event::listen(NotificationSent::class, function (NotificationSent $event): void {
+            if ($event->channel === 'mail' && $event->notification instanceof ReplyPostedNotification) {
+                $this->mailedReplies[] = $event->notification->postId;
+            }
+        });
+        $reply = $this->replyBy($this->author, 'Se retira');
+        $this->replyBy($this->moderator, 'Se queda');
+
+        $this->moderation()->hidePost($this->moderator, $reply->id(), 'Spam');
+        $this->replyBy($this->author, 'La siguiente');
+
+        $this->assertSame([$reply->id()->value], $this->mailedReplies);
     }
 
     public function test_the_notice_that_a_post_was_approved_goes_with_the_post(): void
@@ -252,11 +319,14 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
         // As a character, without a public name, the notice says no account
         $this->author->forceFill(['display_name' => null])->saveQuietly();
         $signed = $this->replyBy($this->author, 'Soy Ana Pérez', as: $character->id());
+        $this->followerReads($signed);
         $plain = $this->replyBy($this->author, 'Nada personal', as: $character->id());
+        $this->followerReads($plain);
         $deleted = $this->replyBy($this->author, 'Se borra', as: $character->id());
         $this->writer()->deletePostByAuthor($deleted->id(), CarbonImmutable::now());
         $this->keepNoticesNaming($this->excerptOf($deleted));
         $quote = ['type' => 'postQuote', 'attrs' => ['postId' => $signed->id()->value], 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Soy Ana Pérez']]]]];
+        $this->followerReads($deleted);
         $quoting = $this->replyBy($this->moderator, 'Eso', extra: [$quote]);
         foreach ([$signed, $plain, $quoting] as $post) {
             $this->assertSame(1, $this->toldOf($post, $this->follower)[1]);
@@ -299,6 +369,12 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
         return PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value);
     }
 
+    /** Up to the post: the next reply has a line of its own in the digest */
+    private function followerReads(Post $post): void
+    {
+        $this->app->make(DiscussionReadsInterface::class)->advance($this->id($this->follower), $this->discussion->id(), (int) $post->number()?->value, CarbonImmutable::now());
+    }
+
     /**
      * @return array{int, int} Notices of the bell and lines of the digest somebody has about the post.
      */
@@ -331,8 +407,6 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
         foreach ($mentions as $user) {
             $inline[] = ['type' => 'mention', 'attrs' => ['id' => $this->id($user)]];
         }
-        // As if the follower had read the discussion since: the next reply has a line of its own in the digest
-        DB::table('forum_discussion_follows')->update(['mailed_through' => null]);
         $body = new PostBody(['type' => 'doc', 'content' => [...$extra, ['type' => 'paragraph', 'content' => $inline]]], $text);
 
         return $this->writer()->reply($this->discussion->id(), PostId::generate(), $this->id($author), $body, CarbonImmutable::now(), needsApproval: false, characterId: $as);

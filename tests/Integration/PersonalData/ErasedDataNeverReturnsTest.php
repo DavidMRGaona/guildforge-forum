@@ -336,6 +336,31 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
         $this->assertNothingLoggedNames('Ana');
     }
 
+    /**
+     * The new discussion becomes hers, with whatever title was written while she was still there.
+     */
+    public function test_splitting_a_discussion_erased_meanwhile_is_refused(): void
+    {
+        $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);
+        [$discussion] = $this->aDiscussion($this->category);
+        $body = self::aBody('Hola');
+        app(ForumWriter::class)->reply($discussion->id(), PostId::generate(), strtolower($this->person->id), $body, new DateTimeImmutable, needsApproval: false);
+        $split = fn (string $title): Discussion => app(ForumModeration::class)->split($moderator, $discussion->id(), [2], $title, $this->category->id());
+        $this->anonymizeWhenTheNextTransactionStarts();
+
+        try {
+            $split('Mesa de Ana Pérez');
+            $this->fail('It was split.');
+        } catch (ModerationRefusedException $exception) {
+            $this->assertSame(ModerationRefusedException::TITLE_CHANGED, $exception->reason);
+        }
+        $this->assertSame(0, DB::table('forum_discussions')->where('title', 'like', '%Ana P%')->count());
+        $this->assertNothingLoggedNames('Ana Pérez');
+
+        // Asked for once she is gone, the title is what moderation decides
+        $this->assertSame('Aparte', $split('Aparte')->title()->value);
+    }
+
     public function test_a_rename_of_somebody_who_is_still_there_needs_nothing_more(): void
     {
         $moderator = $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM);

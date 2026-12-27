@@ -12,6 +12,7 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\DTOs\ModerationDecisionDTO;
@@ -71,6 +72,7 @@ final readonly class ForumModeration
         private RedirectRepositoryInterface $redirects,
         private ImpersonationContextInterface $impersonation,
         private AccountHoldsInterface $accounts,
+        private AccountDirectoryInterface $directory,
         private ModerationAnnouncer $authors,
         private NoticesNamingPeopleInterface $notices,
     ) {}
@@ -290,7 +292,8 @@ final readonly class ForumModeration
             throw ModerationRefusedException::splitSelection();
         }
         sort($unique);
-        if (count($this->posts->withNumbers($id, $unique)) !== count($unique)) {
+        $posts = $this->posts->withNumbers($id, $unique);
+        if (count($posts) !== count($unique)) {
             throw ModerationRefusedException::splitSelection();
         }
 
@@ -304,7 +307,16 @@ final readonly class ForumModeration
         }
         $this->checkedReason($reason);
 
-        return $this->aboutDiscussions([$discussion->id()], function () use ($moderator, $discussion, $unique, $title, $categoryId, $reason): Discussion {
+        $startedBy = $posts[0]->authorId() === null ? [] : [$posts[0]->authorId()];
+        $wasErased = $this->directory->anonymizedAmong($startedBy) !== [];
+
+        return $this->aboutDiscussions([$discussion->id()], function () use ($moderator, $discussion, $unique, $title, $categoryId, $reason, $startedBy, $wasErased): Discussion {
+            // It becomes theirs, with a title that may name them: never one written before they were erased,
+            // once an erasure under way was waited for (forum#202)
+            if ($this->accounts->hold($startedBy) !== [] && ! $wasErased) {
+                throw ModerationRefusedException::titleChanged($discussion->id()->value);
+            }
+
             $moved = $this->writer->splitDiscussion($discussion->id(), $unique, $categoryId, new DiscussionTitle($title), CarbonImmutable::now());
             $this->logger->record(ModerationAction::DiscussionSplit, $moderator, $moved->from, reason: $reason, details: [
                 'to_number' => $moved->discussion->number(),

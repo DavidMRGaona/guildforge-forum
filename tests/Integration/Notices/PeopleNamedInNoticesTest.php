@@ -304,7 +304,7 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $post = $this->reply('Hola', mentions: [$this->mentioned]);
         $this->forgetTold();
         DB::listen(function (QueryExecuted $query) use ($who): void {
-            if (! $this->asked && str_contains($query->sql, '"anonymized_at" is not null')) {
+            if (! $this->asked && str_contains($query->sql, '"pending_email", "anonymized_at" from "users"')) {
                 $this->asked = true;
                 $this->markErased($who === 'author' ? $this->author : $this->mentioned);
             }

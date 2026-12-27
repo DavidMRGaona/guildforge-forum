@@ -24,6 +24,7 @@ use Modules\Forum\Domain\Enums\FollowLevel;
 use Modules\Forum\Domain\Enums\ReportReason;
 use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Domain\ValueObjects\CharacterId;
+use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Notifications\ContentModeratedNotification;
 use Modules\Forum\Notifications\ForumMailCategories;
@@ -106,6 +107,20 @@ final class NoticesDuringAnErasureTest extends ModuleTestCase
             return [$test->follower, new ReplyPostedNotification($test->replyBy($test->ana, 'Soy Ana Pérez', $test->aCharacterOf($test->ana->id, 'Arwen')->id())->id()->value)];
         }, 'site'];
 
+        // Whoever quotes her copies what she says, and nothing else ties the notice to her
+        $quoted = static fn (int $deep): Closure => static function (self $test) use ($deep): array {
+            DB::table('forum_discussions')->update(['title' => 'La mina']);
+            $post = $test->replyBy($test->ana, 'Soy Ana Pérez');
+            foreach (range(1, $deep) as $time) {
+                $test->travel(1)->minutes();
+                $post = $test->quoteBy($test->luis, $post);
+            }
+
+            return [$test->follower, new ReplyPostedNotification($post->id()->value)];
+        };
+        yield 'what she says of herself, quoted by another' => [$quoted(1), 'site'];
+        yield 'what she says of herself, in a quotation of a quotation' => [$quoted(2), 'site'];
+
         yield 'what moderation decided about a post in her discussion' => [static function (self $test): array {
             $test->app->make(ForumModeration::class)->hidePost($test->moderator, $test->replyBy($test->luis, 'Spam')->id(), 'Es publicidad');
 
@@ -172,7 +187,12 @@ final class NoticesDuringAnErasureTest extends ModuleTestCase
         DB::table('users')->where('id', $this->ana->id)->update(['name' => 'Anónimo', 'display_name' => null, 'anonymized_at' => now()]);
         DB::table('forum_discussions')->where('title', 'Mesa de Ana Pérez')->update(['title' => 'Mesa de [dato retirado]']);
         DB::table('forum_characters')->where('name', 'Ana Pérez')->update(['name' => 'Personaje sin nombre']);
-        DB::table('forum_posts')->where('plain_text', 'Soy Ana Pérez')->update(['plain_text' => 'Soy [dato retirado]', 'body' => json_encode(self::aBody('Soy [dato retirado]')->document)]);
+        foreach (DB::table('forum_posts')->where('plain_text', 'like', '%Ana Pérez%')->get(['id', 'body', 'plain_text']) as $post) {
+            DB::table('forum_posts')->where('id', $post->id)->update([
+                'plain_text' => str_replace('Ana Pérez', '[dato retirado]', $post->plain_text),
+                'body' => str_replace(['Ana Pérez', trim((string) json_encode('Ana Pérez'), '"')], '[dato retirado]', $post->body),
+            ]);
+        }
     }
 
     private function naming(): int
@@ -186,6 +206,17 @@ final class NoticesDuringAnErasureTest extends ModuleTestCase
         DB::table('site_notifications')->delete();
         DB::table('user_mail_digest_items')->delete();
         DB::table('forum_discussion_follows')->update(['mailed_through' => null]);
+    }
+
+    private function quoteBy(UserModel $author, Post $quoted): Post
+    {
+        $words = $quoted->body()->plainText;
+        $body = new PostBody(['type' => 'doc', 'content' => [
+            ['type' => 'postQuote', 'attrs' => ['postId' => $quoted->id()->value], 'content' => $quoted->body()->document['content']],
+            ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Vale']]],
+        ]], "> {$words}\nVale");
+
+        return $this->app->make(ForumWriter::class)->reply($this->hers->id(), PostId::generate(), strtolower((string) $author->id), $body, CarbonImmutable::now(), needsApproval: false);
     }
 
     private function replyBy(UserModel $author, string $text, ?CharacterId $as = null): Post

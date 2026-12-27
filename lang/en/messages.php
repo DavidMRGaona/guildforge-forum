@@ -737,6 +737,12 @@ return [
         'discussions' => 'Forum discussions',
         'post_title' => 'Post :number in ":title"',
     ],
+    // The names of the forum's figures in a report, kept with them: never made from the data
+    'period_totals' => [
+        'label' => 'Forum',
+        'discussions' => 'New discussions',
+        'posts' => 'Posts, including the one that opens each discussion',
+    ],
     'search' => [
         'discussions' => [
             'label' => 'Forum discussions',

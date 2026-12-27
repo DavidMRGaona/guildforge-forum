@@ -19,6 +19,7 @@ use App\Application\Modules\DTOs\ModuleRouteDTO;
 use App\Application\Modules\DTOs\PagePrefixDTO;
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Application\Modules\DTOs\SlotRegistrationDTO;
+use App\Application\PeriodTotals\Contracts\PeriodTotalsSourceInterface;
 use App\Application\Profiles\Contracts\ProfileSectionInterface;
 use App\Application\Profiles\Contracts\ProfileStatInterface;
 use App\Application\Realtime\Contracts\RealtimeChannelInterface;
@@ -148,6 +149,7 @@ use Modules\Forum\Infrastructure\Mail\CategoryMailSubjectTitleSource;
 use Modules\Forum\Infrastructure\Media\CharacterPortraitMediaSource;
 use Modules\Forum\Infrastructure\Media\PostImageMediaSource;
 use Modules\Forum\Infrastructure\Media\RefreshForumImagesOnActivity;
+use Modules\Forum\Infrastructure\PeriodTotals\ForumPeriodTotalsSource;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\CategoryModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\CharacterModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\DiscussionModel;
@@ -497,6 +499,16 @@ final class ForumServiceProvider extends ModuleServiceProvider
     public function registerActivitySources(): array
     {
         return [PostActivitySource::class, DiscussionActivitySource::class];
+    }
+
+    /**
+     * How much was written in the forum in a period, only as figures, for reports (core#1333).
+     *
+     * @return list<class-string<PeriodTotalsSourceInterface>>
+     */
+    public function registerPeriodTotalsSources(): array
+    {
+        return [ForumPeriodTotalsSource::class];
     }
 
     /**

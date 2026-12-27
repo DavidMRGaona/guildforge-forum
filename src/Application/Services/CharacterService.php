@@ -9,6 +9,7 @@ use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\DTOs\CharacterInputDTO;
 use Modules\Forum\Domain\Entities\Category;
@@ -39,6 +40,7 @@ final readonly class CharacterService
         private CharacterPortraitUploader $portraits,
         private ModerationLogger $logger,
         private AccountHoldsInterface $holds,
+        private AccountDirectoryInterface $accounts,
     ) {}
 
     /**
@@ -127,7 +129,7 @@ final readonly class CharacterService
      *
      * @throws CharacterNotFoundException
      * @throws ForumActionDeniedException when its owner may no longer have characters
-     * @throws InvalidCharacterException also for another name once its owner's account is erased
+     * @throws InvalidCharacterException also for another name, a description or a portrait once its owner's account is erased
      */
     public function update(Authenticatable $actor, string $id, CharacterInputDTO $input): Character
     {
@@ -139,22 +141,43 @@ final readonly class CharacterService
 
         $categoryId = $owner ? $this->bindableCategory($actor, $input->categoryId, $character->categoryId()) : $character->categoryId();
         $now = CarbonImmutable::now();
+        // Before anything is uploaded, and again under the lock
+        if ($this->accounts->anonymizedAmong(array_filter([$character->ownerId()])) !== []) {
+            $this->assertGivesNothingBack($character, $input);
+        }
         $portrait = $input->portrait === null ? null : $this->portraits->upload($input->portrait);
 
-        return $this->changeLogged($actor, $character->id(), ModerationAction::CharacterEdited, static function (Character $character, bool $ownerErased) use ($input, $categoryId, $portrait, $now): void {
-            // Of an erased account only the name it was left with stays: a form opened before gives nothing
-            // back, and is told so rather than logged as an edit that was not
-            if ($ownerErased && trim($input->name) !== $character->name()) {
-                throw InvalidCharacterException::because(InvalidCharacterException::NAME_CHANGED, 'name', 'The name of an erased account\'s character stays as it was left.');
+        return $this->changeLogged($actor, $character->id(), ModerationAction::CharacterEdited, function (Character $character, bool $ownerErased) use ($input, $categoryId, $portrait, $now): void {
+            if ($ownerErased) {
+                $this->assertGivesNothingBack($character, $input);
             }
             $character->change($input->name, $ownerErased ? null : $input->description, $categoryId, $now);
 
-            if ($portrait !== null && ! $ownerErased) {
+            if ($portrait !== null) {
                 $character->changePortrait($portrait, $now);
             } elseif ($input->removePortrait) {
                 $character->changePortrait(null, $now);
             }
         });
+    }
+
+    /**
+     * Of an erased account only the name it was left with stays: a form opened before gives nothing back,
+     * and is told so rather than logged as an edit that was not. Taking the description or the portrait away is allowed.
+     *
+     * @throws InvalidCharacterException
+     */
+    private function assertGivesNothingBack(Character $character, CharacterInputDTO $input): void
+    {
+        $field = match (true) {
+            trim($input->name) !== $character->name() => 'name',
+            ! in_array(trim((string) $input->description), ['', trim((string) $character->description())], true) => 'description',
+            $input->portrait !== null => 'portrait',
+            default => null,
+        };
+        if ($field !== null) {
+            throw InvalidCharacterException::because(InvalidCharacterException::NAME_CHANGED, $field, 'The character of an erased account stays as it was left.');
+        }
     }
 
     /**

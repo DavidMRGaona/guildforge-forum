@@ -108,12 +108,17 @@ final class PostsPersonalDataSourceTest extends PersonalDataSourceTestCase
     {
         $person = UserModel::factory()->create(['name' => 'Ana Sol', 'display_name' => 'Sol', 'email' => 'sol@example.test']);
         [, $post] = $this->aDiscussion($this->aCategory(), authorId: $person->id);
+        // Somebody else's channel, embedded by the person
+        [, $embedding] = $this->aDiscussion($this->aCategory('videos'), authorId: $person->id);
+        $this->rewrite($embedding->id()->value, ['type' => 'doc', 'content' => [['type' => 'embed', 'attrs' => ['service' => 'youtube', 'id' => 'dQw4w9WgXcQ']]]], '');
+        DB::table('forum_embeds')->insert(['id' => (string) Str::uuid(), 'service' => 'youtube', 'embed_id' => 'dQw4w9WgXcQ', 'available' => true, 'title' => 'Partida', 'author_name' => 'Sol', 'fetched_at' => now()]);
         $text = 'Hace sol. Susana Soler y Ana traen dados. No escribáis a marisol@example.test';
         $this->rewrite($post->id()->value, self::aBody($text)->document, $text);
 
         $this->erase($person);
 
         $this->assertSame($text, $this->row($post)->plain_text);
+        $this->assertSame('Sol', DB::table('forum_embeds')->value('author_name'));
     }
 
     #[DataProvider('textsOfAna')]

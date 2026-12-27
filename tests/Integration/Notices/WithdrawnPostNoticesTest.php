@@ -418,6 +418,8 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
             $this->assertSame(1, $this->toldOf($post, $this->follower)[1]);
         }
 
+        // Past the last digest, no line is written again
+        $this->travel(5)->days();
         DB::transaction(fn () => $this->app->make(PostsPersonalDataSource::class)->eraseFor(PersonalDataSubject::forAccount($this->id($this->author))));
 
         $this->assertNoNoticeNames($this->excerptOf($signed));

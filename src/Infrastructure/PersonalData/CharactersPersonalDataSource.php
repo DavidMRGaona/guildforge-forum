@@ -14,8 +14,10 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\CharacterPortraitStorageInterface;
 use Modules\Forum\Domain\Entities\Character;
+use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Domain\Repositories\CharacterRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\CharacterId;
+use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
 
 /**
  * The person's characters. The ones their posts speak as keep their name, so the conversation still
@@ -32,6 +34,12 @@ final class CharactersPersonalDataSource extends AccountPersonalDataSource
         private readonly ErasedPeople $people,
         private readonly PersonalDataText $text,
     ) {}
+
+    /** What a character called as its owner is left with */
+    public static function unnamed(): string
+    {
+        return __('forum::personal_data.characters.unnamed');
+    }
 
     public function key(): string
     {
@@ -100,7 +108,7 @@ final class CharactersPersonalDataSource extends AccountPersonalDataSource
         $person = $this->people->find($userId);
         $ids = array_map(static fn (Character $character): CharacterId => $character->id(), $this->characters->ownedBy($userId));
         usort($ids, static fn (CharacterId $a, CharacterId $b): int => $a->value <=> $b->value);
-        $speaking = array_flip($this->characters->idsWithPosts($ids));
+        $speaking = $this->speakingOnceErased($ids);
         $kept = false;
 
         foreach ($ids as $id) {
@@ -122,12 +130,31 @@ final class CharactersPersonalDataSource extends AccountPersonalDataSource
         return $kept ? PersonalDataErasureDTO::anonymized() : PersonalDataErasureDTO::erased();
     }
 
+    /**
+     * The characters some post is left with once everything of the person is erased. This source runs before
+     * the one of the posts, which takes away the ones awaiting approval and every earlier version.
+     *
+     * @param  list<CharacterId>  $ids
+     * @return array<string, true>
+     */
+    private function speakingOnceErased(array $ids): array
+    {
+        $speaking = PostModel::query()
+            ->whereIn('character_id', array_map(static fn (CharacterId $id): string => $id->value, $ids))
+            ->where('status', '!=', PostStatus::Pending->value)
+            ->distinct()
+            ->pluck('character_id')
+            ->all();
+
+        return array_fill_keys(array_filter($speaking, is_string(...)), true);
+    }
+
     private function close(Character $character, ErasedPerson $person): void
     {
         $now = CarbonImmutable::now();
         $character->stripPersonalDetails($now);
         if ($person->isCalled($character->name())) {
-            $character->change(__('forum::personal_data.characters.unnamed'), null, $character->categoryId(), $now);
+            $character->change(self::unnamed(), null, $character->categoryId(), $now);
         }
         if (! $character->isRetired() || ! $character->isRetirementLocked()) {
             $character->retire($now, byModeration: true);

@@ -470,7 +470,7 @@ return [
             'portrait' => 'The portrait must be an image in one of the allowed formats.',
             'owner' => 'The character does not have a valid account.',
             'too_many' => 'You already have :max characters. Delete one without posts to create another.',
-            'name_changed' => 'The account of this character has been anonymized and its name can no longer be changed. Reload the page.',
+            'name_changed' => 'The account of this character has been anonymized. Its name can no longer be changed, and it cannot be given a description or a portrait. Reload the page.',
             'has_posts' => 'This character has posts: retire it instead of deleting it.',
             'locked' => 'The moderators retired this character and only they can bring it back.',
             'not_retired' => 'This character is not retired.',

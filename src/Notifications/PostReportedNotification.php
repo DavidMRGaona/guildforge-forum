@@ -8,6 +8,7 @@ use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SiteNotifications\DTOs\SiteNotificationGroupDTO;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Notifications\Support\EscapesMarkdown;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -17,6 +18,7 @@ use Illuminate\Notifications\Notification;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
+use Modules\Forum\Application\DTOs\PostNoticeDTO;
 use Modules\Forum\Application\Services\ForumBrowser;
 use Modules\Forum\Application\Services\ForumVisibility;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -107,6 +109,7 @@ final class PostReportedNotification extends Notification implements HasMailCate
             icon: 'flag',
             groupKey: 'forum.reports:'.$this->postId,
             groupedTitle: static fn (SiteNotificationGroupDTO $group): string => __('forum::messages.notices.reported.grouped', ['count' => max(2, $group->count), 'discussion' => $title]),
+            namedPeople: [PersonReference::of(PostNoticeDTO::TITLE, $discussion->id()->value)],
         );
     }
 

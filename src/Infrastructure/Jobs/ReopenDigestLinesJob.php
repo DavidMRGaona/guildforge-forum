@@ -37,6 +37,7 @@ use Modules\Forum\Notifications\ReplyPostedNotification;
  * reply (FollowsInterface::claimReplyMail()). When that post is withdrawn its line goes, and with the
  * claim kept nobody would hear of the replies it stood for, nor of any other until they read the
  * discussion. So the claim is let go of, and the next reply they have not read takes the line (forum#197).
+ * The same when the line went because of what it said, not of its post: that post has a new one.
  *
  * Only for who gets replies in the digest, and only while the line had not gone out yet: a mail that did
  * arrive, at once or in a digest, is not repeated. After the commit and in the queue, never holding the discussion.
@@ -94,11 +95,12 @@ final class ReopenDigestLinesJob implements ShouldQueue
                 continue;
             }
 
-            $from = min(array_map(fn (UserModel $user): int => $claims[$this->idOf($user)], $people)) + 1;
+            // From the post itself: still seen (its author was erased, a title changed), it has a line again
+            $from = min(array_map(fn (UserModel $user): int => $claims[$this->idOf($user)], $people));
             $next = $discussion->isHidden() ? [] : $this->repliesFrom($from, $discussion, $posts, $planner);
             foreach ($people as $user) {
                 $id = $this->idOf($user);
-                $after = max($claims[$id], $reads->readThrough($id, $discussion->id(), $discussion->categoryId()));
+                $after = max($claims[$id] - 1, $reads->readThrough($id, $discussion->id(), $discussion->categoryId()));
                 $unread = array_find($next, static fn (array $reply): bool => $reply['number'] > $after && isset($reply['told'][$id]));
 
                 // The claim let go of and the line stored together, or neither: tried again, the person is still found

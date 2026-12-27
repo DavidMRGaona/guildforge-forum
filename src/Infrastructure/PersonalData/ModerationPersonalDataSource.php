@@ -234,6 +234,7 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             ->update(['reason' => $this->removedReason()]);
 
         $hidden = $this->hidden->discussions($person);
+        $this->hold($person);
         $person->until(ModerationLogModel::query()->where('subject_user_id', $userId), 'created_at')
             ->lazyById(self::CHUNK)
             ->each(function (ModerationLogModel $entry) use ($person, $hidden): void {
@@ -253,6 +254,31 @@ final class ModerationPersonalDataSource extends AccountPersonalDataSource
             || DB::table('forum_moderation_log')->where('subject_user_id', $userId)->orWhere('moderator_id', $userId)->exists();
 
         return $left ? PersonalDataErasureDTO::anonymized() : PersonalDataErasureDTO::erased();
+    }
+
+    /**
+     * Every entry of the log that may change, once and in id order: they are gone over in several passes,
+     * and two erasures at once share the ones about somebody's post in somebody else's discussion (forum#202).
+     */
+    private function hold(ErasedPerson $person): void
+    {
+        $ids = ModerationLogModel::query()->where('subject_user_id', $person->userId)->pluck('id')->all();
+        $numbers = $this->discussionsOf($person->userId);
+        foreach (array_chunk(array_map(strval(...), array_keys($numbers)), self::CHUNK) as $chunk) {
+            $ids = [...$ids, ...ModerationLogModel::query()->whereIn('discussion_id', $chunk)->pluck('id')->all()];
+        }
+        $isInto = $this->into($numbers);
+        foreach ($this->moves()->whereNotNull('details')->select(['id', 'details'])->lazyById(self::CHUNK) as $entry) {
+            if ($isInto($entry->details ?? [])) {
+                $ids[] = $entry->id;
+            }
+        }
+
+        $ids = array_values(array_unique(array_filter($ids, is_string(...))));
+        sort($ids, SORT_STRING);
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            ModerationLogModel::query()->whereKey($chunk)->orderBy('id')->lock('for no key update')->pluck('id');
+        }
     }
 
     /**

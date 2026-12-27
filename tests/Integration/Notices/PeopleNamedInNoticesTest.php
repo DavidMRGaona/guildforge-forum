@@ -112,6 +112,7 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $this->assertSame('Hola @Luis', $told->body);
         $this->assertNoticeNames([
             PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value),
+            PersonReference::of(PostNoticeDTO::TITLE, $this->discussion->id()->value),
             PersonReference::account($this->id($this->mentioned)),
             ...($hasActor ? [PersonReference::account($this->id($this->author))] : []),
         ], $told);
@@ -244,7 +245,7 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
 
         $this->assertSame('Vale', $told?->body);
-        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::account($this->id($this->author))], $told);
+        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::of(PostNoticeDTO::TITLE, $this->discussion->id()->value), PersonReference::account($this->id($this->author))], $told);
     }
 
     public function test_the_excerpt_leaves_the_quotations_out_when_the_quoted_post_was_edited_since(): void
@@ -330,7 +331,7 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
 
         $this->assertSame('Mercader ha respondido en "La tumba"', $told?->title);
-        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value)], $told);
+        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::of(PostNoticeDTO::TITLE, $this->discussion->id()->value)], $told);
     }
 
     private function assertAsked(): void

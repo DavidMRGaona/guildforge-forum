@@ -23,6 +23,12 @@ final readonly class PostNoticeDTO
     public const string EXCERPT = 'forum.post-excerpt';
 
     /**
+     * A discussion, among what a notice says it is about: its title is written in the notice, so once
+     * somebody's name is taken out of the title its notices go (ForumNoticesInterface::forgetTitles()).
+     */
+    public const string TITLE = 'forum.discussion-title';
+
+    /**
      * @param  bool  $anonymousAuthor  whether authorName is nobody's account: a character's, or the generic one of an erased account
      * @param  list<string>  $mentionedAccountIds  whom the excerpt may name, erased accounts left out
      */
@@ -51,7 +57,7 @@ final readonly class PostNoticeDTO
 
     /**
      * What a notice with the excerpt is found by when it has to be forgotten, besides its actor: its
-     * post and everybody the post, or what it quotes, mentions, also past the end of the excerpt (forum#198). The name of a
+     * post, its discussion and everybody the post, or what it quotes, mentions, also past the end of the excerpt (forum#198). The name of a
      * character is not declared: posts keep it too.
      *
      * @return list<PersonReference>
@@ -62,12 +68,15 @@ final readonly class PostNoticeDTO
     }
 
     /**
-     * The same for a line of the digest, which has no excerpt and names nobody but its actor.
+     * The same for a line of the digest, which has no excerpt: its post and the discussion whose title it says.
      *
      * @return list<PersonReference>
      */
     public function namedInLine(): array
     {
-        return [PersonReference::of(self::EXCERPT, $this->post->id()->value)];
+        return [
+            PersonReference::of(self::EXCERPT, $this->post->id()->value),
+            PersonReference::of(self::TITLE, $this->discussion->id()->value),
+        ];
     }
 }

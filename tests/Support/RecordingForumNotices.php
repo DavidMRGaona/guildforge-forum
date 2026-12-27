@@ -57,6 +57,13 @@ final class RecordingForumNotices implements ForumNoticesInterface
         }
     }
 
+    public function forgetTitles(array $discussionIds): void
+    {
+        foreach ($discussionIds as $discussionId) {
+            $this->forgotten[] = 'title:'.$discussionId->value;
+        }
+    }
+
     public function forgetDiscussion(DiscussionId $discussionId): void
     {
         $this->forgotten[] = 'discussion:'.$discussionId->value;

@@ -27,6 +27,7 @@ use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Domain\ValueObjects\CategoryId;
 use Modules\Forum\Domain\ValueObjects\DiscussionId;
 use Modules\Forum\Domain\ValueObjects\PostId;
+use Modules\Forum\Infrastructure\PersonalData\ModerationPersonalDataSource;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use Modules\Forum\Tests\Support\FakeCampaignSource;
@@ -88,6 +89,7 @@ final class ErasureRaceTest extends ModuleTestCase
             while ($second->transactionLevel() > 0) {
                 $second->rollBack();
             }
+            $second->table('forum_moderation_log')->where('discussion_id', $this->discussion)->delete();
             $second->table('forum_categories')->where('id', $this->category)->update(['last_post_id' => null]);
             $second->table('forum_discussions')->where('id', $this->discussion)->delete();
             $second->table('forum_categories')->where('id', $this->category)->delete();
@@ -209,6 +211,59 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->assertWaits(fn () => $this->app->make(ForumModeration::class)->delete($moderator, DiscussionId::fromString($this->discussion), 'Spam'));
 
         $this->assertFalse($holdsTheDiscussion, 'Each would wait for what the other holds');
+    }
+
+    /**
+     * The erasure took away what the person follows and reads, and will want the discussion next: copying
+     * it to the new one neither waits for it, holding the discussion, nor brings it back (forum#202).
+     */
+    public function test_splitting_a_discussion_passes_over_whoever_is_being_erased(): void
+    {
+        $at = '2026-11-10 11:00:00';
+        $this->second()->table('forum_posts')->insert(['id' => (string) Str::uuid(), 'discussion_id' => $this->discussion, 'number' => 2, 'author_id' => $this->writer, 'status' => 'visible', 'body' => json_encode(self::aBody('Hola')->document), 'plain_text' => 'Hola', 'published_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+        foreach ([$this->person, $this->writer] as $reader) {
+            $this->second()->table('forum_discussion_follows')->insert(['user_id' => $reader, 'discussion_id' => $this->discussion, 'level' => 'following', 'updated_at' => $at]);
+            $this->second()->table('forum_discussion_reads')->insert(['user_id' => $reader, 'discussion_id' => $this->discussion, 'last_read_number' => 2, 'read_at' => $at]);
+        }
+        $moderator = $this->anAccount('forum:forum.moderate');
+        $this->beginErasure();
+        foreach (['forum_discussion_follows', 'forum_discussion_reads'] as $table) {
+            $this->second()->table($table)->where('user_id', $this->person)->delete();
+        }
+
+        DB::statement("SET LOCAL lock_timeout = '300ms'");
+        $new = $this->app->make(ForumModeration::class)->split($moderator, DiscussionId::fromString($this->discussion), [2], 'Aparte', CategoryId::fromString($this->category));
+
+        foreach (['forum_discussion_follows', 'forum_discussion_reads'] as $table) {
+            $this->assertSame([$this->writer], DB::table($table)->where('discussion_id', $new->id()->value)->pluck('user_id')->all());
+        }
+    }
+
+    /**
+     * Two erasures share the entries about one's post in the other's discussion. Gone over in several
+     * passes, each could hold what the other needs: they are held once, in order, before any changes (forum#202).
+     */
+    public function test_an_erasure_holds_every_entry_of_the_log_before_it_changes_any(): void
+    {
+        $this->second()->table('forum_discussions')->where('id', $this->discussion)->update(['author_id' => $this->person, 'title' => 'Mesa de Ana Pérez']);
+        $about = '00000000-0000-4000-8000-000000000001';
+        $inHers = 'ffffffff-ffff-4fff-bfff-ffffffffffff';
+        $entry = ['action' => 'post_hidden', 'discussion_id' => $this->discussion, 'reason' => 'Spam', 'details' => json_encode(['discussion_title' => 'Mesa de Ana Pérez']), 'created_at' => '2026-11-10 11:00:00'];
+        $this->second()->table('forum_moderation_log')->insert([['id' => $about, 'subject_user_id' => $this->person, ...$entry], ['id' => $inHers, 'subject_user_id' => $this->writer, ...$entry]]);
+        $changed = false;
+        DB::listen(static function (QueryExecuted $query) use (&$changed): void {
+            $changed = $changed || str_starts_with($query->sql, 'update "forum_moderation_log"');
+        });
+        $erase = fn (): mixed => $this->app->make(ModerationPersonalDataSource::class)->eraseFor(PersonalDataSubject::forAccount($this->person));
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_moderation_log')->where('id', $inHers)->lockForUpdate()->get();
+
+        $this->assertWaits($erase);
+        $this->assertFalse($changed, 'It held an entry it had changed while it waited for another');
+
+        $this->second()->commit();
+        DB::transaction($erase);
+        $this->assertSame(0, DB::table('forum_moderation_log')->whereRaw('CAST(details AS TEXT) LIKE ?', ['%Ana P%'])->count());
     }
 
     /**

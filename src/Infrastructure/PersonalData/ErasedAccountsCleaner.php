@@ -38,6 +38,8 @@ final readonly class ErasedAccountsCleaner
                 DB::transaction(static function () use ($userId, $sources): void {
                     // As the core holds it while it erases (core#1057)
                     UserModel::query()->withTrashed()->whereKey($userId)->lock('for no key update')->first(['id']);
+                    // And in its order, so an erasure at the same time never holds what this one needs next
+                    ksort($sources, SORT_STRING);
                     foreach ($sources as $source) {
                         $source->eraseFor(PersonalDataSubject::forAccount($userId));
                     }
@@ -53,7 +55,7 @@ final readonly class ErasedAccountsCleaner
     }
 
     /**
-     * @return array<string, list<AccountPersonalDataSource>> by account id
+     * @return array<string, array<string, AccountPersonalDataSource>> by account id and key
      */
     private function leftBehind(int &$failed): array
     {
@@ -62,7 +64,7 @@ final readonly class ErasedAccountsCleaner
             try {
                 $source = $this->container->make($class);
                 foreach ($source->accountsLeftBehind() as $userId) {
-                    $accounts[strtolower($userId)][] = $source;
+                    $accounts[strtolower($userId)][$source->key()] = $source;
                 }
             } catch (Throwable $exception) {
                 $failed++;

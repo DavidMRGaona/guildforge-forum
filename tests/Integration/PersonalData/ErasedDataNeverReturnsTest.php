@@ -268,11 +268,16 @@ final class ErasedDataNeverReturnsTest extends ModuleTestCase
             DB::table('forum_characters')->where('id', $character->id()->value)->update(['description' => null, 'retired_at' => now(), 'retirement_locked' => true]);
         });
 
-        app(CharacterService::class)->update($moderator, $character->id()->value, new CharacterInputDTO('Arwen', 'La interpreta Ana Pérez', null, null, false));
+        try {
+            app(CharacterService::class)->update($moderator, $character->id()->value, new CharacterInputDTO('Arwen', 'La interpreta Ana Pérez', null, null, false));
+            $this->fail('An old form gave the character its description back, or said it did');
+        } catch (InvalidCharacterException $exception) {
+            $this->assertSame(['name_changed', 'description'], [$exception->reason, $exception->field]);
+        }
 
         $stored = app(CharacterRepositoryInterface::class)->findOrFail($character->id());
-        $this->assertNull($stored->description());
-        $this->assertTrue($stored->isRetirementLocked());
+        $this->assertStringNotContainsString('Ana', (string) $stored->description());
+        $this->assertSame(0, DB::table('forum_moderation_log')->count());
     }
 
     public function test_an_open_form_does_not_give_an_erased_character_its_name_back(): void

@@ -141,15 +141,16 @@ final class CharacterWriterNamesTest extends ModuleTestCase
                 ->etc());
     }
 
-    public function test_moderation_and_the_writer_still_see_the_account(): void
+    public function test_moderation_and_the_writer_see_whose_account_it_is_but_not_its_account_name(): void
     {
         $this->deleteArwen();
 
         foreach ([$this->aModerator(), $this->player] as $viewer) {
+            // On the website moderation is not the team: the account name is for the panel (forum#227)
             $this->actingAs($viewer)->get($this->discussionUrl())
                 ->assertInertia(fn (AssertableInertia $page) => $page
                     ->where('posts.1.authorId', strtolower($this->player->id))
-                    ->where('posts.1.authorName', self::ACCOUNT_NAME)
+                    ->where('posts.1.authorName', __('forum::messages.no_public_name'))
                     ->etc());
         }
     }
@@ -172,12 +173,12 @@ final class CharacterWriterNamesTest extends ModuleTestCase
         $this->assertStringNotContainsString('Elrond', (string) json_encode($response->viewData('page'), JSON_UNESCAPED_UNICODE));
     }
 
-    public function test_a_post_out_of_character_shows_the_account_as_it_always_did(): void
+    public function test_a_post_out_of_character_says_its_writer_has_no_public_name(): void
     {
         app(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), strtolower($this->player->id), self::aBody('Fuera de personaje'), new DateTimeImmutable('2026-11-12 13:00:00'), false);
 
         $this->actingAs($this->reader)->get($this->discussionUrl())
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('posts.2.authorName', self::ACCOUNT_NAME)->etc());
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('posts.2.authorName', __('forum::messages.no_public_name'))->etc());
     }
 
     public function test_the_lists_name_the_character_and_then_say_it_was_deleted(): void
@@ -275,9 +276,9 @@ final class CharacterWriterNamesTest extends ModuleTestCase
         $response = $this->actingAs($this->reader)->get($this->discussionUrl());
         $response->assertInertia(fn (AssertableInertia $page) => $page->where('posts.2.html', fn (string $html): bool => str_contains($html, 'revelada por Personaje eliminado el'))->etc());
         $this->assertNameNowhere($response);
-        // Moderation still reads who did it
+        // Moderation reads that an account did it, without its account name
         $this->actingAs($this->aModerator())->get($this->discussionUrl())
-            ->assertInertia(fn (AssertableInertia $page) => $page->where('posts.2.html', fn (string $html): bool => str_contains($html, 'revelada por '.self::ACCOUNT_NAME))->etc());
+            ->assertInertia(fn (AssertableInertia $page) => $page->where('posts.2.html', fn (string $html): bool => str_contains($html, 'revelada por '.__('forum::messages.no_public_name')))->etc());
     }
 
     private function deleteArwen(): void

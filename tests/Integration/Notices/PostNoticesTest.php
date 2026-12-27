@@ -87,8 +87,8 @@ final class PostNoticesTest extends ModuleTestCase
         $this->access = new FakeForumAccess;
         $this->app->instance(ForumAccessInterface::class, $this->access);
 
-        $this->author = UserModel::factory()->create(['name' => 'Ana', 'display_name' => null]);
-        $this->follower = UserModel::factory()->create(['name' => 'Luis', 'display_name' => null]);
+        $this->author = UserModel::factory()->create(['name' => 'Cuenta Ana', 'display_name' => 'Ana']);
+        $this->follower = UserModel::factory()->create(['name' => 'Cuenta Luis', 'display_name' => 'Luis']);
         $this->access->letWrite($this->author, $this->follower);
 
         $this->category = $this->aCategory();
@@ -130,6 +130,7 @@ final class PostNoticesTest extends ModuleTestCase
 
     public function test_a_reply_as_a_personal_character_of_someone_without_public_name_names_the_character(): void
     {
+        $this->author->forceFill(['display_name' => null])->saveQuietly();
         app(MailPreferenceServiceInterface::class)->update($this->follower, [ForumMailCategories::REPLIES => MailDelivery::Digest]);
         $arwen = $this->aCharacterOf($this->author->id);
 
@@ -223,7 +224,7 @@ final class PostNoticesTest extends ModuleTestCase
 
     public function test_replies_gather_in_one_site_notice_and_one_mail_until_the_discussion_is_read_again(): void
     {
-        $other = UserModel::factory()->create(['name' => 'Eva', 'display_name' => null]);
+        $other = UserModel::factory()->create(['name' => 'Cuenta Eva', 'display_name' => 'Eva']);
         $this->access->letWrite($other);
 
         $this->replyBy($this->author, 'Uno');
@@ -252,7 +253,7 @@ final class PostNoticesTest extends ModuleTestCase
 
     public function test_a_mention_reaches_the_person_once_even_when_they_follow_the_discussion(): void
     {
-        $friend = UserModel::factory()->create(['name' => 'Eva', 'display_name' => null]);
+        $friend = UserModel::factory()->create(['name' => 'Cuenta Eva', 'display_name' => 'Eva']);
         $this->access->letRead($friend);
 
         $this->replyBy($this->author, 'Mirad esto', mentions: [$this->follower, $friend]);
@@ -334,7 +335,7 @@ final class PostNoticesTest extends ModuleTestCase
 
     public function test_a_like_reaches_the_author_on_the_site_only_and_likes_of_a_post_gather(): void
     {
-        $other = UserModel::factory()->create(['name' => 'Eva', 'display_name' => null]);
+        $other = UserModel::factory()->create(['name' => 'Cuenta Eva', 'display_name' => 'Eva']);
         $this->access->letRead($other);
 
         app(PostLikeService::class)->like($this->follower, $this->firstPost->id());

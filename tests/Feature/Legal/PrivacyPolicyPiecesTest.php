@@ -132,6 +132,7 @@ final class PrivacyPolicyPiecesTest extends PrivacyPolicyPiecesTestCase
      */
     public function test_a_post_in_character_names_the_person_too(): void
     {
+        $this->assertStringContainsString('Mientras no tenga nombre público, sale "'.__('forum::messages.no_public_name').'".', $this->policyPieces()->recipients[0]->text);
         $this->assertStringContainsString('Si escribe como un personaje suyo, ven el nombre del personaje y también su nombre público, si lo tiene.', $this->policyPieces()->recipients[0]->text);
 
         $writer = $this->anAccount();

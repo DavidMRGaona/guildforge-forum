@@ -37,11 +37,11 @@ final class BlankPublicNamesTest extends ModuleTestCase
     }
 
     #[DataProvider('blankNames')]
-    public function test_an_account_with_a_blank_public_name_goes_by_its_account_name(string $blank): void
+    public function test_an_account_with_a_blank_public_name_is_said_to_have_none(string $blank): void
     {
         $account = UserModel::factory()->create(['name' => 'Ana Account', 'display_name' => $blank]);
 
-        $this->assertSame([strtolower($account->id) => 'Ana Account'], app(AccountDirectoryInterface::class)->namesOf([$account->id]));
+        $this->assertSame([strtolower($account->id) => __('forum::messages.no_public_name')], app(AccountDirectoryInterface::class)->namesOf([$account->id]));
     }
 
     #[DataProvider('blankNames')]

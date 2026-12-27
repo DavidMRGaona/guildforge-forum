@@ -120,7 +120,10 @@ function onKeydown(event: KeyboardEvent): void {
                 {{ t('forum.likes.count', current.count) }}
             </p>
             <ul class="space-y-0.5 text-base-secondary">
-                <li v-for="name in current.names" :key="name" class="truncate">{{ name }}</li>
+                <!-- By place: two people without a public name are called the same -->
+                <li v-for="(name, index) in current.names" :key="index" class="truncate">
+                    {{ name }}
+                </li>
                 <li v-if="current.others > 0">
                     {{ t('forum.likes.others', { count: current.others }) }}
                 </li>

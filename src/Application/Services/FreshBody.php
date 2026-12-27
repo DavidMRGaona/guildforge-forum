@@ -80,8 +80,8 @@ final readonly class FreshBody
         /** @var array<string, string|null> $originals what each still says; null for one that is gone */
         $originals = array_fill_keys($quoted, null);
         // Read again now that the account is held: before, the erasure might not have been done yet
-        foreach ($this->posts->findMany(array_map(PostId::fromString(...), $quoted)) as $post) {
-            $originals[$post->id()->value] = $post->body()->plainText;
+        foreach ($this->renderer->textsNow($this->posts->findMany(array_map(PostId::fromString(...), $quoted))) as $postId => $text) {
+            $originals[$postId] = $text;
         }
 
         $stored = $edited instanceof PostId ? $this->posts->find($edited) : null;

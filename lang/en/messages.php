@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 return [
+    // Whoever wrote before the forum asked for a public name and still has none: the account name never leaves the team
+    'no_public_name' => 'Participant without a public name',
+
     'title' => 'Forum',
 
     'bots' => [

@@ -125,6 +125,50 @@ final readonly class PostRenderer
     }
 
     /**
+     * The plain text of posts already stored, with the names the mentioned accounts have now: the
+     * stored one keeps those of when it was written (forum#227). Only a post that mentions somebody is
+     * written again; any other says what it has stored. What is quoted, and what a quotation is
+     * checked against, comes from here.
+     *
+     * @param  list<Post>  $posts
+     * @return array<string, string> by post id
+     */
+    public function textsNow(array $posts): array
+    {
+        $texts = [];
+        $mentioning = [];
+        $accountIds = [];
+        foreach ($posts as $post) {
+            $id = $post->id()->value;
+            $texts[$id] = $post->body()->plainText;
+            $mentioned = $this->mentionedIn($post->body()->document);
+            if ($mentioned !== []) {
+                $mentioning[$id] = $post;
+                $accountIds = [...$accountIds, ...$mentioned];
+            }
+        }
+
+        if ($mentioning === []) {
+            return $texts;
+        }
+
+        $names = $this->accounts->namesOf($this->distinct($accountIds));
+        $views = [];
+        foreach ($this->diceRolls->ofPosts(array_keys($mentioning)) as $rolls) {
+            foreach ($rolls as $roll) {
+                $views[$roll->id] = RollView::of($roll);
+            }
+        }
+        $context = new RenderContext(accountNames: $names, rolls: $views);
+
+        foreach ($mentioning as $id => $post) {
+            $texts[$id] = trim($this->renderer->toText($post->body()->document, $context));
+        }
+
+        return $texts;
+    }
+
+    /**
      * @param  array<string, mixed>  $document
      * @return list<string>
      */

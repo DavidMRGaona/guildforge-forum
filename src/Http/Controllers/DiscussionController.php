@@ -24,6 +24,7 @@ use Modules\Forum\Application\Services\ForumBrowser;
 use Modules\Forum\Application\Services\ForumModeration;
 use Modules\Forum\Application\Services\ForumRedirects;
 use Modules\Forum\Application\Services\MemberTitleService;
+use Modules\Forum\Application\Services\PostRenderer;
 use Modules\Forum\Application\Services\SuspensionService;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -74,6 +75,7 @@ final class DiscussionController extends Controller
         private readonly AuthorBadgesPresenter $authorBadges,
         private readonly CharacterPresenter $characters,
         private readonly ForumRedirects $redirects,
+        private readonly PostRenderer $renderer,
     ) {}
 
     public function show(Request $request, string $discussion, ?string $post = null): Response|RedirectResponse
@@ -121,9 +123,11 @@ final class DiscussionController extends Controller
 
         $readable = $this->browser->readableCategories($user);
         $first = $page->posts[0] ?? null;
+        // With the names of now, as the post itself shows them
+        $opening = $first instanceof Post && $first->number()?->value === 1 && $first->isVisible() ? $this->renderer->textsNow([$first])[$first->id()->value] : null;
         $seo = $this->seo->forPage(new SeoPageDTO(
             title: $found->title()->value,
-            description: $first instanceof Post && $first->number()?->value === 1 && $first->isVisible() ? Str::limit($first->body()->plainText, 300) : null,
+            description: $opening === null ? null : Str::limit($opening, 300),
             // A person's messages are a view of the discussion, not a page of their own
             noindex: ! $page->guestsRead || $filtered,
         ))->toArray();

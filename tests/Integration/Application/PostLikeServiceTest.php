@@ -57,8 +57,8 @@ final class PostLikeServiceTest extends ModuleTestCase
         $this->notices = new RecordingForumNotices;
         $this->app->instance(ForumNoticesInterface::class, $this->notices);
 
-        $this->author = UserModel::factory()->create(['name' => 'Ana', 'display_name' => null]);
-        $this->reader = UserModel::factory()->create(['name' => 'Luis', 'display_name' => null]);
+        $this->author = UserModel::factory()->create(['name' => 'Cuenta Ana', 'display_name' => 'Ana']);
+        $this->reader = UserModel::factory()->create(['name' => 'Cuenta Luis', 'display_name' => 'Luis']);
         $this->access->letRead($this->author, $this->reader);
         [$this->discussion, $this->post] = $this->aDiscussion($this->aCategory(), authorId: $this->author->id);
     }

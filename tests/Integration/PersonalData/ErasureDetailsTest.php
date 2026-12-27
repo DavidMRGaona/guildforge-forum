@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\CharacterPortraitStorageInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\DTOs\CharacterInputDTO;
+use Modules\Forum\Application\DTOs\SpeakerChoice;
 use Modules\Forum\Application\Services\CategoryAccessPolicy;
 use Modules\Forum\Application\Services\CharacterService;
 use Modules\Forum\Application\Services\ForumModeration;
@@ -193,6 +194,20 @@ final class ErasureDetailsTest extends ModuleTestCase
         $this->eraseAna();
 
         $this->assertSame([0, 1], [$this->told('Ana Pérez %'), $this->told('Arwen %')]);
+    }
+
+    public function test_the_name_of_the_character_it_spoke_as_before_an_edit_goes_too(): void
+    {
+        $namesake = $this->aCharacterOf($this->ana->id, 'Ana Pérez');
+        $arwen = $this->aCharacterOf($this->ana->id, 'Arwen');
+        $post = $this->replyBy($this->ana, 'Hola', $namesake->id());
+        $this->travel(5)->days();
+        $this->app->make(ForumWriter::class)->editPost($post->id(), self::aBody('Hola'), $this->ana->id, CarbonImmutable::now(), SpeakerChoice::as($arwen->id()));
+        $this->assertSame(1, $this->told('Ana Pérez %'));
+
+        $this->eraseAna();
+
+        $this->assertSame(0, $this->told('Ana Pérez %'));
     }
 
     public function test_the_title_that_named_her_goes_from_what_was_told_of_others_there(): void

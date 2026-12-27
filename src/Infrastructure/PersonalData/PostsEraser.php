@@ -43,7 +43,7 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  * - The notices that show an excerpt of a post that changes go: they hold what it said before, and one
  *   of a post written as a character may name no account the core could find it by (forum#197). Those of
  *   the posts that only mention the person declare them, so the core forgets them (forum#198). Those that
- *   say a title that changes, what an earlier version said or the name of a character called as the person
+ *   say a title that changes, are of a post with earlier versions or name a character called as the person
  *   go too, and what they wrote since the last digest has its line written again (forum#202).
  *
  * The posts that stay as they are are only read, however many. The discussions of the ones that
@@ -84,7 +84,7 @@ final readonly class PostsEraser
         // Shown again while they were waited for, readers see them: what they say stays
         $hidden = array_intersect_key($hidden, $this->hidden->discussions($person));
 
-        [$images, $said] = $this->dropRevisions($person);
+        [$images, $edited] = $this->dropRevisions($person);
         foreach ($unopened as $id) {
             $images = [...$images, ...$this->dropDiscussion($id)];
         }
@@ -118,7 +118,7 @@ final readonly class PostsEraser
         $retitled = [...$titles, ...$hiddenTitles];
         $this->notices->forgetTitles(array_map(DiscussionId::fromString(...), $retitled));
         $this->notices->forgetPosts(array_map(PostId::fromString(...), $this->ids([
-            ...$changing, ...$rewritten, ...$said, ...$this->asNamesake($person), ...$this->sinceLastDigest($person, $retitled),
+            ...$changing, ...$rewritten, ...$edited, ...$this->asNamesake($person), ...$this->sinceLastDigest($person, $retitled),
         ])));
 
         // Deleted once everything commits, and only the ones no post shows any more
@@ -290,24 +290,23 @@ final readonly class PostsEraser
     }
 
     /**
-     * Earlier versions are only read by moderation: none is left.
+     * Earlier versions are only read by moderation: none is left. A notice may still say what one of them
+     * said, or the character it spoke as, which is gone by now: so whatever they said, their posts are told.
      *
-     * @return array{list<string>, list<string>} the images they showed, and the posts one of them named the person in
+     * @return array{list<string>, list<string>} the images they showed, and the posts they were of
      */
     private function dropRevisions(ErasedPerson $person): array
     {
         $ofPerson = static fn (): Builder => PostRevisionModel::query()->whereIn('post_id', PostModel::query()->select('id')->where('author_id', $person->userId));
         $images = [];
-        $naming = [];
+        $edited = [];
         foreach ($ofPerson()->select(['id', 'post_id', 'body'])->lazyById(self::CHUNK) as $revision) {
             $images = [...$images, ...$this->uploads->in($revision->body)];
-            if ($person->isKnown() && $this->names->redact($revision->body, $person) !== $revision->body) {
-                $naming[] = $revision->post_id;
-            }
+            $edited[$revision->post_id] = $revision->post_id;
         }
         $ofPerson()->delete();
 
-        return [$images, $naming];
+        return [$images, array_values($edited)];
     }
 
     /**

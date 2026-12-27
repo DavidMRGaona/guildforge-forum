@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Tests\Integration\Notices;
 
+use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
 use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\Mail\Enums\MailDelivery;
@@ -12,9 +13,11 @@ use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\DTOs\PostNoticeDTO;
@@ -31,6 +34,7 @@ use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Domain\ValueObjects\CharacterId;
 use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Domain\ValueObjects\PostId;
+use Modules\Forum\Infrastructure\Jobs\ReopenDigestLinesJob;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Notifications\ForumMailCategories;
 use Modules\Forum\Notifications\ReplyPostedNotification;
@@ -73,11 +77,15 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
     /** @var list<string> posts of the reply mails sent at once */
     private array $mailedReplies = [];
 
+    private bool $failsToClaim = false;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->useUtcStorage();
+        // Far from the hour the digest goes out
+        $this->travelTo(CarbonImmutable::parse('2026-12-01 18:00:00', 'UTC'));
         $this->category = $this->aCategoryFor(CategoryAudience::everyone(), 'general');
         $this->author = UserModel::factory()->create(['name' => 'Ana Pérez', 'display_name' => 'Ana']);
         $this->follower = $this->anAccount();
@@ -184,6 +192,83 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
 
         $this->assertSame(0, $this->toldOf($read, $this->follower)[1]);
         $this->assertSame(0, $this->toldOf($mention, $this->follower)[1]);
+    }
+
+    public function test_the_digest_tells_nothing_again_once_it_went_out(): void
+    {
+        $reply = $this->replyBy($this->author, 'Se retira');
+        $other = $this->replyBy($this->moderator, 'Se queda');
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 12:00:00', 'UTC'));
+        $this->app->make(MailDigestServiceInterface::class)->dispatchDue();
+        $this->assertSame(0, DB::table('user_mail_digest_items')->count());
+
+        $this->moderation()->hidePost($this->moderator, $reply->id(), 'Spam');
+
+        $this->assertSame([0, 0], $this->toldOf($other, $this->follower));
+    }
+
+    public function test_an_erasure_does_not_tell_old_replies_as_new(): void
+    {
+        $this->replyBy($this->author, 'Soy Ana Pérez');
+        $other = $this->replyBy($this->moderator, 'Se queda');
+        DB::table('user_mail_digest_items')->delete();
+        $this->travelTo(CarbonImmutable::parse('2027-06-01 12:00:00', 'UTC'));
+
+        DB::transaction(fn () => $this->app->make(PostsPersonalDataSource::class)->eraseFor(PersonalDataSubject::forAccount($this->id($this->author))));
+
+        $this->assertSame(1, DB::table('forum_posts')->where('plain_text', 'Soy [dato retirado]')->count());
+        $this->assertSame(0, $this->toldOf($other, $this->follower)[1]);
+    }
+
+    public function test_a_line_withdrawn_before_the_digest_goes_out_is_given_even_when_the_queue_runs_after(): void
+    {
+        $reply = $this->replyBy($this->author, 'Se retira');
+        $other = $this->replyBy($this->moderator, 'Se queda');
+        $job = $this->withdrawnWithTheQueueStopped($reply);
+        $this->travelTo(CarbonImmutable::parse('2026-12-02 12:00:00', 'UTC'));
+
+        $this->app->call($job->handle(...));
+
+        $this->assertSame(1, $this->toldOf($other, $this->follower)[1]);
+    }
+
+    public function test_the_digest_passes_over_the_replies_of_an_erased_account(): void
+    {
+        $gone = $this->anAccount();
+        $reply = $this->replyBy($this->author, 'Se retira');
+        $ofGone = $this->replyBy($gone, 'De quien ya no está');
+        $other = $this->replyBy($this->moderator, 'Se queda');
+        DB::table('users')->where('id', $gone->id)->update(['name' => 'Anónimo', 'display_name' => null, 'anonymized_at' => now()]);
+
+        $this->moderation()->hidePost($this->moderator, $reply->id(), 'Spam');
+
+        $this->assertSame(0, $this->toldOf($ofGone, $this->follower)[1]);
+        $this->assertSame(1, $this->toldOf($other, $this->follower)[1]);
+    }
+
+    public function test_the_line_is_given_when_it_is_tried_again_after_a_failure(): void
+    {
+        $reply = $this->replyBy($this->author, 'Se retira');
+        $other = $this->replyBy($this->moderator, 'Se queda');
+        $job = $this->withdrawnWithTheQueueStopped($reply);
+        $this->failsToClaim = true;
+        DB::listen(function (QueryExecuted $query): void {
+            // The claim of the next reply, once the withdrawn one's is let go of
+            if ($this->failsToClaim && str_contains($query->sql, '"mailed_through" is null')) {
+                throw new RuntimeException('No line');
+            }
+        });
+
+        try {
+            $this->app->call($job->handle(...));
+            $this->fail('It did not fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('No line', $exception->getMessage());
+        }
+        $this->failsToClaim = false;
+        $this->app->call($job->handle(...));
+
+        $this->assertSame(1, $this->toldOf($other, $this->follower)[1]);
     }
 
     public function test_who_gets_each_mail_at_once_gets_none_again_for_what_was_already_mailed(): void
@@ -367,6 +452,14 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
     private function excerptOf(Post $post): PersonReference
     {
         return PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value);
+    }
+
+    private function withdrawnWithTheQueueStopped(Post $post): ReopenDigestLinesJob
+    {
+        Queue::fake([ReopenDigestLinesJob::class]);
+        $this->writer()->deletePostByAuthor($post->id(), CarbonImmutable::now());
+
+        return Queue::pushed(ReopenDigestLinesJob::class)->sole();
     }
 
     /** Up to the post: the next reply has a line of its own in the digest */

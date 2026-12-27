@@ -8,6 +8,7 @@ use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
 use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
 use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Forum\Application\Contracts\ForumNoticesInterface;
@@ -65,7 +66,7 @@ final readonly class QueuedForumNotices implements ForumNoticesInterface
         $this->named->forget(array_map(static fn (PostId $id): PersonReference => PersonReference::of(PostNoticeDTO::EXCERPT, $id->value), $postIds));
 
         foreach (array_chunk($postIds, ReopenDigestLinesJob::MAX_POSTS) as $ids) {
-            ReopenDigestLinesJob::dispatch(array_map(static fn (PostId $id): string => $id->value, $ids))->afterCommit();
+            ReopenDigestLinesJob::dispatch(array_map(static fn (PostId $id): string => $id->value, $ids), CarbonImmutable::now())->afterCommit();
         }
     }
 

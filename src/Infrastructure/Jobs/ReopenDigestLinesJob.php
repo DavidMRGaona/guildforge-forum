@@ -4,14 +4,21 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Infrastructure\Jobs;
 
+use App\Application\Mail\Services\MailDigestServiceInterface;
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
+use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Mail\Enums\MailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Carbon\CarbonImmutable;
+use Closure;
+use DateTimeImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\Services\PostNoticePlanner;
@@ -32,8 +39,8 @@ use Modules\Forum\Notifications\ReplyPostedNotification;
  * claim kept nobody would hear of the replies it stood for, nor of any other until they read the
  * discussion. So the claim is let go of, and the next reply they have not read takes the line (forum#197).
  *
- * Only for who gets replies in the digest: a mail sent at once was read or not, but it did arrive, and
- * another would repeat it. After the commit and in the queue, never holding the discussion.
+ * Only for who gets replies in the digest, and only while the line had not gone out yet: a mail that did
+ * arrive, at once or in a digest, is not repeated. After the commit and in the queue, never holding the discussion.
  */
 final class ReopenDigestLinesJob implements ShouldQueue
 {
@@ -53,6 +60,7 @@ final class ReopenDigestLinesJob implements ShouldQueue
      */
     public function __construct(
         public readonly array $postIds,
+        public readonly CarbonImmutable $withdrawnAt,
     ) {}
 
     /**
@@ -63,11 +71,12 @@ final class ReopenDigestLinesJob implements ShouldQueue
         return [30, 300];
     }
 
-    public function handle(PostRepositoryInterface $posts, DiscussionRepositoryInterface $discussions, FollowsInterface $follows, DiscussionReadsInterface $reads, PostNoticePlanner $planner, MailPreferenceServiceInterface $preferences): void
+    public function handle(PostRepositoryInterface $posts, DiscussionRepositoryInterface $discussions, FollowsInterface $follows, DiscussionReadsInterface $reads, PostNoticePlanner $planner, MailPreferenceServiceInterface $preferences, AccountHoldsInterface $accounts, MailDigestServiceInterface $digest, TimezoneServiceInterface $timezone): void
     {
+        $lastDigest = $this->lastDigest($digest, $timezone);
         $numbers = [];
         foreach ($posts->findMany(array_map(PostId::fromString(...), $this->postIds)) as $post) {
-            if ($post->number() instanceof PostNumber) {
+            if ($post->number() instanceof PostNumber && $post->publishedAt() >= $lastDigest) {
                 $numbers[$post->discussionId()->value][] = $post->number()->value;
             }
         }
@@ -90,27 +99,64 @@ final class ReopenDigestLinesJob implements ShouldQueue
             $next = $discussion->isHidden() ? [] : $this->repliesFrom($from, $discussion, $posts, $planner);
             foreach ($people as $user) {
                 $id = $this->idOf($user);
-                $follows->releaseReplyMail($id, $discussion->id(), $claims[$id]);
-
                 $after = max($claims[$id], $reads->readThrough($id, $discussion->id(), $discussion->categoryId()));
-                $reply = array_find($next, static fn (array $reply): bool => $reply['number'] > $after && isset($reply['told'][$id]));
-                if ($reply !== null) {
-                    // Only the mail, which the digest holds: the bell already said it
-                    Notification::sendNow($user, new ReplyPostedNotification($reply['id']), ['mail']);
+                $unread = array_filter($next, static fn (array $reply): bool => $reply['number'] > $after && isset($reply['told'][$id]));
+                $release = static fn () => $follows->releaseReplyMail($id, $discussion->id(), $claims[$id]);
+
+                if (! array_any($unread, fn (array $reply): bool => $this->give($reply, $user, $release, $accounts))) {
+                    $release();
                 }
             }
         }
     }
 
     /**
+     * The claim let go of and the line stored together, or neither: tried again, the person is still found.
+     *
+     * @param  array{id: string, authorId: string|null, number: int, told: array<string, PostNoticeKind>}  $reply
+     * @param  Closure(): void  $release
+     * @return bool false for a reply of an erased account, whose line the core would not keep
+     */
+    private function give(array $reply, UserModel $user, Closure $release, AccountHoldsInterface $accounts): bool
+    {
+        return DB::transaction(static function () use ($reply, $user, $release, $accounts): bool {
+            // Accounts before anything else, as every writer does
+            if ($accounts->hold([$reply['authorId']]) !== []) {
+                return false;
+            }
+
+            $release();
+            // Only the mail, which the digest holds: the bell already said it
+            Notification::sendNow($user, new ReplyPostedNotification($reply['id']), ['mail']);
+
+            return true;
+        });
+    }
+
+    /**
+     * When the last digest went out before the posts were withdrawn. The line of an earlier post was in it
+     * already, and there is nothing to give back: however old, the claim may still be that post's.
+     */
+    private function lastDigest(MailDigestServiceInterface $digest, TimezoneServiceInterface $timezone): DateTimeImmutable
+    {
+        $day = CarbonImmutable::instance($timezone->toDisplay($this->withdrawnAt));
+        $today = $timezone->fromDisplayWallTime($day->format('Y-m-d').' '.$digest->time());
+
+        return $today > $this->withdrawnAt
+            ? $timezone->fromDisplayWallTime($day->subDay()->format('Y-m-d').' '.$digest->time())
+            : $today;
+    }
+
+    /**
      * The replies readers see from a number on, and who heard of each as a follower (not as somebody it mentions).
      *
-     * @return list<array{id: string, number: int, told: array<string, PostNoticeKind>}>
+     * @return list<array{id: string, authorId: string|null, number: int, told: array<string, PostNoticeKind>}>
      */
     private function repliesFrom(int $number, Discussion $discussion, PostRepositoryInterface $posts, PostNoticePlanner $planner): array
     {
         return array_map(static fn (Post $post): array => [
             'id' => $post->id()->value,
+            'authorId' => $post->authorId(),
             'number' => (int) $post->number()?->value,
             'told' => array_filter($planner->plan($post, $discussion), static fn (PostNoticeKind $kind): bool => $kind === PostNoticeKind::Reply),
         ], array_values(array_filter(

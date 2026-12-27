@@ -737,6 +737,12 @@ return [
         'discussions' => 'Temas del foro',
         'post_title' => 'Mensaje :number de ":title"',
     ],
+    // The names of the forum's figures in a report, kept with them: never made from the data
+    'period_totals' => [
+        'label' => 'Foro',
+        'discussions' => 'Temas nuevos',
+        'posts' => 'Mensajes, incluido el que abre cada tema',
+    ],
     'search' => [
         'discussions' => [
             'label' => 'Temas del foro',

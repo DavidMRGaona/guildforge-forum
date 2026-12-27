@@ -438,6 +438,28 @@ Los mensajes de un personaje borrado (`character_removed`) son siempre de person
 
 **Límites conocidos.** Habilitar o deshabilitar el módulo del que depende una categoría («Mesas», «Campañas», los espacios de campaña) no publica nada: sus temas empiezan o dejan de contar sin aviso hasta que algo los vuelva a publicar o quien los consume recalcule desde `history()`.
 
+## Totales de un periodo
+
+El foro dice cuánto se escribió en un periodo con el contrato de totales del core (core ≥ 3.131, #1333, `docs/modules/period-totals.md`), para la memoria anual y cualquier otro resumen. Lo hace `Infrastructure\PeriodTotals\ForumPeriodTotalsSource`, de tipo `forum.activity`, registrada con `registerPeriodTotalsSources()`:
+
+| Clave | Nombre | Qué cuenta |
+|---|---|---|
+| `discussions` | Temas nuevos | Los temas abiertos en el periodo, mientras tengan algún mensaje visible |
+| `posts` | Mensajes, incluido el que abre cada tema | Los mensajes visibles escritos en el periodo. El que abre un tema es uno más, como en [Actividad](#actividad) |
+
+Del módulo solo salen esas dos cifras, con claves y nombres fijos (`forum::messages.period_totals`). Por eso cuentan todo lo que escribieron las personas, también lo que el contrato de actividad deja fuera, y **su suma no coincide con la de los logros**. No hay totales por categoría: dirían que existe una que no todo el mundo puede leer.
+
+- **Cuentan** todas las categorías, las lea quien las lea (las de socios, las de unos roles, los espacios de campaña, las de un módulo que ya no está), y todos los autores: personajes propios y compartidos, cuentas sin nombre público, desactivadas, anonimizadas o eliminadas.
+- **No cuentan** lo que borró su autor o la moderación, los mensajes ocultos, los temas ocultos con todo lo que llevan, lo pendiente de aprobar ni lo que escribe la web: la cuenta del foro (los temas automáticos y sus avisos) y cualquier otro bot. En un tema automático sí cuentan las respuestas de las personas.
+- **La fecha es la de cuándo se escribió** (`created_at`), no la de cuándo se aprobó (`published_at`, la que usa la actividad): un mensaje del 31 de diciembre aprobado el 2 de enero es del año en que se escribió. Editarlo, moverlo o llevarlo a otro tema no la cambia. Una importación de otro foro tiene que guardar en `created_at` la fecha original.
+- **Separar y unir temas**: el tema que sale de separar mensajes cuenta como uno más, en la fecha en que se publicó su primer mensaje. El que se une a otro deja de contar y sus mensajes siguen contando.
+- **"Acceso al foro" no influye**: lo escrito en vista previa cuenta si sigue visible. El foro no guarda cuándo se abrió, y volver a la vista previa dejaría a cero años que ya se contaron.
+- **La cifra es la de lo que hay hoy**, así que la de un periodo antiguo puede cambiar al leerla otra vez. Baja cuando alguien borra un mensaje suyo o la moderación oculta o borra algo, y sube cuando se vuelve a mostrar o se aprueba lo que esperaba. Nada se borra solo por antigüedad: a los 30 días se vacía lo que borró su autor, que ya no contaba.
+
+**Límite conocido.** Si el core no acepta adoptar como bot la cuenta con la que el foro escribía antes (ver [Temas automáticos](#temas-automáticos)), el ajuste pasa a nombrar al bot nuevo y lo que escribió la antigua cuenta como de una persona, igual que en [Actividad](#actividad).
+
+Se cuenta en la base de datos, con una consulta por total y otra para saber cuál es la cuenta del foro. La respuesta es la misma para cualquiera: no pregunta a las reglas de acceso ni a la sesión. Si algo no se puede leer, lanza la excepción y el core lo da por no leído, nunca por 0.
+
 ## Analítica de uso
 
 El foro declara qué se usa de verdad en la analítica del core (core ≥ 3.105, #943 y #944), para saber qué funciones sirven. Solo valores cerrados y sí o no: nunca un título, un texto, una nota, un nombre, el slug de una categoría ni el id de nada.

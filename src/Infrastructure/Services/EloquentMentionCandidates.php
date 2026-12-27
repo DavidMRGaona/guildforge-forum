@@ -37,7 +37,7 @@ final readonly class EloquentMentionCandidates implements MentionCandidatesInter
         }
 
         $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $needle);
-        // Only by public name: an account without one would show up under its account name
+        // Only by public name: there is nothing to call an account without one
         $name = 'LOWER(display_name)';
 
         $found = [];
@@ -57,7 +57,7 @@ final readonly class EloquentMentionCandidates implements MentionCandidatesInter
                     break 2;
                 }
                 if (! $this->systemAccount->isSystemAccount($user->id) && $this->access->canRead($user, $discussion)) {
-                    $found[$user->id] = new AccountSummaryDTO(strtolower($user->id), EloquentAccountDirectory::nameOf($user), $user->getFilamentAvatarUrl());
+                    $found[$user->id] = new AccountSummaryDTO(strtolower($user->id), (string) $user->display_name, $user->getFilamentAvatarUrl());
                 }
             }
         }

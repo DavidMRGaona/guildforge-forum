@@ -15,9 +15,9 @@ use Modules\Forum\Domain\ValueObjects\CharacterId;
 
 /**
  * The one rule that names the writer of a post that speaks as a personal character, or spoke as
- * one deleted since (forum#139): by their public name only, never by the account name the
- * directory falls back to. Without a public name, the character the reader may see is named, or
- * else «Personaje eliminado» (or «Personaje no disponible» when the reader may not see it).
+ * one deleted since (forum#139): by their public name only. Without a public name, the character
+ * the reader may see is named, or else «Personaje eliminado» (or «Personaje no disponible» when the
+ * reader may not see it).
  *
  * A post out of character, or as a shared character, is not this rule's business: the first
  * names its account as always, the second its character (see `PostContentPresenter::hidesWriter()`).

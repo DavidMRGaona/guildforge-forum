@@ -13,7 +13,8 @@ interface AccountDirectoryInterface
 {
     /**
      * The names accounts show now, for those that still exist (deactivated and anonymized ones
-     * included, with the name they show).
+     * included, with the name they show). One without a public name is said to have none, never named
+     * by its account name (`users.name`), usually the person's own full name (forum#227).
      *
      * @param  list<string>  $accountIds
      * @return array<string, string> by account id
@@ -21,8 +22,8 @@ interface AccountDirectoryInterface
     public function namesOf(array $accountIds): array;
 
     /**
-     * The public names (`display_name`) of those accounts that have one, never the account name
-     * `namesOf()` falls back to; an anonymized account keeps its generic name, which tells
+     * The public names (`display_name`) of those accounts that have one, and only those, while
+     * `namesOf()` answers for all; an anonymized account keeps its generic name, which tells
      * nothing. What names the writer of a post that speaks, or spoke, as a character
      * (forum#139). Deactivated accounts included, like `namesOf()`.
      *

@@ -40,7 +40,7 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
 
         $names = [];
         $bots = [];
-        foreach (UserModel::query()->withBots()->withTrashed()->whereKey($ids)->get(['id', 'name', 'display_name', 'bot_key']) as $user) {
+        foreach (UserModel::query()->withBots()->withTrashed()->whereKey($ids)->get(['id', 'name', 'display_name', 'anonymized_at', 'bot_key']) as $user) {
             $id = strtolower($user->id);
             if ($user->bot_key !== null) {
                 // A bot's row name is its label: the core says what to call it
@@ -48,7 +48,7 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
 
                 continue;
             }
-            $names[$id] = self::nameOf($user);
+            $names[$id] = $this->publicNameOf($user) ?? (string) __('forum::messages.no_public_name');
         }
 
         foreach ($this->bots->describe($bots) as $id => $bot) {
@@ -67,10 +67,9 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
 
         $names = [];
         foreach (UserModel::query()->withTrashed()->whereKey($ids)->get(['id', 'name', 'display_name', 'anonymized_at']) as $user) {
-            if (! PublicName::isMissing($user->display_name)) {
-                $names[strtolower($user->id)] = (string) $user->display_name;
-            } elseif ($user->anonymized_at !== null) {
-                $names[strtolower($user->id)] = $user->name;
+            $name = $this->publicNameOf($user);
+            if ($name !== null) {
+                $names[strtolower($user->id)] = $name;
             }
         }
 
@@ -140,9 +139,17 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
         return $named;
     }
 
-    public static function nameOf(UserModel $user): string
+    /**
+     * Null without one, never the account name (forum#227). An anonymized account goes by the name the site
+     * gave it, which is nobody's.
+     */
+    private function publicNameOf(UserModel $user): ?string
     {
-        return PublicName::isMissing($user->display_name) ? $user->name : (string) $user->display_name;
+        return match (true) {
+            ! PublicName::isMissing($user->display_name) => (string) $user->display_name,
+            $user->anonymized_at !== null => $user->name,
+            default => null,
+        };
     }
 
     /**

@@ -12,6 +12,8 @@ conditions:
 ---
 El editor del foro sirve igual para abrir un tema, responder o editar un mensaje. Esta guía explica lo que puedes hacer con él.
 
+Tus mensajes salen con tu **nombre público**, el que eliges en **Ajustes de la cuenta**, nunca con el nombre de tu cuenta. Los que alguien publicó sin tenerlo salen como "Participante sin nombre público" hasta que elija uno.
+
 ## Dar formato
 
 La barra de arriba tiene los botones **Negrita**, **Cursiva**, **Tachado**, **Encabezado**, **Lista**, **Lista numerada**, **Cita**, **Código**, **Bloque de código**, **Enlace**, **Separador**, **Deshacer** y **Rehacer**. Las combinaciones de teclado habituales (Ctrl + B, Ctrl + I…) también funcionan.

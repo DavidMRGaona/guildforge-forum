@@ -53,7 +53,7 @@ final class DeactivatedAccountTest extends ModuleTestCase
         parent::setUp();
 
         $this->useUtcStorage();
-        $this->other = UserModel::factory()->create(['name' => 'Luis', 'display_name' => null]);
+        $this->other = UserModel::factory()->create(['name' => 'Cuenta Luis', 'display_name' => 'Luis']);
         $this->category = $this->aCategory();
         [$this->discussion, $this->othersPost] = $this->aDiscussion($this->category, authorId: $this->other->id);
     }

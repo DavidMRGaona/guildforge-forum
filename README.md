@@ -467,6 +467,21 @@ Lo que ocurre solo en el panel (moderación, categorías, ajustes) ya lo cuentan
 
 Las pruebas (`tests/Integration/Usage`) usan los ayudantes del core: declaraciones válidas, un evento en el punto correcto y ninguno fuera del catálogo.
 
+## Qué nombre se enseña
+
+El nombre de la cuenta (`users.name`), que suele ser el nombre y los apellidos reales, es solo para el equipo (forum#227). `AccountDirectoryInterface` es el único sitio que da nombres de cuentas en la web y nunca lo devuelve:
+
+| Dónde | Con nombre público | Sin nombre público |
+|---|---|---|
+| Autor de temas y mensajes, citas, menciones, "me gusta", listas, versiones, tiradas reveladas, cola de moderación de la web, avisos, correos y resumen diario | El nombre público | "Participante sin nombre público" |
+| Mensajes como personaje propio | El nombre público | El personaje, o "Personaje eliminado" (ver [Personajes](#personajes)) |
+| Extractos del perfil público | El nombre público | "@alguien" |
+| Página de moderación del panel | El nombre de la cuenta | El nombre de la cuenta |
+
+- El foro pide un nombre público para escribir, así que sin él solo quedan mensajes anteriores a esa regla. Las cuentas anonimizadas y los bots salen como siempre.
+- **Texto guardado**: cada mensaje guarda además su texto plano (`forum_posts.plain_text`), con los nombres de quien se mencionaba al escribirlo. Lo usan el buscador, los extractos de los avisos y la descripción de la página. Un mensaje antiguo que menciona a alguien sin nombre público puede tener ahí el nombre de la cuenta. `ForumWriter::changePlainText($id, static function (): void {})` lo escribe otra vez desde el documento y actualiza el buscador, sin marcar el mensaje como editado.
+- `AccountNameNeverShownTest` recorre estas salidas y falla si vuelve a salir el nombre de la cuenta.
+
 ## Tarjeta del autor
 
 El nombre de quien escribe un mensaje abre su tarjeta (forum#134, core ≥ 3.81): el nombre fuera de personaje, o el de «por …» en personaje. `ForumPresenter::posts()` da a cada mensaje `authorCardUrl` solo donde el mensaje nombra a una persona: nunca en un personaje compartido cuyo autor no puede conocer quien mira (`authorHidden`), en un personaje propio de alguien sin nombre público ni en los mensajes de la cuenta del foro.

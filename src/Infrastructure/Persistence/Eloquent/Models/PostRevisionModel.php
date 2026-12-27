@@ -8,6 +8,7 @@ use App\Infrastructure\Persistence\Eloquent\Concerns\StoresInstantsInStorageTime
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Forum\Infrastructure\Persistence\Eloquent\Concerns\WritesTogether;
 
 /**
  * @property string $id
@@ -23,6 +24,7 @@ final class PostRevisionModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use WritesTogether;
 
     public const null UPDATED_AT = null;
 

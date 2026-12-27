@@ -117,12 +117,37 @@ final readonly class PostRenderer
      */
     public function plainText(array $document, array $rolls, array $names = []): string
     {
-        $views = [];
-        foreach ($rolls as $roll) {
-            $views[$roll->id] = RollView::of($roll);
+        return $this->plainTexts([$document], [$rolls], $names)[0];
+    }
+
+    /**
+     * The same for many documents, whose mentioned accounts are looked up once.
+     *
+     * @template TKey of array-key
+     *
+     * @param  array<TKey, array<string, mixed>>  $documents
+     * @param  array<TKey, list<DiceRoll>>  $rolls  each document's own
+     * @param  array<string, string>  $names
+     * @return array<TKey, string>
+     */
+    public function plainTexts(array $documents, array $rolls, array $names = []): array
+    {
+        $mentioned = [];
+        foreach ($documents as $document) {
+            $mentioned = [...$mentioned, ...$this->mentionedIn($document)];
+        }
+        $names = [...$this->accounts->namesOf($this->distinct($mentioned)), ...$names];
+
+        $texts = [];
+        foreach ($documents as $key => $document) {
+            $views = [];
+            foreach ($rolls[$key] ?? [] as $roll) {
+                $views[$roll->id] = RollView::of($roll);
+            }
+            $texts[$key] = $this->renderer->toText($document, new RenderContext(accountNames: $names, rolls: $views));
         }
 
-        return $this->renderer->toText($document, new RenderContext(accountNames: [...$this->accounts->namesOf($this->mentionedIn($document)), ...$names], rolls: $views));
+        return $texts;
     }
 
     /**

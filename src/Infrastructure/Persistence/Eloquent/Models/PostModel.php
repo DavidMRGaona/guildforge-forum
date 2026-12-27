@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Forum\Infrastructure\Persistence\Eloquent\Concerns\WritesTogether;
 
 /**
  * @property string $id
@@ -33,6 +34,7 @@ final class PostModel extends Model
 {
     use HasUuids;
     use StoresInstantsInStorageTimezone;
+    use WritesTogether;
 
     protected $table = 'forum_posts';
 

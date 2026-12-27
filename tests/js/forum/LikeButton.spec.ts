@@ -68,6 +68,28 @@ describe('LikeButton', () => {
         );
     });
 
+    it('lists each person once, also when two are called the same', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const unnamed = 'Participante sin nombre público';
+        const wrapper = mount(LikeButton, {
+            props: {
+                likes: { ...LIKES, count: 3, names: [unnamed, unnamed, 'Ana'], others: 0 },
+                postId: 'p-1',
+                postNumber: 4,
+            },
+        });
+        const names = (): string[] => wrapper.findAll('li').map((item) => item.text());
+        expect(names()).toEqual([unnamed, unnamed, 'Ana']);
+
+        await wrapper.setProps({
+            likes: { ...LIKES, count: 2, names: ['Ana', unnamed], others: 0 },
+        });
+
+        expect(names()).toEqual(['Ana', unnamed]);
+        expect(warn).not.toHaveBeenCalled();
+        warn.mockRestore();
+    });
+
     it('lists who liked it when the count is tapped', async () => {
         const wrapper = mount(LikeButton, {
             props: { likes: { ...LIKES, others: 3 }, postId: 'p-1', postNumber: 4 },

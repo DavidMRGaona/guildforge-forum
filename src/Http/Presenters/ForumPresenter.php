@@ -28,6 +28,7 @@ use Modules\Forum\Application\Queries\MovedPostsQueryInterface;
 use Modules\Forum\Application\Services\CharacterWriterNames;
 use Modules\Forum\Application\Services\ForumBrowser;
 use Modules\Forum\Application\Services\PostReferenceLabels;
+use Modules\Forum\Application\Services\PostRenderer;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Entities\Character;
 use Modules\Forum\Domain\Entities\Discussion;
@@ -65,6 +66,7 @@ final readonly class ForumPresenter
         private CharacterWriterNames $writerNames,
         private SystemAccountInterface $systemAccount,
         private BotsInterface $bots,
+        private PostRenderer $renderer,
     ) {}
 
     /**
@@ -416,6 +418,13 @@ final readonly class ForumPresenter
             fn (string $id): bool => isset($bots[strtolower($id)]) || $this->systemAccount->isSystemAccount($id),
         ));
 
+        // Only a post shown as it is can be quoted
+        $texts = $this->renderer->textsNow(array_values(array_filter(
+            $posts,
+            static fn (Post $post, int $index): bool => $post->status() === PostStatus::Visible && $contents[$index]->html !== null,
+            ARRAY_FILTER_USE_BOTH,
+        )));
+
         $items = [];
         foreach ($posts as $index => $post) {
             $content = $contents[$index];
@@ -444,8 +453,8 @@ final readonly class ForumPresenter
                 'html' => $content->html,
                 'placeholder' => $content->placeholder,
                 // What a quotation of the whole post is checked against: its rendered text also
-                // holds the labels of rolls, asides and embeds. Only for a post shown as it is
-                'quoteText' => $post->status() === PostStatus::Visible && $content->html !== null ? $post->body()->plainText : null,
+                // holds the labels of rolls, asides and embeds. With the names of now, never the stored ones
+                'quoteText' => $texts[$post->id()->value] ?? null,
                 'publishedAt' => $this->timezone->iso($published),
                 'publishedLabel' => $this->timezone->format($published),
                 'editedAt' => $this->timezone->iso($post->editedAt()),

@@ -99,11 +99,12 @@ final readonly class PostBodyFactory
                 $readable[$post->id()->value] = $post;
             }
         }
+        $texts = $this->renderer->textsNow(array_values($readable));
         $kept = new KeptQuotations($previous instanceof PostBody ? $this->renderer->quotationsIn($previous->document) : []);
 
         foreach ($quotations as $quotation) {
             $original = $readable[strtolower($quotation['postId'])] ?? null;
-            if ($original instanceof Post && QuotedWords::areIn($quotation['text'], $original->body()->plainText)) {
+            if ($original instanceof Post && QuotedWords::areIn($quotation['text'], $texts[$original->id()->value])) {
                 continue;
             }
             if ($kept->take($quotation['postId'], $quotation['text'])) {

@@ -56,7 +56,7 @@ final class ForumPolicyPieces extends AbstractPrivacyPolicyPieces
     public function recipients(): array
     {
         return [
-            new PolicyLineDTO('Quienes pueden entrar en cada categoría del foro, que en las abiertas es cualquier persona. Leen lo que usted publica en ella con su nombre público y ven a quién le ha gustado cada mensaje. Si publicó sin tener nombre público, sale "Participante sin nombre público". Si escribe como un personaje suyo, ven el nombre del personaje y también su nombre público, si lo tiene.', order: 1),
+            new PolicyLineDTO('Quienes pueden entrar en cada categoría del foro, que en las abiertas es cualquier persona. Leen lo que usted publica en ella con su nombre público y ven a quién le ha gustado cada mensaje. Mientras no tenga nombre público, sale "Participante sin nombre público". Si escribe como un personaje suyo, ven el nombre del personaje y también su nombre público, si lo tiene.', order: 1),
             new PolicyLineDTO('Quien modera una categoría del foro, que además ve en ella los mensajes ocultos o pendientes de aprobar, los borrados hasta que se vacían, las versiones anteriores, las tiradas ocultas y las denuncias, sin que le digamos quién las hizo. Quien lo modera entero entra también en los espacios privados y ve quién hizo cada denuncia.', order: 2),
             new PolicyLineDTO('Quien dirige una campaña, que en el espacio de esa campaña ve también las tiradas ocultas y quién ha escrito con los personajes comunes.', order: 3),
             new PolicyLineDTO('Los servicios de contenido incrustado en el foro (YouTube, Vimeo, Twitch, Reddit, X, Bluesky, Instagram o TikTok), solo si usted carga ese contenido o ha aceptado sus cookies. Reciben su dirección IP.', order: 4),

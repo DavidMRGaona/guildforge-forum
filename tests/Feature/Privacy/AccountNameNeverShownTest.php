@@ -12,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Mail\Transport\ArrayTransport;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\Services\ForumWriter;
 use Modules\Forum\Application\Services\PostLikeService;
@@ -26,6 +27,7 @@ use Modules\Forum\ForumServiceProvider;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
 use Modules\Forum\Notifications\ForumMailCategories;
 use Modules\Forum\Tests\Support\BuildsForumContent;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mailer\SentMessage;
 use Symfony\Component\Mime\Email;
 use Tests\Support\Modules\ModuleTestCase;
@@ -199,6 +201,64 @@ final class AccountNameNeverShownTest extends ModuleTestCase
         $this->assertStringContainsString('@'.self::UNNAMED, $post->plain_text);
         $this->assertNamesNobody($post->plain_text.DB::table('search_documents')->get()->toJson(JSON_UNESCAPED_UNICODE));
         $this->assertNull($post->edited_at);
+    }
+
+    /**
+     * What is quoted is copied as text into the quotation, so it never comes from the text kept of an old
+     * post: neither what the page hands to quote, nor its description, nor what a quotation is checked against.
+     */
+    public function test_an_old_text_with_the_name_is_neither_handed_to_quote_nor_accepted_in_a_quotation(): void
+    {
+        $opening = $this->write($this->replier, [$this->paragraph('Lo dijo', $this->starter), $this->paragraph('ayer')], 'texto');
+        foreach ([$opening, $this->answer] as $post) {
+            PostModel::query()->findOrFail($post->id()->value)->update(['plain_text' => "Lo dijo @Unareal Secretísima\nayer"]);
+        }
+
+        $page = $this->actingAs($this->reader)->get("/foro/t/{$this->discussion->number()}-la-tumba")->assertOk();
+        $posts = array_column($page->viewData('page')['props']['posts'], null, 'id');
+        $given = $posts[$opening->id()->value]['quoteText'];
+        $this->assertStringContainsString('Lo dijo @'.self::UNNAMED, (string) preg_replace('/\s+/u', ' ', $given));
+        $this->assertNamesNobody((string) $page->getContent());
+
+        $this->quote($opening, 'Lo dijo @Unareal Secretísima')->assertUnprocessable();
+        $this->quote($opening, $given)->assertCreated();
+        $this->assertNamesNobody((string) PostModel::query()->latest('number')->firstOrFail()->toJson(JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Whoever chooses a public name, or another one, is quoted by the one of now.
+     */
+    public function test_a_mention_is_quoted_by_the_name_of_now(): void
+    {
+        $post = $this->write($this->replier, [$this->paragraph('Lo dijo', $this->reader)], 'Lo dijo @Ana');
+        $this->reader->update(['display_name' => 'Anabel']);
+
+        $this->quote($post, 'Lo dijo @Anabel')->assertCreated();
+    }
+
+    public function test_the_description_of_the_page_names_nobody(): void
+    {
+        [$discussion, $opening] = $this->aDiscussion($this->category, authorId: strtolower($this->starter->id), title: 'Otra');
+        PostModel::query()->findOrFail($opening->id()->value)->update([
+            'body' => ['type' => 'doc', 'content' => [$this->paragraph('Empieza', $this->starter)]],
+            'plain_text' => 'Empieza @Unareal Secretísima',
+        ]);
+
+        $page = $this->get("/foro/t/{$discussion->number()}-otra")->assertOk();
+
+        $this->assertStringContainsString('@'.self::UNNAMED, (string) json_encode($page->viewData('page')['props']['seo'], JSON_UNESCAPED_UNICODE));
+        $this->assertNamesNobody((string) $page->getContent());
+    }
+
+    /**
+     * @return TestResponse<Response>
+     */
+    private function quote(Post $post, string $text): TestResponse
+    {
+        return $this->actingAs($this->reader)->postJson("/foro/temas/{$this->discussion->id()->value}/mensajes", ['document' => ['type' => 'doc', 'content' => [
+            ['type' => 'postQuote', 'attrs' => ['postId' => $post->id()->value], 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $text]]]]],
+            $this->paragraph('Eso'),
+        ]]]);
     }
 
     private function follow(UserModel $user): void

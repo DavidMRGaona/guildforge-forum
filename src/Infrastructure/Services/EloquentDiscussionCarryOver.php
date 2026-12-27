@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Infrastructure\Services;
 
 use App\Application\Services\TimezoneServiceInterface;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\DiscussionCarryOverInterface;
@@ -14,6 +15,8 @@ use Modules\Forum\Domain\ValueObjects\DiscussionId;
  * Copies rows of `forum_discussion_reads` and `forum_discussion_follows` between discussions.
  * Rows already in the discussion they go to are left as they are: a person's own place and
  * choice there come first. Reply mails start afresh (mailed_through empty).
+ *
+ * Nothing of an erased account is copied, nor of one being erased right now (forum#202).
  */
 final readonly class EloquentDiscussionCarryOver implements DiscussionCarryOverInterface
 {
@@ -29,7 +32,7 @@ final readonly class EloquentDiscussionCarryOver implements DiscussionCarryOverI
         $at = $this->stored($at);
 
         $reads = [];
-        foreach ($this->readsOf($from) as $userId => $lastRead) {
+        foreach ($this->ofPresent($this->readsOf($from)) as $userId => $lastRead) {
             $through = $this->contiguousThrough($numbers, $lastRead);
             if ($through > 0) {
                 $reads[] = ['user_id' => $userId, 'discussion_id' => $to->value, 'last_read_number' => $through, 'read_at' => $at];
@@ -45,7 +48,7 @@ final readonly class EloquentDiscussionCarryOver implements DiscussionCarryOverI
         $at = $this->stored($at);
         $readInto = $this->readsOf($into);
 
-        foreach ($this->readsOf($absorbed) as $userId => $lastRead) {
+        foreach ($this->ofPresent($this->readsOf($absorbed)) as $userId => $lastRead) {
             if (($readInto[$userId] ?? 0) < $intoHighest) {
                 continue;
             }
@@ -100,12 +103,37 @@ final readonly class EloquentDiscussionCarryOver implements DiscussionCarryOverI
 
     private function copyFollows(DiscussionId $from, DiscussionId $to, string $at): void
     {
+        $levels = DB::table(EloquentFollows::DISCUSSIONS)->where('discussion_id', $from->value)->pluck('level', 'user_id')->all();
         $rows = [];
-        foreach (DB::table(EloquentFollows::DISCUSSIONS)->where('discussion_id', $from->value)->get(['user_id', 'level']) as $row) {
-            $rows[] = ['user_id' => (string) $row->user_id, 'discussion_id' => $to->value, 'level' => (string) $row->level, 'mailed_through' => null, 'updated_at' => $at];
+        foreach ($this->ofPresent($levels) as $userId => $level) {
+            $rows[] = ['user_id' => $userId, 'discussion_id' => $to->value, 'level' => $level, 'mailed_through' => null, 'updated_at' => $at];
         }
 
         $this->insert(EloquentFollows::DISCUSSIONS, $rows);
+    }
+
+    /**
+     * Only what is of accounts that are not erased, which are held so none is until this ends. One whose
+     * row somebody else holds is passed over instead of waited for: an erasure holds it, and will want the
+     * discussion this holds. Then the person only finds the new discussion unread and not followed.
+     *
+     * @template TValue
+     *
+     * @param  array<array-key, TValue>  $byUser
+     * @return array<string, TValue>
+     */
+    private function ofPresent(array $byUser): array
+    {
+        $present = [];
+        foreach (array_chunk(array_map(strval(...), array_keys($byUser)), self::CHUNK) as $ids) {
+            foreach (UserModel::query()->withBots()->withTrashed()->whereKey($ids)->whereNull('anonymized_at')->orderBy('id')->lock('for share skip locked')->pluck('id') as $id) {
+                if (is_string($id)) {
+                    $present[$id] = $byUser[$id];
+                }
+            }
+        }
+
+        return $present;
     }
 
     /**

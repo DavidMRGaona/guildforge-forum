@@ -73,14 +73,23 @@ final readonly class EloquentFollows implements FollowsInterface
             ->where(static function ($query) use ($readThrough): void {
                 $query->whereNull('mailed_through')->orWhere('mailed_through', '<=', $readThrough);
             })
-            ->update(['mailed_through' => $postNumber]) > 0;
+            ->update(['mailed_through' => $postNumber, 'digest_line_at' => null]) > 0;
     }
 
-    public function replyMailsFor(DiscussionId $discussionId, array $postNumbers): array
+    public function markDigestLine(string $accountId, DiscussionId $discussionId, int $postNumber, DateTimeImmutable $at): void
+    {
+        DB::table(self::DISCUSSIONS)
+            ->where('user_id', strtolower($accountId))
+            ->where('discussion_id', $discussionId->value)
+            ->where('mailed_through', $postNumber)
+            ->update(['digest_line_at' => $this->precise($at)]);
+    }
+
+    public function digestLinesFor(DiscussionId $discussionId, array $postNumbers, DateTimeImmutable $since, DateTimeImmutable $until): array
     {
         $claims = [];
         foreach (array_chunk($postNumbers, self::CHUNK) as $numbers) {
-            foreach (DB::table(self::DISCUSSIONS)->where('discussion_id', $discussionId->value)->whereIn('mailed_through', $numbers)->get(['user_id', 'mailed_through']) as $row) {
+            foreach (DB::table(self::DISCUSSIONS)->where('discussion_id', $discussionId->value)->whereIn('mailed_through', $numbers)->whereBetween('digest_line_at', [$this->precise($since), $this->precise($until)])->get(['user_id', 'mailed_through']) as $row) {
                 $claims[strtolower((string) $row->user_id)] = (int) $row->mailed_through;
             }
         }
@@ -88,13 +97,14 @@ final readonly class EloquentFollows implements FollowsInterface
         return $claims;
     }
 
-    public function releaseReplyMail(string $accountId, DiscussionId $discussionId, int $postNumber): void
+    public function releaseDigestLine(string $accountId, DiscussionId $discussionId, int $postNumber, DateTimeImmutable $until): bool
     {
-        DB::table(self::DISCUSSIONS)
+        return DB::table(self::DISCUSSIONS)
             ->where('user_id', strtolower($accountId))
             ->where('discussion_id', $discussionId->value)
             ->where('mailed_through', $postNumber)
-            ->update(['mailed_through' => null]);
+            ->where('digest_line_at', '<=', $this->precise($until))
+            ->update(['mailed_through' => null, 'digest_line_at' => null]) > 0;
     }
 
     public function discussionFollowers(DiscussionId $discussionId): array
@@ -211,6 +221,12 @@ final readonly class EloquentFollows implements FollowsInterface
     private function ids(array $values): array
     {
         return array_values(array_unique(array_map(static fn (mixed $id): string => strtolower(is_scalar($id) ? (string) $id : ''), $values)));
+    }
+
+    /** A line written again right after another was forgotten is told apart from it */
+    private function precise(DateTimeImmutable $at): string
+    {
+        return $this->timezone->toStorage($at)->format('Y-m-d H:i:s.u');
     }
 
     private function stored(DateTimeImmutable $at): string

@@ -112,6 +112,7 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $this->assertSame('Hola @Luis', $told->body);
         $this->assertNoticeNames([
             PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value),
+            PersonReference::of(PostNoticeDTO::TITLE, $this->discussion->id()->value),
             PersonReference::account($this->id($this->mentioned)),
             ...($hasActor ? [PersonReference::account($this->id($this->author))] : []),
         ], $told);
@@ -244,7 +245,7 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
 
         $this->assertSame('Vale', $told?->body);
-        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::account($this->id($this->author))], $told);
+        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::of(PostNoticeDTO::TITLE, $this->discussion->id()->value), PersonReference::account($this->id($this->author))], $told);
     }
 
     public function test_the_excerpt_leaves_the_quotations_out_when_the_quoted_post_was_edited_since(): void
@@ -256,6 +257,20 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
 
         $this->assertSame('Vale', $told?->body);
+    }
+
+    public function test_a_post_quoted_twice_is_looked_at_as_it_was_each_time(): void
+    {
+        $first = $this->reply('Trae los dados', mentions: [$this->mentioned]);
+        $second = $this->reply('Vale', quoting: $first, words: 'Trae los dados @Luis');
+        $this->travel(1)->minutes();
+        $this->app->make(ForumWriter::class)->editPost($first->id(), self::aBody('Nada'), $this->id($this->author), CarbonImmutable::now());
+        $this->travel(1)->minutes();
+        $quotes = array_map(static fn (Post $quoted, string $words): array => ['type' => 'postQuote', 'attrs' => ['postId' => $quoted->id()->value], 'content' => self::aBody($words)->document['content']], [$first, $second], ['Nada', 'Trae los dados @Luis Vale']);
+        $body = new PostBody(['type' => 'doc', 'content' => [...$quotes, ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Bien']]]]], "> Nada\n> Trae los dados @Luis Vale\nBien");
+        $post = $this->app->make(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), $this->id($this->author), $body, CarbonImmutable::now(), needsApproval: false);
+
+        $this->assertSame('Bien', (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower)?->body);
     }
 
     public function test_a_mention_past_the_end_of_the_excerpt_is_declared(): void
@@ -316,7 +331,7 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
 
         $this->assertSame('Mercader ha respondido en "La tumba"', $told?->title);
-        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value)], $told);
+        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::of(PostNoticeDTO::TITLE, $this->discussion->id()->value)], $told);
     }
 
     private function assertAsked(): void

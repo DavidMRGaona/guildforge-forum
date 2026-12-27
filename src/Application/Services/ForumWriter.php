@@ -347,6 +347,8 @@ final readonly class ForumWriter
     public function purgeDeletedPost(PostId $postId, DateTimeImmutable $at): Post
     {
         return DB::transaction(function () use ($postId, $at): Post {
+            // Erasing its author changes its earlier versions before it wants the discussion (forum#202)
+            $this->accounts->hold([$this->posts->findOrFail($postId)->authorId()]);
             $this->lockDiscussion($this->posts->findOrFail($postId)->discussionId());
 
             $post = $this->posts->findOrFail($postId);
@@ -492,6 +494,7 @@ final readonly class ForumWriter
     public function deleteDiscussion(DiscussionId $discussionId): Discussion
     {
         $deleted = DB::transaction(function () use ($discussionId): Discussion {
+            $this->accounts->holdEverybodyIn($discussionId);
             $discussion = $this->lockDiscussion($discussionId);
 
             // The notice that it was opened is about its category, so forgetDiscussion() leaves it
@@ -604,13 +607,15 @@ final readonly class ForumWriter
      * last number, in the order they were published, and its posts awaiting approval go on
      * waiting there. The merged discussion goes; its number and each of its posts' lead to
      * their new place, and its reads and follows carry over. Locks both categories and then
-     * both discussions, each kind in id order, so two merges never wait on each other.
+     * both discussions, each kind in id order, so two merges never wait on each other. Before them, whoever
+     * has something in the merged one.
      *
      * @throws DiscussionNotFoundException
      */
     public function mergeDiscussion(DiscussionId $absorbedId, DiscussionId $intoId, DateTimeImmutable $at): PostsMovedDTO
     {
         return DB::transaction(function () use ($absorbedId, $intoId, $at): PostsMovedDTO {
+            $this->accounts->holdEverybodyIn($absorbedId);
             [$absorbed, $into, $categories] = $this->lockPair($absorbedId, $intoId);
 
             $intoHighest = $this->posts->highestNumber($intoId)->value ?? 0;

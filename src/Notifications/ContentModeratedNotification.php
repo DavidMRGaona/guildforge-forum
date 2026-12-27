@@ -97,11 +97,12 @@ final class ContentModeratedNotification extends Notification implements HasMail
             url: $decision->path,
             body: $this->bellBody($decision),
             icon: $decision->isGivenBack ? 'circle-check' : 'ban',
-            // Nobody is named, but it is about somebody (their title, or a reason): it goes with their
-            // account, or with the post once it is emptied for good
+            // It is about somebody (their title, or a reason): it goes with their account, with the post
+            // once it is emptied for good, or with the title once a name is taken out of it (forum#231)
             namedPeople: [
                 PersonReference::account($decision->aboutId),
                 ...($decision->postId === null ? [] : [PersonReference::of(ModerationDecisionDTO::POST, $decision->postId)]),
+                ...($decision->title?->namedPeople() ?? []),
             ],
         );
     }

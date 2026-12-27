@@ -70,6 +70,11 @@ final readonly class QueuedForumNotices implements ForumNoticesInterface
         }
     }
 
+    public function forgetTitles(array $discussionIds): void
+    {
+        $this->named->forget(array_map(static fn (DiscussionId $id): PersonReference => PersonReference::of(PostNoticeDTO::TITLE, $id->value), $discussionIds));
+    }
+
     public function forgetDiscussion(DiscussionId $discussionId): void
     {
         $this->forget(ForumMailSubjects::DISCUSSION, $discussionId->value);

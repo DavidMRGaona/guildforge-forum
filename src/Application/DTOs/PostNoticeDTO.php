@@ -23,8 +23,16 @@ final readonly class PostNoticeDTO
     public const string EXCERPT = 'forum.post-excerpt';
 
     /**
+     * A discussion, among what a notice says it is about: its title is written in the notice, so once
+     * somebody's name is taken out of the title its notices go (ForumNoticesInterface::forgetTitles()).
+     */
+    public const string TITLE = 'forum.discussion-title';
+
+    /**
      * @param  bool  $anonymousAuthor  whether authorName is nobody's account: a character's, or the generic one of an erased account
      * @param  list<string>  $mentionedAccountIds  whom the excerpt may name, erased accounts left out
+     * @param  bool  $titleNamesAuthor  whether the title of the discussion names whoever started it
+     * @param  bool  $namesItsAuthor  whether authorName is a character called as the account that wrote the post
      */
     public function __construct(
         public Post $post,
@@ -37,6 +45,8 @@ final readonly class PostNoticeDTO
         public string $url,
         public bool $anonymousAuthor = false,
         public array $mentionedAccountIds = [],
+        public bool $titleNamesAuthor = false,
+        public bool $namesItsAuthor = false,
     ) {}
 
     /**
@@ -51,8 +61,8 @@ final readonly class PostNoticeDTO
 
     /**
      * What a notice with the excerpt is found by when it has to be forgotten, besides its actor: its
-     * post and everybody the post, or what it quotes, mentions, also past the end of the excerpt (forum#198). The name of a
-     * character is not declared: posts keep it too.
+     * post, its discussion and everybody the post, or what it quotes, mentions, also past the end of the excerpt
+     * (forum#198). The name of a character is not declared, since posts keep it too, unless it is its owner's own.
      *
      * @return list<PersonReference>
      */
@@ -62,12 +72,17 @@ final readonly class PostNoticeDTO
     }
 
     /**
-     * The same for a line of the digest, which has no excerpt and names nobody but its actor.
+     * The same for a line of the digest, which has no excerpt: its post, the discussion whose title it says and
+     * whoever that title, or the character that wrote the post, is called as.
      *
      * @return list<PersonReference>
      */
     public function namedInLine(): array
     {
-        return [PersonReference::of(self::EXCERPT, $this->post->id()->value)];
+        return [
+            PersonReference::of(self::EXCERPT, $this->post->id()->value),
+            ...(new NoticeTitleDTO($this->discussion, $this->titleNamesAuthor))->namedPeople(),
+            ...($this->namesItsAuthor ? [PersonReference::account($this->post->authorId())] : []),
+        ];
     }
 }

@@ -39,18 +39,24 @@ interface FollowsInterface
     public function claimReplyMail(string $accountId, DiscussionId $discussionId, int $postNumber, int $readThrough): bool;
 
     /**
-     * Whose latest reply mail of the discussion went out for one of these posts, and for which.
+     * Records that the reply mail claimed for a post is left as a line for the daily digest, instead of sent.
+     */
+    public function markDigestLine(string $accountId, DiscussionId $discussionId, int $postNumber, DateTimeImmutable $at): void;
+
+    /**
+     * Whose latest reply mail of the discussion was left as a line of the digest between two moments, both
+     * included, for one of these posts, and for which.
      *
      * @param  list<int>  $postNumbers
      * @return array<string, int> post number by account id
      */
-    public function replyMailsFor(DiscussionId $discussionId, array $postNumbers): array;
+    public function digestLinesFor(DiscussionId $discussionId, array $postNumbers, DateTimeImmutable $since, DateTimeImmutable $until): array;
 
     /**
-     * Lets go of the reply mail claimed for a post, so the next reply may claim one. Nothing when
-     * another post claimed it since.
+     * Lets go of the reply mail claimed for a post with a line left until then, so another reply may claim
+     * one; true when it did. Nothing when another post claimed it since, or it was written again.
      */
-    public function releaseReplyMail(string $accountId, DiscussionId $discussionId, int $postNumber): void;
+    public function releaseDigestLine(string $accountId, DiscussionId $discussionId, int $postNumber, DateTimeImmutable $until): bool;
 
     /**
      * Accounts following the discussion.

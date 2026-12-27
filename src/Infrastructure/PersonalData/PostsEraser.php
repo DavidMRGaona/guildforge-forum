@@ -22,6 +22,7 @@ use Modules\Forum\Domain\ValueObjects\DiscussionId;
 use Modules\Forum\Domain\ValueObjects\DiscussionTitle;
 use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Domain\ValueObjects\PostId;
+use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\CharacterModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\DiceRollModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\DiscussionModel;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\EmbedCardModel;
@@ -41,7 +42,9 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  *   this, so the anonymous name is given here instead of read from the account.
  * - The notices that show an excerpt of a post that changes go: they hold what it said before, and one
  *   of a post written as a character may name no account the core could find it by (forum#197). Those of
- *   the posts that only mention the person declare them, so the core forgets them (forum#198).
+ *   the posts that only mention the person declare them, so the core forgets them (forum#198). Those that
+ *   say a title that changes, are of a post with earlier versions or name a character called as the person
+ *   go too, and what they wrote since the last digest has its line written again (forum#202).
  *
  * The posts that stay as they are are only read, however many. The discussions of the ones that
  * change are held in id order, as whoever writes in them does, and never their categories: nothing
@@ -50,6 +53,9 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
 final readonly class PostsEraser
 {
     private const int CHUNK = 500;
+
+    /** A line of the digest waits a day at most: older posts have none to write again */
+    private const int DIGEST_DAYS = 2;
 
     public function __construct(
         private NamesInDocuments $names,
@@ -78,7 +84,7 @@ final readonly class PostsEraser
         // Shown again while they were waited for, readers see them: what they say stays
         $hidden = array_intersect_key($hidden, $this->hidden->discussions($person));
 
-        $images = $this->dropRevisions($person);
+        [$images, $edited] = $this->dropRevisions($person);
         foreach ($unopened as $id) {
             $images = [...$images, ...$this->dropDiscussion($id)];
         }
@@ -102,11 +108,18 @@ final readonly class PostsEraser
             }
         }
         foreach ($others['revisions'] as $id) {
-            $this->rewriteOthers(PostRevisionModel::query()->find($id), $person, $own);
+            $revision = PostRevisionModel::query()->find($id);
+            if ($revision instanceof PostRevisionModel && $this->rewriteOthers($revision, $person, $own)) {
+                $rewritten[] = $revision->post_id;
+            }
         }
         $this->unnameRolls($person);
         $this->unnameCards($person, $cards);
-        $this->notices->forgetPosts(array_map(PostId::fromString(...), [...$changing, ...$rewritten]));
+        $retitled = [...$titles, ...$hiddenTitles];
+        $this->notices->forgetTitles(array_map(DiscussionId::fromString(...), $retitled));
+        $this->notices->forgetPosts(array_map(PostId::fromString(...), $this->ids([
+            ...$changing, ...$rewritten, ...$edited, ...$this->asNamesake($person), ...$this->sinceLastDigest($person, $retitled),
+        ])));
 
         // Deleted once everything commits, and only the ones no post shows any more
         $this->uploads->release($images);
@@ -277,20 +290,51 @@ final readonly class PostsEraser
     }
 
     /**
-     * Earlier versions are only read by moderation: none is left.
+     * Earlier versions are only read by moderation: none is left. A notice may still say what one of them
+     * said, or the character it spoke as, which is gone by now: so whatever they said, their posts are told.
      *
-     * @return list<string> the images they showed
+     * @return array{list<string>, list<string>} the images they showed, and the posts they were of
      */
     private function dropRevisions(ErasedPerson $person): array
     {
         $ofPerson = static fn (): Builder => PostRevisionModel::query()->whereIn('post_id', PostModel::query()->select('id')->where('author_id', $person->userId));
         $images = [];
-        foreach ($ofPerson()->select(['id', 'body'])->lazyById(self::CHUNK) as $revision) {
+        $edited = [];
+        foreach ($ofPerson()->select(['id', 'post_id', 'body'])->lazyById(self::CHUNK) as $revision) {
             $images = [...$images, ...$this->uploads->in($revision->body)];
+            $edited[$revision->post_id] = $revision->post_id;
         }
         $ofPerson()->delete();
 
-        return $images;
+        return [$images, array_values($edited)];
+    }
+
+    /**
+     * The posts of their characters called as they are, whose notices say it. The source of the characters
+     * ran before this one and left those without a name.
+     *
+     * @return list<string>
+     */
+    private function asNamesake(ErasedPerson $person): array
+    {
+        return $person->isKnown() ? $this->ids(PostModel::query()
+            ->whereIn('character_id', CharacterModel::query()->select('id')->where('owner_id', $person->userId)->where('name', CharactersPersonalDataSource::unnamed()))
+            ->pluck('id')->all()) : [];
+    }
+
+    /**
+     * Posts whose line of the digest goes with the account, or with the title it says, and may not have
+     * gone out yet. Not once more when going over an account already erased.
+     *
+     * @param  list<string>  $retitled
+     * @return list<string>
+     */
+    private function sinceLastDigest(ErasedPerson $person, array $retitled): array
+    {
+        return $person->isKnown() ? $this->ids(PostModel::query()
+            ->where('published_at', '>=', CarbonImmutable::now()->subDays(self::DIGEST_DAYS))
+            ->where(static fn (Builder $query): Builder => $query->where('author_id', $person->userId)->orWhereIn('discussion_id', $retitled))
+            ->pluck('id')->all()) : [];
     }
 
     /**
@@ -422,7 +466,8 @@ final readonly class PostsEraser
 
     /**
      * The card of an embedded post says who wrote it on the other service: no longer when it is
-     * the person, in what they embedded themselves. Elsewhere it may be somebody of the same name.
+     * the person, in what they embedded themselves. Elsewhere it may be somebody of the same name, and so
+     * may a name of one word anywhere: that one stays (forum#202).
      *
      * @param  array<string, true>  $own  the cards their posts show
      */
@@ -433,7 +478,7 @@ final readonly class PostsEraser
         }
 
         foreach (EmbedCardModel::query()->whereNotNull('author_name')->select(['id', 'service', 'embed_id', 'author_name'])->lazyById(self::CHUNK) as $card) {
-            if (isset($own[$card->service.' '.$card->embed_id]) && $person->isCalled((string) $card->author_name, evenOneWord: true)) {
+            if (isset($own[$card->service.' '.$card->embed_id]) && $person->isCalled((string) $card->author_name)) {
                 $card->update(['author_name' => null]);
             }
         }

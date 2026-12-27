@@ -29,9 +29,6 @@ final readonly class ErasedPerson
     /** @var list<string> */
     private array $fullNames;
 
-    /** @var list<string> */
-    private array $everyName;
-
     /**
      * @param  string  $anonymousName  what takes the place of the person's name
      * @param  string|null  $anonymizedAt  as stored; null while the account is still theirs
@@ -54,15 +51,11 @@ final readonly class ErasedPerson
         }
 
         $fullNames = [];
-        $everyName = [];
         // An account named as it is seen in public may be named with ordinary words
         $asWritten = $name !== null && $publicName !== null && $this->plain($this->tidy($name)) === $this->plain($this->tidy($publicName));
         foreach ([$name, $publicName] as $index => $candidate) {
             $exact = $asWritten || $index === 1;
             $words = preg_split('/\s+/u', trim((string) $candidate), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-            if ($words !== []) {
-                $everyName[] = $this->plain(implode(' ', $words));
-            }
             if (count($words) > 1) {
                 $flags = $exact ? 'u' : 'iu';
                 $asItIs = $this->wholeWords(array_map(static fn (string $word): string => preg_quote($word, '/'), $words), $flags);
@@ -75,7 +68,6 @@ final readonly class ErasedPerson
 
         $this->patterns = $patterns;
         $this->fullNames = $fullNames;
-        $this->everyName = $everyName;
     }
 
     /** Whether there is anything to look for: nothing is left to tell once the account is anonymized */
@@ -125,13 +117,12 @@ final readonly class ErasedPerson
     }
 
     /**
-     * Whether a name (a character's, the author of an embedded post) is the person's own.
-     *
-     * @param  bool  $evenOneWord  where a public name of one word can only be theirs
+     * Whether a name (a character's, the author of an embedded post) is the person's own: a full one, since
+     * one of a single word may be anybody's.
      */
-    public function isCalled(string $name, bool $evenOneWord = false): bool
+    public function isCalled(string $name): bool
     {
-        return in_array($this->plain($this->tidy($name)), $evenOneWord ? $this->everyName : $this->fullNames, true);
+        return in_array($this->plain($this->tidy($name)), $this->fullNames, true);
     }
 
     /**

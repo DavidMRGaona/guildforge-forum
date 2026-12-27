@@ -50,6 +50,14 @@ interface ForumNoticesInterface
     public function forgetPosts(array $postIds): void;
 
     /**
+     * Somebody's name was taken out of the titles of these discussions: the notices and lines of the
+     * digest that say one go, for everybody. In the caller's transaction, as forgetPosts().
+     *
+     * @param  list<DiscussionId>  $discussionIds
+     */
+    public function forgetTitles(array $discussionIds): void;
+
+    /**
      * A discussion was deleted: its mutes and its notices go, for everybody.
      */
     public function forgetDiscussion(DiscussionId $discussionId): void;

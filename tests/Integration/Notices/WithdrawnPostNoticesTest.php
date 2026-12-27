@@ -18,8 +18,10 @@ use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
+use Modules\Forum\Application\Contracts\ForumNoticesInterface;
 use Modules\Forum\Application\DTOs\PostNoticeDTO;
 use Modules\Forum\Application\Services\DeletedPostPurger;
 use Modules\Forum\Application\Services\ForumModeration;
@@ -272,6 +274,66 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
         $this->assertSame(1, $this->toldOf($other, $this->follower)[1]);
     }
 
+    /**
+     * The post is still seen, as when what goes is a title or the name of its author: it takes its line again.
+     */
+    public function test_nobody_has_the_line_twice_when_it_is_tried_again_for_somebody_else(): void
+    {
+        $second = $this->anAccount();
+        $this->app->make(MailPreferenceServiceInterface::class)->update($second, [ForumMailCategories::REPLIES => MailDelivery::Digest]);
+        $this->app->make(FollowsInterface::class)->setDiscussionLevel($this->id($second), $this->discussion->id(), FollowLevel::Following, CarbonImmutable::now());
+        $reply = $this->replyBy($this->author, 'Se queda');
+        $this->travel(1)->minutes();
+        [$job] = $this->forgottenWithTheQueueStopped($reply);
+        $this->travel(1)->minutes();
+        $claims = 0;
+        DB::listen(static function (QueryExecuted $query) use (&$claims): void {
+            if (str_contains($query->sql, '"mailed_through" is null') && ++$claims === 2) {
+                throw new RuntimeException('No line');
+            }
+        });
+
+        try {
+            $this->app->call($job->handle(...));
+            $this->fail('It did not fail.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('No line', $exception->getMessage());
+        }
+        $this->travel(1)->minutes();
+        $this->app->call($job->handle(...));
+
+        $this->assertSame([1, 1], [$this->toldOf($reply, $this->follower)[1], $this->toldOf($reply, $second)[1]]);
+    }
+
+    public function test_nobody_has_the_line_twice_when_it_goes_twice_before_it_is_written_again(): void
+    {
+        $reply = $this->replyBy($this->author, 'Se queda');
+        $this->travel(1)->minutes();
+        [$first] = $this->forgottenWithTheQueueStopped($reply);
+        $this->travel(1)->minutes();
+        [, $second] = $this->forgottenWithTheQueueStopped($reply);
+        $this->travel(1)->minutes();
+
+        $this->app->call($first->handle(...));
+        $this->assertSame(1, $this->toldOf($reply, $this->follower)[1]);
+        $this->app->call($second->handle(...));
+
+        $this->assertSame(1, $this->toldOf($reply, $this->follower)[1]);
+    }
+
+    public function test_who_got_the_reply_at_once_has_no_line_of_it_after_choosing_the_digest(): void
+    {
+        $preferences = $this->app->make(MailPreferenceServiceInterface::class);
+        $preferences->update($this->follower, [ForumMailCategories::REPLIES => MailDelivery::Immediate]);
+        $reply = $this->replyBy($this->author, 'Se queda');
+        $preferences->update($this->follower, [ForumMailCategories::REPLIES => MailDelivery::Digest]);
+        $this->travel(1)->minutes();
+
+        $this->app->make(ForumNoticesInterface::class)->forgetPosts([$reply->id()]);
+
+        $this->assertSame(0, $this->toldOf($reply, $this->follower)[1]);
+    }
+
     public function test_who_gets_each_mail_at_once_gets_none_again_for_what_was_already_mailed(): void
     {
         $this->app->make(MailPreferenceServiceInterface::class)->update($this->follower, [ForumMailCategories::REPLIES => MailDelivery::Immediate]);
@@ -418,6 +480,8 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
             $this->assertSame(1, $this->toldOf($post, $this->follower)[1]);
         }
 
+        // Past the last digest, no line is written again
+        $this->travel(5)->days();
         DB::transaction(fn () => $this->app->make(PostsPersonalDataSource::class)->eraseFor(PersonalDataSubject::forAccount($this->id($this->author))));
 
         $this->assertNoNoticeNames($this->excerptOf($signed));
@@ -461,6 +525,19 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
         $this->writer()->deletePostByAuthor($post->id(), CarbonImmutable::now());
 
         return Queue::pushed(ReopenDigestLinesJob::class)->sole();
+    }
+
+    /**
+     * @return list<ReopenDigestLinesJob> every one queued so far
+     */
+    private function forgottenWithTheQueueStopped(Post $post): array
+    {
+        if (! Queue::getFacadeRoot() instanceof QueueFake) {
+            Queue::fake([ReopenDigestLinesJob::class]);
+        }
+        $this->app->make(ForumNoticesInterface::class)->forgetPosts([$post->id()]);
+
+        return array_values(Queue::pushed(ReopenDigestLinesJob::class)->all());
     }
 
     /** Up to the post: the next reply has a line of its own in the digest */

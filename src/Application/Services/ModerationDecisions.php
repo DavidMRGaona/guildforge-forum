@@ -17,7 +17,6 @@ use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Domain\Repositories\CategoryRepositoryInterface;
-use Modules\Forum\Domain\Repositories\DiscussionRepositoryInterface;
 use Modules\Forum\Domain\Repositories\ModerationLogRepositoryInterface;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\CategoryId;
@@ -37,7 +36,7 @@ final readonly class ModerationDecisions
     public function __construct(
         private ModerationLogRepositoryInterface $log,
         private PostRepositoryInterface $posts,
-        private DiscussionRepositoryInterface $discussions,
+        private NoticeTitles $titles,
         private CategoryRepositoryInterface $categories,
         private CategoryAccessPolicy $policy,
         private ForumAccessInterface $access,
@@ -61,7 +60,8 @@ final readonly class ModerationDecisions
         $post = $entry->postId === null ? null : $this->posts->find(PostId::fromString($entry->postId));
         // The post says where it is now: it may have moved since
         $discussionId = $post?->discussionId() ?? ($entry->discussionId === null ? null : DiscussionId::fromString($entry->discussionId));
-        $discussion = $discussionId instanceof DiscussionId ? $this->discussions->find($discussionId) : null;
+        $read = $discussionId instanceof DiscussionId ? $this->titles->of($discussionId) : null;
+        $discussion = $read?->discussion;
         if (! $this->stillHolds($entry, $post, $discussion)) {
             return null;
         }
@@ -75,9 +75,11 @@ final readonly class ModerationDecisions
         $reads = $discussion instanceof Discussion && $this->access->canRead($person, $discussion);
         $number = $reads && $post instanceof Post ? $post->number()?->value : null;
 
+        $title = $this->titleFor($person, $entry, $discussion);
+
         return new ModerationDecisionDTO(
             key: $this->key($entry, $isOwn),
-            discussion: $this->titleFor($person, $entry, $discussion),
+            discussion: $title,
             reason: $reason,
             isGivenBack: ! $entry->action->takesAway(),
             isOwn: $isOwn,
@@ -86,6 +88,7 @@ final readonly class ModerationDecisions
             path: $reads ? $this->urls->discussion($discussion, $number) : $this->urls->index(),
             url: $reads ? $this->urls->discussion($discussion, $number, absolute: true) : $this->urls->index(absolute: true),
             leadsToDiscussion: $reads,
+            title: $title === null ? null : $read,
         );
     }
 
@@ -126,6 +129,13 @@ final readonly class ModerationDecisions
         return $last?->id === $entry->id;
     }
 
+    /** Then whoever the entry is about started the discussion */
+    private function isAboutTheDiscussion(ModerationLogEntry $entry): bool
+    {
+        return in_array($entry->action, [ModerationAction::DiscussionHidden, ModerationAction::DiscussionShown, ModerationAction::DiscussionDeleted], true)
+            || ($entry->details['whole_discussion'] ?? false) === true;
+    }
+
     private function key(ModerationLogEntry $entry, bool $isOwn): string
     {
         return match ($entry->action) {
@@ -137,7 +147,8 @@ final readonly class ModerationDecisions
 
     /**
      * The title as it is now, or as it was when the discussion went with the decision. Only for whoever
-     * may see its category: somebody who left a private one learns nothing new about it.
+     * may see its category: somebody who left a private one learns nothing new about it. One of a discussion
+     * that is gone is only said when the entry tells whose it was: it may name them (forum#202).
      */
     private function titleFor(Authenticatable $person, ModerationLogEntry $entry, ?Discussion $discussion): ?string
     {
@@ -147,7 +158,7 @@ final readonly class ModerationDecisions
             return null;
         }
 
-        $title = $discussion?->title()->value ?? $entry->details['discussion_title'] ?? null;
+        $title = $discussion?->title()->value ?? ($this->isAboutTheDiscussion($entry) ? $entry->details['discussion_title'] ?? null : null);
 
         return is_string($title) && $title !== '' ? $title : null;
     }

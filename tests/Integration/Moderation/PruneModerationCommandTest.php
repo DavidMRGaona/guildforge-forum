@@ -137,6 +137,29 @@ final class PruneModerationCommandTest extends ModuleTestCase
         $log->shouldHaveReceived('info')->once()->with('[Forum] Moderation records pruned.', ['log' => $many, 'reports' => 1, 'suspensions' => 0]);
     }
 
+    /**
+     * As an erasure does, which goes over the same entries: each could hold what the other needs (forum#202).
+     */
+    public function test_it_holds_what_it_deletes_by_id(): void
+    {
+        $asked = [];
+        DB::listen(static function (object $query) use (&$asked): void {
+            if (preg_match('/^(select|delete).* "(forum_moderation_log|forum_reports|forum_suspensions)" where .*"id" in \(\?/', (string) $query->sql) === 1) {
+                $asked[] = [strtok((string) $query->sql, ' '), str_contains((string) $query->sql, 'order by "id" asc'), $query->connection->transactionLevel()];
+            }
+        });
+        $around = DB::transactionLevel();
+        $this->aReport(created: '2026-12-01', resolved: '2026-12-02');
+        $this->aSuspension('2026-12-01', ends: '2026-12-02');
+        $this->moderation()->pin($this->moderator, $this->started('Viejo')->id());
+        DB::table('forum_moderation_log')->update(['created_at' => '2026-12-01 10:00:00']);
+
+        $this->prune();
+
+        $this->assertSame([['select', true, $around + 1], ['delete', false, $around + 1]], array_values(array_unique($asked, SORT_REGULAR)));
+        $this->assertCount(6, $asked);
+    }
+
     public function test_only_what_it_deleted_itself_is_counted(): void
     {
         $this->aLogEntry(['action' => 'discussion_pinned', 'created_at' => '2026-12-01 10:00:00']);

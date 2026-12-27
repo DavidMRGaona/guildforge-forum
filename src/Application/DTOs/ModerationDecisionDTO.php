@@ -20,6 +20,7 @@ final readonly class ModerationDecisionDTO
      * @param  bool  $isGivenBack  whether something is shown again
      * @param  bool  $isOwn  whether it is about what the person wrote; false for a discussion of somebody else they wrote in
      * @param  string|null  $aboutId  the account it is about, when it is somebody else's discussion
+     * @param  NoticeTitleDTO|null  $title  where the title was read, while the discussion exists
      */
     public function __construct(
         public string $key,
@@ -32,6 +33,7 @@ final readonly class ModerationDecisionDTO
         public string $path,
         public string $url,
         public bool $leadsToDiscussion,
+        public ?NoticeTitleDTO $title = null,
     ) {}
 
     /**

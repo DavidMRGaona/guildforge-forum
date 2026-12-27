@@ -11,6 +11,8 @@ use Modules\Forum\Application\Content\DocumentReferences;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
+use Modules\Forum\Application\Contracts\OwnNamesInterface;
+use Modules\Forum\Application\DTOs\NoticeTitleDTO;
 use Modules\Forum\Application\DTOs\PostNoticeDTO;
 use Modules\Forum\Application\DTOs\PostWriterDTO;
 use Modules\Forum\Application\DTOs\WriterNameDTO;
@@ -32,7 +34,8 @@ use Modules\Forum\Domain\ValueObjects\PostId;
  * visible and a discussion the person may read now. Every answer fails closed.
  *
  * Which of the accounts it names are erased is asked before anything that may name them is read
- * (forum#198). One erased later is still declared, and the core does not keep the notice.
+ * (forum#198). One erased later is still declared, and the core does not keep the notice. So is whoever names
+ * themselves: in the title of their discussion, or in what they write as a character (forum#202).
  *
  * A quotation is a copy: the names in it are plain text and stay when somebody is erased. So whoever
  * the quoted posts mention counts too, and when one of them is erased already, or it cannot be told
@@ -55,6 +58,8 @@ final readonly class PostNoticeContext
         private CharacterRepositoryInterface $characters,
         private CharacterWriterNames $writerNames,
         private PostRenderer $renderer,
+        private NoticeTitles $titles,
+        private OwnNamesInterface $names,
     ) {}
 
     /**
@@ -71,18 +76,18 @@ final readonly class PostNoticeContext
         $mentioned = $post instanceof Post ? DocumentReferences::of($post->body())->mentionedAccountIds : [];
         $quoted = $post instanceof Post ? $this->mentionedInQuotes($post) : [];
         $erased = $this->accounts->anonymizedAmong([...$mentioned, ...($quoted ?? []), ...($post?->authorId() === null ? [] : [$post->authorId()])]);
-        if ($erased !== []) {
-            // It may have been read before the erasure ended, with what was taken out of it
-            $post = $this->posts->find($postId);
-        }
+        $isAuthor = $this->names->of($post?->authorId());
+        // It may have been read before an erasure ended, with what was taken out of it
+        $post = $post instanceof Post ? $this->posts->find($postId) : null;
         $number = $post?->number()?->value;
         if (! $post instanceof Post || ! $post->isVisible() || $number === null) {
             return null;
         }
 
-        $discussion = $this->discussionOf($post);
+        $title = $this->titles->of($post->discussionId());
+        $discussion = $title?->discussion;
         $category = $discussion instanceof Discussion ? $this->categories->find($discussion->categoryId()) : null;
-        if (! $discussion instanceof Discussion || ! $category instanceof Category || ! $this->access->canRead($notifiable, $discussion)) {
+        if (! $title instanceof NoticeTitleDTO || ! $discussion instanceof Discussion || ! $category instanceof Category || ! $this->access->canRead($notifiable, $discussion)) {
             return null;
         }
 
@@ -98,21 +103,32 @@ final readonly class PostNoticeContext
         $withQuotes = $quoted !== null && array_intersect($quoted, $erased) === [];
         $text = $withQuotes ? ($this->renderer->textsNow([$post])[$postId->value] ?? '') : $this->renderer->textWithoutQuotes($post);
 
+        $name = match (true) {
+            $shared instanceof Character => $shared->name(),
+            $unnamed => $inCharacter->seenCharacter instanceof Character ? $inCharacter->name : null,
+            default => $authorId === null ? null : ($this->accounts->namesOf([$authorId])[$authorId] ?? null),
+        };
+        $excerpt = Str::limit(trim((string) preg_replace('/\s+/u', ' ', $text)), self::EXCERPT_LENGTH);
+        // Whoever is not shown as the author is only declared when what is shown names them. In the whole text:
+        // the excerpt may cut the name
+        $anonymous = $shared instanceof Character || $unnamed;
+
         return new PostNoticeDTO(
             post: $post,
             discussion: $discussion,
             category: $category,
             recipientId: $recipientId,
-            authorName: match (true) {
-                $shared instanceof Character => $shared->name(),
-                $unnamed => $inCharacter->seenCharacter instanceof Character ? $inCharacter->name : null,
-                default => $authorId === null ? null : ($this->accounts->namesOf([$authorId])[$authorId] ?? null),
-            },
-            excerpt: Str::limit(trim((string) preg_replace('/\s+/u', ' ', $text)), self::EXCERPT_LENGTH),
+            authorName: $name,
+            excerpt: $excerpt,
             path: $this->urls->discussion($discussion, $number),
             url: $this->urls->discussion($discussion, $number, absolute: true),
-            anonymousAuthor: $shared instanceof Character || $unnamed || in_array(strtolower((string) $authorId), $erased, true),
-            mentionedAccountIds: array_values(array_diff(array_unique([...$mentioned, ...($withQuotes ? $quoted : [])]), $erased)),
+            anonymousAuthor: $anonymous || in_array(strtolower((string) $authorId), $erased, true),
+            mentionedAccountIds: [
+                ...array_values(array_diff(array_unique([...$mentioned, ...($withQuotes ? $quoted : [])]), $erased)),
+                ...($anonymous && $authorId !== null && $isAuthor($text) ? [$authorId] : []),
+            ],
+            titleNamesAuthor: $title->namesAuthor,
+            namesItsAuthor: $anonymous && $isAuthor('', $name),
         );
     }
 

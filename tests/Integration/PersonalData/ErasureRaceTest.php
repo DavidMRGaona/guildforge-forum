@@ -10,6 +10,7 @@ use App\Application\Publications\Enums\PublicationState;
 use App\Application\Publications\Services\PublicationSourceRegistryInterface;
 use App\Domain\PersonalData\ValueObjects\PersonalDataSubject;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\QueryExecuted;
@@ -19,6 +20,7 @@ use Illuminate\Support\Str;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\Publications\SpaceRosterFollows;
 use Modules\Forum\Application\Services\CategoryAccessPolicy;
+use Modules\Forum\Application\Services\CategoryManager;
 use Modules\Forum\Application\Services\ForumModeration;
 use Modules\Forum\Application\Services\ForumWriter;
 use Modules\Forum\Domain\Enums\ReportResolution;
@@ -237,6 +239,72 @@ final class ErasureRaceTest extends ModuleTestCase
         foreach (['forum_discussion_follows', 'forum_discussion_reads'] as $table) {
             $this->assertSame([$this->writer], DB::table($table)->where('discussion_id', $new->id()->value)->pluck('user_id')->all());
         }
+    }
+
+    /**
+     * What goes with a discussion, a post or a category, or moves with it, has rows of the account that the
+     * erasure took away or changed before it wants the discussion (forum#202).
+     *
+     * @return iterable<string, array{string, array<string, mixed>, Closure(self, UserModel, DiscussionId): mixed}>
+     */
+    public static function whatGoesWithRowsOfTheAccount(): iterable
+    {
+        $merge = static function (self $test, UserModel $moderator, DiscussionId $id): mixed {
+            [$other] = $test->aDiscussion($test->app->make(CategoryRepositoryInterface::class)->findOrFail(CategoryId::fromString($test->category)), title: 'Otro tema');
+
+            return static fn (): mixed => $test->app->make(ForumModeration::class)->merge($moderator, $id, $other->id());
+        };
+        $delete = static fn (self $test, UserModel $moderator, DiscussionId $id): Closure => static function () use ($test, $moderator, $id): void {
+            $test->app->make(ForumModeration::class)->delete($moderator, $id, 'Spam');
+        };
+        $purge = static fn (self $test, UserModel $moderator, DiscussionId $id): Closure => static fn (): mixed => $test->app->make(ForumWriter::class)->purgeDeletedPost(PostId::fromString($test->post), CarbonImmutable::now());
+        $category = static function (self $test): mixed {
+            $to = $test->aCategoryFor(CategoryAudience::everyone(), 'destino');
+
+            return static function () use ($test, $to): void {
+                $test->app->make(CategoryManager::class)->delete(CategoryId::fromString($test->category), $to->id());
+            };
+        };
+
+        $follow = ['forum_discussion_follows', ['level' => 'following', 'updated_at' => '2026-11-10 11:00:00']];
+        $read = ['forum_discussion_reads', ['last_read_number' => 1, 'read_at' => '2026-11-10 11:00:00']];
+        yield 'merge, a follow' => [...$follow, $merge];
+        yield 'merge, a read' => [...$read, $merge];
+        yield 'merge, a post awaiting approval' => ['forum_posts', ['status' => 'pending', 'number' => null, 'published_at' => null], $merge];
+        yield 'delete, a follow' => [...$follow, $delete];
+        yield 'delete, a like' => ['forum_post_likes', ['created_at' => '2026-11-10 11:00:00'], $delete];
+        yield 'delete, a report' => ['forum_reports', ['reason' => 'spam', 'created_at' => '2026-11-10 11:00:00'], $delete];
+        yield 'delete, a post' => ['forum_posts', ['status' => 'visible', 'number' => 1], $delete];
+        yield 'purge' => ['forum_posts', ['status' => 'deleted', 'number' => 1, 'deleted_at' => '2026-11-10 11:00:00'], $purge];
+        yield 'delete the category, a follow' => ['forum_category_follows', ['origin' => 'person', 'created_at' => '2026-11-10 11:00:00'], $category];
+        yield 'delete the category, a character' => ['forum_characters', ['name' => 'Arwen', 'created_at' => '2026-11-10 11:00:00', 'updated_at' => '2026-11-10 11:00:00'], $category];
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @param  Closure(self, UserModel, DiscussionId): (Closure(): mixed)  $prepare
+     */
+    #[DataProvider('whatGoesWithRowsOfTheAccount')]
+    public function test_whoever_takes_rows_of_an_account_away_waits_for_it_before_anything_else(string $table, array $row, Closure $prepare): void
+    {
+        $second = $this->second();
+        $second->table('forum_posts')->where('id', $this->post)->update($table === 'forum_posts' ? $row : ['author_id' => $this->writer]);
+        if ($table !== 'forum_posts') {
+            $second->table($table)->insert([...match ($table) {
+                'forum_post_likes' => ['user_id' => $this->person, 'post_id' => $this->post],
+                'forum_reports' => ['id' => (string) Str::uuid(), 'reporter_id' => $this->person, 'post_id' => $this->post],
+                'forum_category_follows' => ['user_id' => $this->person, 'category_id' => $this->category],
+                'forum_characters' => ['id' => (string) Str::uuid(), 'owner_id' => $this->person, 'category_id' => $this->category],
+                default => ['user_id' => $this->person, 'discussion_id' => $this->discussion],
+            }, ...$row]);
+        }
+        $act = $prepare($this, $this->anAccount(CategoryAccessPolicy::MODERATE_FORUM), DiscussionId::fromString($this->discussion));
+        $this->beginErasure();
+
+        $this->assertWaits($act, for: 'users');
+
+        $second->commit();
+        $act();
     }
 
     /**

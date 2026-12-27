@@ -9,6 +9,7 @@ use App\Application\Services\UserServiceInterface;
 use App\Domain\Mail\Enums\MailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Modules\Forum\Application\Contracts\CharacterPortraitStorageInterface;
@@ -225,6 +226,64 @@ final class ErasureDetailsTest extends ModuleTestCase
         $this->assertSame(0, $this->told('%Ana Pérez%'));
         $this->assertSame(1, $this->told('Luis ha respondido en "La tumba"'));
         $this->assertSame(['Luis ha respondido en "La tumba"', 'Luis ha respondido en "Mesa de [dato retirado]"'], $this->lines());
+    }
+
+    /**
+     * Nothing tells the title apart by then: the discussion has another one, or is gone.
+     *
+     * @return iterable<string, array{Closure(ForumModeration, UserModel, Discussion, Discussion): mixed}>
+     */
+    public static function titlesLeftBehind(): iterable
+    {
+        yield 'renamed' => [static fn (ForumModeration $moderation, UserModel $moderator, Discussion $hers): mixed => $moderation->rename($moderator, $hers->id(), 'Mesa nueva')];
+        yield 'merged' => [static fn (ForumModeration $moderation, UserModel $moderator, Discussion $hers, Discussion $other): mixed => $moderation->merge($moderator, $hers->id(), $other->id())];
+        yield 'as it was' => [static fn (): mixed => null];
+    }
+
+    /**
+     * @param  Closure(ForumModeration, UserModel, Discussion, Discussion): mixed  $leave
+     */
+    #[DataProvider('titlesLeftBehind')]
+    public function test_a_title_that_named_her_goes_from_the_bell_whatever_became_of_it(Closure $leave): void
+    {
+        [$hers] = $this->aDiscussion($this->category, authorId: $this->ana->id, title: 'Mesa de Ana Pérez');
+        $this->follow($hers);
+        $moderation = $this->app->make(ForumModeration::class);
+        $hidden = $this->replyBy($this->luis, 'Spam', in: $hers);
+        // Luis is told why, and where
+        $moderation->hidePost($this->moderator, $hidden->id(), 'Es publicidad');
+        $shown = $this->replyBy($this->luis, 'Me apunto', in: $hers);
+        $this->app->make(ReportService::class)->report($this->follower, $shown->id(), ReportReason::Spam, null);
+        $this->assertSame(3, $this->told('%Mesa de Ana Pérez%'));
+        $leave($moderation, $this->moderator, $hers, $this->discussion);
+        $this->assertSame(3, $this->told('%Mesa de Ana Pérez%'));
+
+        $this->eraseAna();
+
+        $this->assertSame(0, $this->told('%Ana Pérez%'));
+    }
+
+    public function test_what_moderation_told_another_stays_when_the_title_does_not_name_her(): void
+    {
+        [$hers] = $this->aDiscussion($this->category, authorId: $this->ana->id, title: 'La mina');
+        $this->app->make(ForumModeration::class)->hidePost($this->moderator, $this->replyBy($this->luis, 'Spam', in: $hers)->id(), 'Es publicidad');
+
+        $this->eraseAna();
+
+        $this->assertSame(1, $this->told('%La mina%'));
+    }
+
+    public function test_the_name_her_character_had_goes_from_the_bell_once_it_has_another(): void
+    {
+        $namesake = $this->aCharacterOf($this->ana->id, 'Ana Pérez');
+        $this->replyBy($this->ana, 'Hola', $namesake->id());
+        $this->app->make(CharacterService::class)->update($this->ana, $namesake->id()->value, new CharacterInputDTO('Arwen', null, null));
+        $this->travel(5)->days();
+        $this->assertSame(1, $this->told('Ana Pérez %'));
+
+        $this->eraseAna();
+
+        $this->assertSame(0, $this->told('Ana Pérez %'));
     }
 
     public function test_the_line_of_the_digest_her_reply_had_is_written_again_without_her_name(): void

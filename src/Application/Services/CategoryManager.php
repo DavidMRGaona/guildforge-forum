@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Application\Services;
 
 use Illuminate\Support\Facades\DB;
+use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\ForumNoticesInterface;
 use Modules\Forum\Domain\Entities\Category;
 use Modules\Forum\Domain\Exceptions\CategoryNotFoundException;
@@ -26,6 +27,7 @@ final readonly class CategoryManager
         private DiscussionRepositoryInterface $discussions,
         private ForumWriter $writer,
         private ForumNoticesInterface $notices,
+        private AccountHoldsInterface $accounts,
     ) {}
 
     /**
@@ -74,6 +76,7 @@ final readonly class CategoryManager
     public function delete(CategoryId $id, ?CategoryId $moveDiscussionsTo): void
     {
         DB::transaction(function () use ($id, $moveDiscussionsTo): void {
+            $this->accounts->holdEverybodyOf($id);
             $category = $this->categories->findOrFail($id);
 
             if ($category->isSystem()) {

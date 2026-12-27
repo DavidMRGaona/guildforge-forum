@@ -8,6 +8,7 @@ use App\Application\Mail\Contracts\HasMailDigestLine;
 use App\Application\Mail\DTOs\MailDigestLineDTO;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SiteNotifications\DTOs\SiteNotificationGroupDTO;
+use Carbon\CarbonImmutable;
 use Modules\Forum\Application\Contracts\DiscussionReadsInterface;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\DTOs\PostNoticeDTO;
@@ -28,8 +29,15 @@ final class ReplyPostedNotification extends PostNotification implements HasMailD
     public function mailDigestLine(object $notifiable): ?MailDigestLineDTO
     {
         $notice = $this->notice($notifiable);
+        if (! $notice instanceof PostNoticeDTO) {
+            return null;
+        }
 
-        return $notice instanceof PostNoticeDTO ? new MailDigestLineDTO($this->title($notice), $notice->url, $notice->actorId(), namedPeople: $notice->namedInLine()) : null;
+        // Only asked for when the core is about to keep it for the digest: should the line be forgotten, it is
+        // known when it was left (ReopenDigestLinesJob)
+        app(FollowsInterface::class)->markDigestLine($notice->recipientId, $notice->discussion->id(), (int) $notice->post->number()?->value, CarbonImmutable::now());
+
+        return new MailDigestLineDTO($this->title($notice), $notice->url, $notice->actorId(), namedPeople: $notice->namedInLine());
     }
 
     protected function stillHolds(PostNoticeDTO $notice, string $channel): bool

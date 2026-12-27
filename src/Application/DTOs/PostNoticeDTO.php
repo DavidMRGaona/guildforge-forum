@@ -31,6 +31,8 @@ final readonly class PostNoticeDTO
     /**
      * @param  bool  $anonymousAuthor  whether authorName is nobody's account: a character's, or the generic one of an erased account
      * @param  list<string>  $mentionedAccountIds  whom the excerpt may name, erased accounts left out
+     * @param  bool  $titleNamesAuthor  whether the title of the discussion names whoever started it
+     * @param  bool  $namesItsAuthor  whether authorName is a character called as the account that wrote the post
      */
     public function __construct(
         public Post $post,
@@ -43,6 +45,8 @@ final readonly class PostNoticeDTO
         public string $url,
         public bool $anonymousAuthor = false,
         public array $mentionedAccountIds = [],
+        public bool $titleNamesAuthor = false,
+        public bool $namesItsAuthor = false,
     ) {}
 
     /**
@@ -57,8 +61,8 @@ final readonly class PostNoticeDTO
 
     /**
      * What a notice with the excerpt is found by when it has to be forgotten, besides its actor: its
-     * post, its discussion and everybody the post, or what it quotes, mentions, also past the end of the excerpt (forum#198). The name of a
-     * character is not declared: posts keep it too.
+     * post, its discussion and everybody the post, or what it quotes, mentions, also past the end of the excerpt
+     * (forum#198). The name of a character is not declared, since posts keep it too, unless it is its owner's own.
      *
      * @return list<PersonReference>
      */
@@ -68,7 +72,8 @@ final readonly class PostNoticeDTO
     }
 
     /**
-     * The same for a line of the digest, which has no excerpt: its post and the discussion whose title it says.
+     * The same for a line of the digest, which has no excerpt: its post, the discussion whose title it says and
+     * whoever that title, or the character that wrote the post, is called as.
      *
      * @return list<PersonReference>
      */
@@ -76,7 +81,8 @@ final readonly class PostNoticeDTO
     {
         return [
             PersonReference::of(self::EXCERPT, $this->post->id()->value),
-            PersonReference::of(self::TITLE, $this->discussion->id()->value),
+            ...(new NoticeTitleDTO($this->discussion, $this->titleNamesAuthor))->namedPeople(),
+            ...($this->namesItsAuthor ? [PersonReference::account($this->post->authorId())] : []),
         ];
     }
 }

@@ -8,7 +8,6 @@ use App\Application\Mail\Contracts\HasMailCategory;
 use App\Application\SiteNotifications\Contracts\HasSiteNotification;
 use App\Application\SiteNotifications\DTOs\SiteNotificationDTO;
 use App\Application\SiteNotifications\DTOs\SiteNotificationGroupDTO;
-use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Notifications\Support\EscapesMarkdown;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -18,13 +17,13 @@ use Illuminate\Notifications\Notification;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
-use Modules\Forum\Application\DTOs\PostNoticeDTO;
+use Modules\Forum\Application\DTOs\NoticeTitleDTO;
 use Modules\Forum\Application\Services\ForumBrowser;
 use Modules\Forum\Application\Services\ForumVisibility;
+use Modules\Forum\Application\Services\NoticeTitles;
 use Modules\Forum\Domain\Entities\Discussion;
 use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Entities\Report;
-use Modules\Forum\Domain\Repositories\DiscussionRepositoryInterface;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
 use Modules\Forum\Domain\Repositories\ReportRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\PostId;
@@ -109,7 +108,7 @@ final class PostReportedNotification extends Notification implements HasMailCate
             icon: 'flag',
             groupKey: 'forum.reports:'.$this->postId,
             groupedTitle: static fn (SiteNotificationGroupDTO $group): string => __('forum::messages.notices.reported.grouped', ['count' => max(2, $group->count), 'discussion' => $title]),
-            namedPeople: [PersonReference::of(PostNoticeDTO::TITLE, $discussion->id()->value)],
+            namedPeople: $context['title']->namedPeople(),
         );
     }
 
@@ -128,7 +127,7 @@ final class PostReportedNotification extends Notification implements HasMailCate
      * reached, the report is settled, the post or its discussion is gone, or the person does not
      * moderate it any more.
      *
-     * @return array{report: Report, discussion: Discussion, oldestOpenId: string, path: string, url: string}|null
+     * @return array{report: Report, title: NoticeTitleDTO, discussion: Discussion, oldestOpenId: string, path: string, url: string}|null
      */
     private function contextFor(object $notifiable): ?array
     {
@@ -147,8 +146,9 @@ final class PostReportedNotification extends Notification implements HasMailCate
         }
 
         $post = app(PostRepositoryInterface::class)->find($postId);
-        $discussion = $post instanceof Post ? app(DiscussionRepositoryInterface::class)->find($post->discussionId()) : null;
-        if (! $report instanceof Report || ! $discussion instanceof Discussion || ! app(ForumAccessInterface::class)->canModerate($notifiable, $discussion)) {
+        $title = $post instanceof Post ? app(NoticeTitles::class)->of($post->discussionId()) : null;
+        $discussion = $title?->discussion;
+        if (! $report instanceof Report || ! $title instanceof NoticeTitleDTO || ! $discussion instanceof Discussion || ! app(ForumAccessInterface::class)->canModerate($notifiable, $discussion)) {
             return null;
         }
 
@@ -157,6 +157,7 @@ final class PostReportedNotification extends Notification implements HasMailCate
 
         return [
             'report' => $report,
+            'title' => $title,
             'discussion' => $discussion,
             'oldestOpenId' => $open[0]->id()->value,
             'path' => $urls->discussion($discussion, $number),

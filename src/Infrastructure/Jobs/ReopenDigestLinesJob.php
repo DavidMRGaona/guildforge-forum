@@ -40,7 +40,9 @@ use Modules\Forum\Notifications\ReplyPostedNotification;
  * The same when the line went because of what it said, not of its post: that post has a new one.
  *
  * Only for who gets replies in the digest, and only while the line had not gone out yet: a mail that did
- * arrive, at once or in a digest, is not repeated. After the commit and in the queue, never holding the discussion.
+ * arrive, at once or in a digest, is not repeated. Nor is a line written again since: tried again, or with
+ * two of these jobs for one post, each line is told from the forgotten one by when it was left (forum#202).
+ * After the commit and in the queue, never holding the discussion.
  */
 final class ReopenDigestLinesJob implements ShouldQueue
 {
@@ -76,7 +78,8 @@ final class ReopenDigestLinesJob implements ShouldQueue
         $lastDigest = $this->lastDigest($digest, $timezone);
         $numbers = [];
         foreach ($posts->findMany(array_map(PostId::fromString(...), $this->postIds)) as $post) {
-            if ($post->number() instanceof PostNumber && $post->publishedAt() >= $lastDigest) {
+            // Its line was left after it was published, by the time the queue took: the claim says when
+            if ($post->number() instanceof PostNumber && $post->publishedAt() >= $lastDigest->modify('-1 day')) {
                 $numbers[$post->discussionId()->value][] = $post->number()->value;
             }
         }
@@ -87,7 +90,7 @@ final class ReopenDigestLinesJob implements ShouldQueue
                 continue;
             }
 
-            $claims = $follows->replyMailsFor($discussion->id(), $withdrawn);
+            $claims = $follows->digestLinesFor($discussion->id(), $withdrawn, $lastDigest, $this->withdrawnAt);
             $people = $claims === [] ? [] : UserModel::query()->whereKey(array_keys($claims))->get()
                 ->filter(fn (UserModel $user): bool => $this->getsDigest($user, $preferences))
                 ->all();
@@ -104,12 +107,11 @@ final class ReopenDigestLinesJob implements ShouldQueue
                 $unread = array_find($next, static fn (array $reply): bool => $reply['number'] > $after && isset($reply['told'][$id]));
 
                 // The claim let go of and the line stored together, or neither: tried again, the person is still found
-                DB::transaction(static function () use ($unread, $user, $id, $discussion, $claims, $follows, $accounts): void {
+                DB::transaction(function () use ($unread, $user, $id, $discussion, $claims, $follows, $accounts): void {
                     // Accounts before anything else, as every writer does. Erased meanwhile, the core would
                     // drop the line with the claim already spent
                     $accounts->hold([$unread['authorId'] ?? null]);
-                    $follows->releaseReplyMail($id, $discussion->id(), $claims[$id]);
-                    if ($unread !== null) {
+                    if ($follows->releaseDigestLine($id, $discussion->id(), $claims[$id], $this->withdrawnAt) && $unread !== null) {
                         // Only the mail, which the digest holds: the bell already said it
                         Notification::sendNow($user, new ReplyPostedNotification($unread['id']), ['mail']);
                     }

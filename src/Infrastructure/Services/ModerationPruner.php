@@ -10,6 +10,7 @@ use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Modules\Forum\Domain\Enums\ModerationAction;
 use Modules\Forum\Domain\Enums\PostStatus;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\ModerationLogModel;
@@ -123,7 +124,12 @@ final readonly class ModerationPruner
         do {
             // By id: PostgreSQL deletes have no limit. Asked again on deleting, since moderation goes on
             $ids = $past()->orderBy($oldest)->orderBy('id')->limit(self::BATCH)->pluck('id')->all();
-            $deleted += $ids === [] ? 0 : (int) $past()->whereKey($ids)->toBase()->delete();
+            $deleted += $ids === [] ? 0 : DB::transaction(static function () use ($past, $ids): int {
+                // In id order, as an erasure holds the same entries: neither has what the other waits for (forum#202)
+                $past()->whereKey($ids)->reorder('id')->lockForUpdate()->pluck('id');
+
+                return (int) $past()->whereKey($ids)->toBase()->delete();
+            });
         } while (count($ids) === self::BATCH);
 
         return $deleted;

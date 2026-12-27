@@ -85,15 +85,18 @@ final readonly class PostsEraser
         $ownTexts = $this->texts->prepare(PostModel::class, $changing, $ownText, $person);
         // Most quotations of the person name nobody. Whoever mentions or quotes them from now on waits for their
         // account (FreshBody), so what does not change by now never will, and nobody has to wait for it
-        $othersTexts = $this->written($this->texts->prepare(PostModel::class, $others['posts'], $othersText, $person));
-        $revisionTexts = $this->written($this->texts->prepare(PostRevisionModel::class, array_keys($others['revisions']), $othersText, $person));
-        $othersPosts = array_keys($othersTexts);
-        $othersRevisions = array_keys($revisionTexts);
+        $othersTexts = $this->texts->prepare(PostModel::class, $others['posts'], $othersText, $person);
+        $othersPosts = $this->changing($others['posts'], $othersTexts);
+        $revisionTexts = $this->texts->prepare(PostRevisionModel::class, array_keys($others['revisions']), $othersText, $person);
+        $othersRevisions = $this->changing(array_keys($others['revisions']), $revisionTexts);
 
         $changed = $this->discussionsOf($changing);
-        $this->hold([...$unopened, ...$titles, ...$hiddenTitles, ...$changed, ...$this->discussionsOf([...$othersPosts, ...array_values(array_intersect_key($others['revisions'], $revisionTexts))])]);
+        $this->hold([...$unopened, ...$titles, ...$hiddenTitles, ...$changed, ...$this->discussionsOf([...$othersPosts, ...array_values(array_intersect_key($others['revisions'], array_fill_keys($othersRevisions, true)))])]);
         // Shown again while they were waited for, readers see them: what they say stays
         $hidden = array_intersect_key($hidden, $this->hidden->discussions($person));
+        // Whoever takes the person out of their own post meanwhile does not wait for the account, and what the
+        // post said is kept as an earlier version. From here on it says nothing of theirs any more
+        $othersRevisions = [...$othersRevisions, ...$this->versionsSince($others['posts'], $others['revisions'])];
 
         [$images, $edited] = $this->dropRevisions($person);
         foreach ($unopened as $id) {
@@ -112,6 +115,7 @@ final readonly class PostsEraser
             }
             $images = [...$images, ...$this->empty($unseen)];
             $this->texts->write($seen, $ownTexts, $ownText, $person);
+            $ownTexts = array_diff_key($ownTexts, array_fill_keys($chunk, true));
         }
         // Its own count: a hidden discussion's posts were still counted in it
         foreach (array_filter($changed, static fn (string $id): bool => isset($hidden[strtolower($id)])) as $id) {
@@ -278,12 +282,32 @@ final readonly class PostsEraser
     }
 
     /**
+     * Those that will say something else, or were not looked at yet.
+     *
+     * @param  list<string>  $ids
      * @param  array<string, RewrittenText>  $texts
-     * @return array<string, RewrittenText>
+     * @return list<string>
      */
-    private function written(array $texts): array
+    private function changing(array $ids, array $texts): array
     {
-        return array_filter($texts, static fn (RewrittenText $text): bool => $text->isWritten());
+        return array_values(array_filter($ids, static fn (string $id): bool => ! isset($texts[$id]) || $texts[$id]->isWritten()));
+    }
+
+    /**
+     * Earlier versions of other people's posts that were not there when they were read.
+     *
+     * @param  list<string>  $postIds
+     * @param  array<string, string>  $known  by id
+     * @return list<string>
+     */
+    private function versionsSince(array $postIds, array $known): array
+    {
+        $versions = [];
+        foreach (array_chunk($postIds, self::CHUNK) as $chunk) {
+            $versions = [...$versions, ...PostRevisionModel::query()->whereIn('post_id', $chunk)->pluck('id')->all()];
+        }
+
+        return array_values(array_filter($this->ids($versions), static fn (string $id): bool => ! isset($known[$id])));
     }
 
     /**

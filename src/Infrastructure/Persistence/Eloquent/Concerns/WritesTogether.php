@@ -55,14 +55,17 @@ trait WritesTogether
             static::query()->toBase()->upsert($changed, ['id'], array_keys($columns));
         }
 
-        self::tellOnceCommitted($rows, static function (self $row): void {
+        foreach ($rows as $row) {
             if ($row->isDirty()) {
                 $row->syncChanges();
+            }
+        }
+        self::tellOnceCommitted($rows, static function (self $row): void {
+            if ($row->wasChanged()) {
                 $row->fireModelEvent('updated', false);
             }
             $row->fireModelEvent('saved', false);
-            $row->syncOriginal();
-        });
+        }, 'updated', 'saved');
     }
 
     /**
@@ -78,28 +81,75 @@ trait WritesTogether
         self::tellOnceCommitted($rows, static function (self $row): void {
             $row->exists = false;
             $row->fireModelEvent('deleted', false);
-        });
+        }, 'deleted');
+    }
+
+    /**
+     * Long columns whoever listens to this row does not read: thousands of rows wait for the commit at once,
+     * each with what it said and what it says.
+     *
+     * @return list<string>
+     */
+    protected function columnsNobodyIsTold(): array
+    {
+        return [];
     }
 
     /**
      * In one transaction, so what several rows say of the same thing is told once, as when they are saved
-     * in one. The rows are written by then: whatever fails is logged, and never reaches who wrote them.
+     * in one. The rows are written by then: one that fails is logged, and stops neither the rest nor who
+     * wrote them.
      *
      * @param  list<static>  $rows
      * @param  Closure(static): void  $tell
      */
-    private static function tellOnceCommitted(array $rows, Closure $tell): void
+    private static function tellOnceCommitted(array $rows, Closure $tell, string ...$events): void
     {
-        if ($rows === []) {
+        $listened = array_filter($events, static fn (string $event): bool => static::getEventDispatcher()?->hasListeners("eloquent.{$event}: ".static::class) ?? false);
+        if ($rows === [] || $listened === []) {
             return;
         }
 
+        foreach ($rows as $row) {
+            $row->withoutColumns($row->columnsNobodyIsTold());
+        }
         DB::afterCommit(static function () use ($rows, $tell): void {
+            $untold = 0;
+            $why = null;
             try {
-                DB::transaction(static fn () => array_walk($rows, static fn (self $row) => $tell($row)));
+                DB::transaction(static function () use ($rows, $tell, &$untold, &$why): void {
+                    foreach ($rows as $row) {
+                        try {
+                            $tell($row);
+                        } catch (Throwable $exception) {
+                            $untold++;
+                            $why ??= $exception::class;
+                        }
+                    }
+                });
             } catch (Throwable $exception) {
-                Log::warning('[Forum] Nobody could be told of some rows written together.', ['model' => static::class, 'rows' => count($rows), 'exception' => $exception::class]);
+                $untold = count($rows);
+                $why = $exception::class;
+            }
+            if ($untold > 0) {
+                Log::warning('[Forum] Nobody could be told of some rows written together.', ['model' => static::class, 'rows' => $untold, 'exception' => $why]);
             }
         });
+    }
+
+    /**
+     * That they changed is still told.
+     *
+     * @param  list<string>  $columns
+     */
+    private function withoutColumns(array $columns): void
+    {
+        foreach ($columns as $column) {
+            foreach (['attributes', 'original', 'changes', 'previous'] as $kept) {
+                if (array_key_exists($column, $this->{$kept})) {
+                    $this->{$kept}[$column] = null;
+                }
+            }
+        }
     }
 }

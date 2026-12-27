@@ -32,6 +32,11 @@ final readonly class RewrittenText
         return new self($this->readAs, $body, $plainText);
     }
 
+    public function size(): int
+    {
+        return strlen($this->body ?? '') + strlen($this->plainText ?? '');
+    }
+
     /** Whether it says something else than it did, or its names are other ones */
     public function isWritten(): bool
     {

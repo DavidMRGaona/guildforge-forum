@@ -48,7 +48,6 @@ use Inertia\Inertia;
 use Modules\Forum\Application\Content\Contracts\MarkTypeInterface;
 use Modules\Forum\Application\Content\Contracts\NodeTypeInterface;
 use Modules\Forum\Application\Content\DocumentSchema;
-use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\AccountHoldsInterface;
 use Modules\Forum\Application\Contracts\CharacterPortraitStorageInterface;
@@ -401,7 +400,7 @@ final class ForumServiceProvider extends ModuleServiceProvider
         // The media library learns at once which images a post started or stopped using
         $observer = new RefreshMediaUsagesObserver(
             PostImageMediaSource::TYPE,
-            static fn (Model $post): array => $post instanceof PostModel && self::touchesImages($post) ? [$post->id] : [],
+            static fn (Model $post): array => $post instanceof PostModel && $post->touchesImages() ? [$post->id] : [],
         );
         PostModel::saved($observer->saved(...));
         PostModel::deleted($observer->deleted(...));
@@ -798,21 +797,6 @@ final class ForumServiceProvider extends ModuleServiceProvider
         } catch (Throwable $exception) {
             Log::warning('[Forum] Could not refresh the media library after a character changed.', ['exception' => $exception::class]);
         }
-    }
-
-    /**
-     * Whether a saved or deleted post had or has images, so most posts queue no refresh.
-     */
-    private static function touchesImages(PostModel $post): bool
-    {
-        foreach ([$post->getOriginal('body'), $post->getAttribute('body')] as $body) {
-            $json = json_encode($body, JSON_UNESCAPED_SLASHES);
-            if (is_string($json) && (str_contains($json, ImageNode::FOLDER) || str_contains($json, ImageNode::EXTERNAL_FOLDER) || str_contains($json, '"embed"'))) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static function requesterKey(Request $request): string

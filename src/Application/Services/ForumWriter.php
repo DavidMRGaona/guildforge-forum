@@ -534,7 +534,7 @@ final readonly class ForumWriter
      * never gives out again; each old number leads to the post's new place. The new discussion
      * is started by whoever wrote the first post it holds, when that post was published, takes
      * the original's topics, its follows and its reads, and is announced to nobody: nothing in it
-     * is new. Locks both categories (in id order) and then the original.
+     * is new. Holds that person's account, locks both categories (in id order) and then the original.
      *
      * @param  list<int>  $numbers
      *
@@ -548,6 +548,8 @@ final readonly class ForumWriter
         for ($attempt = 1; ; $attempt++) {
             try {
                 return DB::transaction(function () use ($fromId, $numbers, $categoryId, $title, $at, $newId): PostsMovedDTO {
+                    // It becomes theirs, with a title that may name them: never while they are being erased (forum#202)
+                    $this->accounts->hold([($this->posts->withNumbers($fromId, $numbers)[0] ?? null)?->authorId()]);
                     $stored = $this->discussions->findOrFail($fromId);
                     $categories = $this->lockCategories([$stored->categoryId(), $categoryId]);
                     $from = $this->discussions->findForUpdate($fromId);

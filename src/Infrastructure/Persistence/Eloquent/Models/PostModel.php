@@ -10,6 +10,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Forum\Application\Content\Nodes\ImageNode;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Concerns\WritesTogether;
 
 /**
@@ -46,6 +47,27 @@ final class PostModel extends Model
      * @var list<string>
      */
     protected $fillable = ['id', 'discussion_id', 'number', 'author_id', 'status', 'body', 'plain_text', 'published_at', 'edited_at', 'deleted_at', 'content_purged_at', 'hidden_reason', 'character_id', 'character_removed', 'created_at'];
+
+    /**
+     * Whether it had or has images, so most posts queue no refresh of the media library.
+     */
+    public function touchesImages(): bool
+    {
+        return array_any([$this->getRawOriginal('body'), $this->getAttributes()['body'] ?? null], static function (mixed $body): bool {
+            // As it is stored, slashes may be escaped
+            $json = is_string($body) ? str_replace('\\/', '/', $body) : '';
+
+            return str_contains($json, ImageNode::FOLDER) || str_contains($json, ImageNode::EXTERNAL_FOLDER) || str_contains($json, '"embed"');
+        });
+    }
+
+    /**
+     * @return list<string>
+     */
+    protected function columnsNobodyIsTold(): array
+    {
+        return ['plain_text', ...$this->touchesImages() ? [] : ['body']];
+    }
 
     /**
      * @return BelongsTo<DiscussionModel, $this>

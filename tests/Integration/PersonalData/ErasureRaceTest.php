@@ -303,6 +303,9 @@ final class ErasureRaceTest extends ModuleTestCase
         yield 'merge, a follow' => [...$follow, $merge];
         yield 'merge, a read' => [...$read, $merge];
         yield 'merge, a post awaiting approval' => ['forum_posts', ['status' => 'pending', 'number' => null, 'published_at' => null], $merge];
+        // Whoever wrote the first of the posts that leave starts the new discussion, with a title that may name them
+        $split = static fn (self $test, UserModel $moderator, DiscussionId $id): Closure => static fn (): mixed => $test->app->make(ForumModeration::class)->split($moderator, $id, [2], 'Mesa de Ana Pérez', CategoryId::fromString($test->category));
+        yield 'split, the first post' => ['forum_posts', ['status' => 'visible', 'number' => 2], $split];
         yield 'delete, a follow' => [...$follow, $delete];
         yield 'delete, a like' => ['forum_post_likes', ['created_at' => '2026-11-10 11:00:00'], $delete];
         yield 'delete, a report' => ['forum_reports', ['reason' => 'spam', 'created_at' => '2026-11-10 11:00:00'], $delete];

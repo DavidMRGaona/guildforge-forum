@@ -20,13 +20,16 @@ final readonly class TextRewriter
 {
     private const int CHUNK = 500;
 
+    /** How much text is prepared at most: the rest is worked out as it is written, so memory has a limit */
+    private const int MAX_PREPARED = 24 * 1024 * 1024;
+
     public function __construct(
         private PostRenderer $renderer,
         private DiceRollRepositoryInterface $rolls,
     ) {}
 
     /**
-     * What the rows will say, with nothing held.
+     * What the rows will say, with nothing held. Not all of them when they are too much text to keep.
      *
      * @param  class-string<PostModel>|class-string<PostRevisionModel>  $model
      * @param  list<string>  $ids
@@ -36,8 +39,14 @@ final readonly class TextRewriter
     public function prepare(string $model, array $ids, Closure $document, ErasedPerson $person): array
     {
         $texts = [];
+        $size = 0;
         foreach (array_chunk($ids, self::CHUNK) as $chunk) {
-            $texts += $this->work(array_values($model::query()->whereKey($chunk)->get()->all()), $document, $person);
+            $more = $this->work(array_values($model::query()->whereKey($chunk)->get()->all()), $document, $person);
+            $texts += $more;
+            $size += array_sum(array_map(static fn (RewrittenText $text): int => $text->size(), $more));
+            if ($size >= self::MAX_PREPARED) {
+                break;
+            }
         }
 
         return $texts;

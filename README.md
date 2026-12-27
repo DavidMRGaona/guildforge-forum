@@ -444,8 +444,8 @@ El foro dice cuánto se escribió en un periodo con el contrato de totales del c
 
 | Clave | Nombre | Qué cuenta |
 |---|---|---|
-| `discussions` | Conversaciones nuevas | Los temas abiertos en el periodo, mientras tengan algún mensaje visible |
-| `posts` | Mensajes, incluido el que abre cada conversación | Los mensajes visibles escritos en el periodo. El que abre un tema es uno más, como en [Actividad](#actividad) |
+| `discussions` | Temas nuevos | Los temas abiertos en el periodo, mientras tengan algún mensaje visible |
+| `posts` | Mensajes, incluido el que abre cada tema | Los mensajes visibles escritos en el periodo. El que abre un tema es uno más, como en [Actividad](#actividad) |
 
 Del módulo solo salen esas dos cifras, con claves y nombres fijos (`forum::messages.period_totals`). Por eso cuentan todo lo que escribieron las personas, también lo que el contrato de actividad deja fuera, y **su suma no coincide con la de los logros**. No hay totales por categoría: dirían que existe una que no todo el mundo puede leer.
 

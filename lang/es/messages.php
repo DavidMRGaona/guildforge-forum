@@ -740,8 +740,8 @@ return [
     // The names of the forum's figures in a report, kept with them: never made from the data
     'period_totals' => [
         'label' => 'Foro',
-        'discussions' => 'Conversaciones nuevas',
-        'posts' => 'Mensajes, incluido el que abre cada conversación',
+        'discussions' => 'Temas nuevos',
+        'posts' => 'Mensajes, incluido el que abre cada tema',
     ],
     'search' => [
         'discussions' => [

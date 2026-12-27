@@ -76,8 +76,8 @@ final class ForumPeriodTotalsRulesTest extends ModuleTestCase
         $this->app->setLocale('es');
         $this->assertSame(['forum.activity', 'Foro'], [$this->source()->type(), $this->source()->label()]);
         $this->assertSame([
-            ['discussions', 'Conversaciones nuevas'],
-            ['posts', 'Mensajes, incluido el que abre cada conversación'],
+            ['discussions', 'Temas nuevos'],
+            ['posts', 'Mensajes, incluido el que abre cada tema'],
         ], $this->names());
 
         $this->app->setLocale('en');

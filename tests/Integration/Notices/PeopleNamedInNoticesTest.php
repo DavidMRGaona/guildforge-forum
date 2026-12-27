@@ -247,6 +247,17 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::account($this->id($this->author))], $told);
     }
 
+    public function test_the_excerpt_leaves_the_quotations_out_when_the_quoted_post_was_edited_since(): void
+    {
+        $quoted = $this->reply('Trae los dados', mentions: [$this->mentioned]);
+        $post = $this->reply('Vale', quoting: $quoted, words: 'Trae los dados @Luis');
+        $this->app->make(ForumWriter::class)->editPost($quoted->id(), self::aBody('Nada'), $this->id($this->author), CarbonImmutable::now()->addMinute());
+
+        $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
+
+        $this->assertSame('Vale', $told?->body);
+    }
+
     public function test_a_mention_past_the_end_of_the_excerpt_is_declared(): void
     {
         $post = $this->reply(str_repeat('dados ', 50), mentions: [$this->mentioned]);

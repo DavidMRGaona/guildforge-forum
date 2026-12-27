@@ -128,7 +128,8 @@ final readonly class PostNoticeContext
 
     /**
      * Whom the posts it quotes mention, and the ones those quote. Null when it cannot be told: one of
-     * them is gone or was emptied, or there are too many inside one another.
+     * them is gone, was emptied or was edited after it was quoted (the copy may name somebody it no longer
+     * mentions), or there are too many inside one another.
      *
      * @return list<string>|null
      */
@@ -137,6 +138,7 @@ final readonly class PostNoticeContext
         $mentioned = [];
         $seen = [];
         $pending = DocumentReferences::of($post->body())->quotedPostIds;
+        $quotedAt = $post->createdAt();
         for ($depth = 0; $pending !== []; $depth++) {
             $quoted = $depth < self::QUOTED_DEPTH ? $this->posts->findMany(array_map(PostId::fromString(...), $pending)) : [];
             if (count($quoted) !== count($pending)) {
@@ -146,13 +148,15 @@ final readonly class PostNoticeContext
             $seen = [...$seen, ...$pending];
             $inside = [];
             foreach ($quoted as $source) {
-                if ($source->contentPurgedAt() instanceof DateTimeInterface) {
+                if ($source->contentPurgedAt() instanceof DateTimeInterface || $source->editedAt() >= $quotedAt) {
                     return null;
                 }
                 $references = DocumentReferences::of($source->body());
                 $mentioned = [...$mentioned, ...$references->mentionedAccountIds];
                 $inside = [...$inside, ...$references->quotedPostIds];
             }
+            // The earliest of them: what they quote was copied then, or later
+            $quotedAt = min(array_map(static fn (Post $source): DateTimeInterface => $source->createdAt(), $quoted));
             $pending = array_values(array_diff(array_unique($inside), $seen));
         }
 

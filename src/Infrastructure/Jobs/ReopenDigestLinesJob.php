@@ -10,7 +10,6 @@ use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Mail\Enums\MailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
-use Closure;
 use DateTimeImmutable;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -100,37 +99,21 @@ final class ReopenDigestLinesJob implements ShouldQueue
             foreach ($people as $user) {
                 $id = $this->idOf($user);
                 $after = max($claims[$id], $reads->readThrough($id, $discussion->id(), $discussion->categoryId()));
-                $unread = array_filter($next, static fn (array $reply): bool => $reply['number'] > $after && isset($reply['told'][$id]));
-                $release = static fn () => $follows->releaseReplyMail($id, $discussion->id(), $claims[$id]);
+                $unread = array_find($next, static fn (array $reply): bool => $reply['number'] > $after && isset($reply['told'][$id]));
 
-                if (! array_any($unread, fn (array $reply): bool => $this->give($reply, $user, $release, $accounts))) {
-                    $release();
-                }
+                // The claim let go of and the line stored together, or neither: tried again, the person is still found
+                DB::transaction(static function () use ($unread, $user, $id, $discussion, $claims, $follows, $accounts): void {
+                    // Accounts before anything else, as every writer does. Erased meanwhile, the core would
+                    // drop the line with the claim already spent
+                    $accounts->hold([$unread['authorId'] ?? null]);
+                    $follows->releaseReplyMail($id, $discussion->id(), $claims[$id]);
+                    if ($unread !== null) {
+                        // Only the mail, which the digest holds: the bell already said it
+                        Notification::sendNow($user, new ReplyPostedNotification($unread['id']), ['mail']);
+                    }
+                });
             }
         }
-    }
-
-    /**
-     * The claim let go of and the line stored together, or neither: tried again, the person is still found.
-     *
-     * @param  array{id: string, authorId: string|null, number: int, told: array<string, PostNoticeKind>}  $reply
-     * @param  Closure(): void  $release
-     * @return bool false for a reply of an erased account, whose line the core would not keep
-     */
-    private function give(array $reply, UserModel $user, Closure $release, AccountHoldsInterface $accounts): bool
-    {
-        return DB::transaction(static function () use ($reply, $user, $release, $accounts): bool {
-            // Accounts before anything else, as every writer does
-            if ($accounts->hold([$reply['authorId']]) !== []) {
-                return false;
-            }
-
-            $release();
-            // Only the mail, which the digest holds: the bell already said it
-            Notification::sendNow($user, new ReplyPostedNotification($reply['id']), ['mail']);
-
-            return true;
-        });
     }
 
     /**

@@ -40,7 +40,8 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  * - The plain text of whoever mentions them is written again. The core renames the account after
  *   this, so the anonymous name is given here instead of read from the account.
  * - The notices that show an excerpt of a post that changes go: they hold what it said before, and one
- *   of a post written as a character may name no account the core could find it by (forum#197).
+ *   of a post written as a character may name no account the core could find it by (forum#197). Those of
+ *   the posts that only mention the person declare them, so the core forgets them (forum#198).
  *
  * The posts that stay as they are are only read, however many. The discussions of the ones that
  * change are held in id order, as whoever writes in them does, and never their categories: nothing
@@ -369,7 +370,7 @@ final readonly class PostsEraser
 
     /**
      * @param  array<string, true>  $own
-     * @return bool whether it says something else now. Going over an erased account again changes nothing
+     * @return bool whether something was taken out of its quotes. A notice that only mentions the person declares them, and the core finds it
      */
     private function rewriteOthers(PostModel|PostRevisionModel|null $row, ErasedPerson $person, array $own): bool
     {
@@ -379,15 +380,18 @@ final readonly class PostsEraser
 
         $document = $person->isKnown() ? $this->names->redactQuotesOf($row->body, $person, $own) : $row->body;
         $mentions = in_array($person->userId, DocumentReferences::of(new PostBody($row->body, ''))->mentionedAccountIds, true);
+        $redacted = $document !== $row->body;
+        if ($mentions || $redacted) {
+            $this->store($row, $document, $person);
+        }
 
-        return ($mentions || $document !== $row->body) && $this->store($row, $document, $person);
+        return $redacted;
     }
 
     /**
      * @param  array<array-key, mixed>  $document
-     * @return bool whether anything changed
      */
-    private function store(PostModel|PostRevisionModel $row, array $document, ErasedPerson $person): bool
+    private function store(PostModel|PostRevisionModel $row, array $document, ErasedPerson $person): void
     {
         /** @var array<string, mixed> $document */
         $rolls = $this->rolls->ofPost(PostId::fromString($row instanceof PostModel ? $row->id : $row->post_id));
@@ -400,8 +404,6 @@ final readonly class PostsEraser
         // Not an edit: nothing in the post says it changed. Saved through the model, so the search is told
         $row->timestamps = false;
         $row->save();
-
-        return $row->wasChanged();
     }
 
     /**

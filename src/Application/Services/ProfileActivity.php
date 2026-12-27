@@ -7,9 +7,9 @@ namespace Modules\Forum\Application\Services;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 use Modules\Forum\Application\Content\Nodes\MentionNode;
-use Modules\Forum\Application\Content\Nodes\PostQuoteNode;
 use Modules\Forum\Application\Content\Rendering\DocumentRenderer;
 use Modules\Forum\Application\Content\Rendering\RenderContext;
+use Modules\Forum\Application\Content\WithoutQuotes;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\DTOs\ProfilePostDTO;
 use Modules\Forum\Application\Queries\ProfileActivityCriteria;
@@ -60,7 +60,7 @@ final class ProfileActivity
 
         [$criteria, $categories] = $scope;
         $rows = $this->query->latestPosts($criteria, $limit);
-        $documents = array_map(static fn (ProfilePostRowDTO $row): array => self::withoutQuotes($row->document), $rows);
+        $documents = array_map(static fn (ProfilePostRowDTO $row): array => WithoutQuotes::of($row->document), $rows);
         $context = new RenderContext(accountNames: $this->mentionNames($documents));
 
         $posts = [];
@@ -210,27 +210,5 @@ final class ProfileActivity
         $text = trim((string) preg_replace('/\s+/u', ' ', $this->renderer->toText($document, $context)));
 
         return Str::limit($text, self::EXCERPT_LENGTH, '…');
-    }
-
-    /**
-     * The document without the messages it quotes: the excerpt is what the person wrote, never
-     * someone else's words.
-     *
-     * @param  array<array-key, mixed>  $node
-     * @return array<array-key, mixed>
-     */
-    private static function withoutQuotes(array $node): array
-    {
-        if (! is_array($node['content'] ?? null)) {
-            return $node;
-        }
-
-        $quote = (new PostQuoteNode)->name();
-        $node['content'] = array_values(array_map(
-            self::withoutQuotes(...),
-            array_filter($node['content'], static fn (mixed $child): bool => is_array($child) && ($child['type'] ?? null) !== $quote),
-        ));
-
-        return $node;
     }
 }

@@ -534,7 +534,8 @@ final readonly class ForumWriter
      * never gives out again; each old number leads to the post's new place. The new discussion
      * is started by whoever wrote the first post it holds, when that post was published, takes
      * the original's topics, its follows and its reads, and is announced to nobody: nothing in it
-     * is new. Locks both categories (in id order) and then the original.
+     * is new. Locks both categories (in id order) and then the original. Whoever
+     * asks for it holds the account of that person first (ForumModeration::split()).
      *
      * @param  list<int>  $numbers
      *

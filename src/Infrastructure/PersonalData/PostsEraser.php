@@ -13,11 +13,9 @@ use Modules\Forum\Application\Content\Nodes\EmbedNode;
 use Modules\Forum\Application\Content\Rendering\DocumentRenderer;
 use Modules\Forum\Application\Contracts\ForumCountersInterface;
 use Modules\Forum\Application\Contracts\ForumNoticesInterface;
-use Modules\Forum\Application\Services\PostRenderer;
 use Modules\Forum\Application\Services\PostUploads;
 use Modules\Forum\Domain\Enums\PostReferenceKind;
 use Modules\Forum\Domain\Enums\PostStatus;
-use Modules\Forum\Domain\Repositories\DiceRollRepositoryInterface;
 use Modules\Forum\Domain\ValueObjects\DiscussionId;
 use Modules\Forum\Domain\ValueObjects\DiscussionTitle;
 use Modules\Forum\Domain\ValueObjects\PostBody;
@@ -48,7 +46,9 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  *
  * The posts that stay as they are are only read, however many. The discussions of the ones that
  * change are held in id order, as whoever writes in them does, and never their categories: nothing
- * here changes what a category counts, which is only what readers see.
+ * here changes what a category counts, which is only what readers see. Whoever opens the dialog to
+ * delete their account runs all of this too, so the discussions are held as little as possible: how
+ * each text will read is worked out before, and then written in blocks (TextRewriter).
  */
 final readonly class PostsEraser
 {
@@ -59,9 +59,8 @@ final readonly class PostsEraser
 
     public function __construct(
         private NamesInDocuments $names,
-        private PostRenderer $renderer,
+        private TextRewriter $texts,
         private DocumentRenderer $documents,
-        private DiceRollRepositoryInterface $rolls,
         private ForumNoticesInterface $notices,
         private PostUploads $uploads,
         private HiddenByModeration $hidden,
@@ -79,40 +78,56 @@ final readonly class PostsEraser
         $titles = array_values(array_diff($this->titlesNaming($person), $hiddenTitles));
         $others = $this->othersNaming($person, $own);
 
+        // What takes time is done before anybody has to wait: how each text will read
+        // (also of what nobody sees now, since moderation may show it again while its discussion is waited for)
+        $ownText = fn (PostModel|PostRevisionModel $post): array => $this->names->redact($post->body, $person);
+        $othersText = fn (PostModel|PostRevisionModel $row): ?array => $this->withoutPerson($row, $person, $own);
+        $ownTexts = $this->texts->prepare(PostModel::class, $changing, $ownText, $person);
+        // Most quotations of the person name nobody. Whoever mentions or quotes them from now on waits for their
+        // account (FreshBody), so what does not change by now never will, and nobody has to wait for it
+        $othersTexts = $this->texts->prepare(PostModel::class, $others['posts'], $othersText, $person);
+        $othersPosts = $this->changing($others['posts'], $othersTexts);
+        $revisionTexts = $this->texts->prepare(PostRevisionModel::class, array_keys($others['revisions']), $othersText, $person);
+        $othersRevisions = $this->changing(array_keys($others['revisions']), $revisionTexts);
+
         $changed = $this->discussionsOf($changing);
-        $this->hold([...$unopened, ...$titles, ...$hiddenTitles, ...$changed, ...$this->discussionsOf([...$others['posts'], ...$others['revised']])]);
+        $this->hold([...$unopened, ...$titles, ...$hiddenTitles, ...$changed, ...$this->discussionsOf([...$othersPosts, ...array_values(array_intersect_key($others['revisions'], array_fill_keys($othersRevisions, true)))])]);
         // Shown again while they were waited for, readers see them: what they say stays
         $hidden = array_intersect_key($hidden, $this->hidden->discussions($person));
+        // Whoever takes the person out of their own post meanwhile does not wait for the account, and what the
+        // post said is kept as an earlier version. From here on it says nothing of theirs any more
+        $othersRevisions = [...$othersRevisions, ...$this->versionsSince($others['posts'], $others['revisions'])];
 
         [$images, $edited] = $this->dropRevisions($person);
         foreach ($unopened as $id) {
             $images = [...$images, ...$this->dropDiscussion($id)];
         }
-        foreach ($changing as $id) {
-            $images = [...$images, ...$this->settle($id, $person, $hidden, $later, $arrived)];
+        sort($changing, SORT_STRING);
+        foreach (array_chunk($changing, self::CHUNK) as $chunk) {
+            $unseen = [];
+            $seen = [];
+            foreach (PostModel::heldTogether($chunk) as $post) {
+                if ($this->isOutOfSight($post, $hidden, $later, $arrived)) {
+                    $unseen[] = $post;
+                } else {
+                    $seen[] = $post;
+                }
+            }
+            $images = [...$images, ...$this->empty($unseen)];
+            $this->texts->write($seen, $ownTexts, $ownText, $person);
+            $ownTexts = array_diff_key($ownTexts, array_fill_keys($chunk, true));
         }
         // Its own count: a hidden discussion's posts were still counted in it
         foreach (array_filter($changed, static fn (string $id): bool => isset($hidden[strtolower($id)])) as $id) {
             $this->counters->refreshDiscussion(DiscussionId::fromString($id));
         }
-        foreach ($titles as $id) {
-            $this->retitle($id, static fn (string $title): string => $person->redact($title));
-        }
-        foreach ($hiddenTitles as $id) {
-            $this->retitle($id, static fn (string $title): string => isset($hidden[strtolower($id)]) ? self::removedTitle() : $person->redact($title));
-        }
-        $rewritten = [];
-        foreach ($others['posts'] as $id) {
-            if ($this->rewriteOthers(PostModel::query()->find($id), $person, $own)) {
-                $rewritten[] = $id;
-            }
-        }
-        foreach ($others['revisions'] as $id) {
-            $revision = PostRevisionModel::query()->find($id);
-            if ($revision instanceof PostRevisionModel && $this->rewriteOthers($revision, $person, $own)) {
-                $rewritten[] = $revision->post_id;
-            }
-        }
+        $removed = array_intersect_key(array_fill_keys(array_map(strtolower(...), $hiddenTitles), true), $hidden);
+        $this->retitle([...$titles, ...$hiddenTitles], static fn (DiscussionModel $discussion): string => isset($removed[strtolower($discussion->id)]) ? self::removedTitle() : $person->redact($discussion->title));
+        // A notice that only mentions the person declares them, and the core finds it: these say what was quoted
+        $rewritten = [
+            ...$this->texts->rewrite(PostModel::class, $othersPosts, $othersTexts, $othersText, $person),
+            ...$this->texts->rewrite(PostRevisionModel::class, $othersRevisions, $revisionTexts, $othersText, $person),
+        ];
         $this->unnameRolls($person);
         $this->unnameCards($person, $cards);
         $retitled = [...$titles, ...$hiddenTitles];
@@ -234,7 +249,7 @@ final readonly class PostsEraser
      * Other people's posts, and earlier versions of theirs, that mention the person or quote them.
      *
      * @param  array<string, true>  $own
-     * @return array{posts: list<string>, revisions: list<string>, revised: list<string>}
+     * @return array{posts: list<string>, revisions: array<string, string>} the revisions with the post of each
      */
     private function othersNaming(ErasedPerson $person, array $own): array
     {
@@ -260,7 +275,39 @@ final readonly class PostsEraser
             ->pluck('post_id', 'id');
         $revisions = $revisions->reject(static fn (mixed $postId): bool => is_string($postId) && isset($own[strtolower($postId)]));
 
-        return ['posts' => $this->ids($posts), 'revisions' => $this->ids($revisions->keys()->all()), 'revised' => $this->ids($revisions->values()->all())];
+        /** @var array<string, string> $postOf */
+        $postOf = $revisions->filter(static fn (mixed $postId): bool => is_string($postId))->all();
+
+        return ['posts' => $this->ids($posts), 'revisions' => $postOf];
+    }
+
+    /**
+     * Those that will say something else, or were not looked at yet.
+     *
+     * @param  list<string>  $ids
+     * @param  array<string, RewrittenText>  $texts
+     * @return list<string>
+     */
+    private function changing(array $ids, array $texts): array
+    {
+        return array_values(array_filter($ids, static fn (string $id): bool => ! isset($texts[$id]) || $texts[$id]->isWritten()));
+    }
+
+    /**
+     * Earlier versions of other people's posts that were not there when they were read.
+     *
+     * @param  list<string>  $postIds
+     * @param  array<string, string>  $known  by id
+     * @return list<string>
+     */
+    private function versionsSince(array $postIds, array $known): array
+    {
+        $versions = [];
+        foreach (array_chunk($postIds, self::CHUNK) as $chunk) {
+            $versions = [...$versions, ...PostRevisionModel::query()->whereIn('post_id', $chunk)->pluck('id')->all()];
+        }
+
+        return array_values(array_filter($this->ids($versions), static fn (string $id): bool => ! isset($known[$id])));
     }
 
     /**
@@ -355,99 +402,77 @@ final readonly class PostsEraser
     }
 
     /**
-     * One of the person's posts, as it is now that its discussion is held.
+     * Posts of the person that readers do not see: the ones awaiting approval go, and the rest keep their place.
      *
-     * @param  array<string, true>  $hidden
-     * @param  array<string, true>  $later
-     * @param  array<string, true>  $arrived
-     * @return list<string> the images it no longer shows
+     * @param  list<PostModel>  $posts
+     * @return list<string> the images they no longer show
      */
-    private function settle(string $id, ErasedPerson $person, array $hidden, array $later, array $arrived): array
+    private function empty(array $posts): array
     {
-        $post = PostModel::query()->find($id);
-        if (! $post instanceof PostModel) {
-            return [];
+        $images = [];
+        $pending = [];
+        $numbered = [];
+        foreach ($posts as $post) {
+            $images = [...$images, ...$this->uploads->in($post->body)];
+            if ($post->status === PostStatus::Pending->value) {
+                $pending[] = $post;
+            } else {
+                $numbered[] = $post;
+            }
         }
 
-        if (! $this->isOutOfSight($post, $hidden, $later, $arrived)) {
-            $this->store($post, $this->names->redact($post->body, $person), $person);
-
-            return [];
-        }
-
-        $images = $this->uploads->in($post->body);
-        if ($post->status === PostStatus::Pending->value) {
-            $post->delete();
-
-            return $images;
-        }
+        // Through the models, so the site search and the activity contract are told
+        PostModel::deleteTogether($pending);
 
         $now = CarbonImmutable::now();
         $empty = PostBody::empty();
-        DiceRollModel::query()->where('post_id', $post->id)->delete();
-        DB::table('forum_post_references')->where('source_post_id', $post->id)->delete();
-        $post->forceFill([
-            'status' => PostStatus::Deleted->value,
-            'body' => $empty->document,
-            'plain_text' => $empty->plainText,
-            'hidden_reason' => null,
-            'deleted_at' => $post->deleted_at ?? $now,
-            'content_purged_at' => $now,
-        ])->save();
+        $ids = array_map(static fn (PostModel $post): string => $post->id, $numbered);
+        DiceRollModel::query()->whereIn('post_id', $ids)->delete();
+        DB::table('forum_post_references')->whereIn('source_post_id', $ids)->delete();
+        foreach ($numbered as $post) {
+            $post->forceFill([
+                'status' => PostStatus::Deleted->value,
+                'body' => $empty->document,
+                'plain_text' => $empty->plainText,
+                'hidden_reason' => null,
+                'deleted_at' => $post->deleted_at ?? $now,
+                'content_purged_at' => $now,
+            ]);
+        }
+        PostModel::saveTogether($numbered);
 
         return $images;
     }
 
     /**
-     * @param  Closure(string): string  $title  the new title from the one it has now
+     * @param  list<string>  $ids
+     * @param  Closure(DiscussionModel): string  $title  the new title from the one it has now
      */
-    private function retitle(string $id, Closure $title): void
+    private function retitle(array $ids, Closure $title): void
     {
-        $discussion = DiscussionModel::query()->find($id);
-        if (! $discussion instanceof DiscussionModel) {
-            return;
+        foreach (array_chunk($ids, self::CHUNK) as $chunk) {
+            $discussions = array_values(DiscussionModel::query()->whereKey($chunk)->get()->all());
+            foreach ($discussions as $discussion) {
+                $discussion->timestamps = false;
+                $discussion->title = mb_substr($title($discussion), 0, DiscussionTitle::MAX_LENGTH);
+            }
+            DiscussionModel::saveTogether($discussions);
         }
-
-        $discussion->timestamps = false;
-        $discussion->update(['title' => mb_substr($title($discussion->title), 0, DiscussionTitle::MAX_LENGTH)]);
     }
 
     /**
+     * What somebody else's post, or an earlier version of one, holds without the person: null when it neither
+     * mentions them nor quotes what named them.
+     *
      * @param  array<string, true>  $own
-     * @return bool whether something was taken out of its quotes. A notice that only mentions the person declares them, and the core finds it
+     * @return array<array-key, mixed>|null
      */
-    private function rewriteOthers(PostModel|PostRevisionModel|null $row, ErasedPerson $person, array $own): bool
+    private function withoutPerson(PostModel|PostRevisionModel $row, ErasedPerson $person, array $own): ?array
     {
-        if ($row === null) {
-            return false;
-        }
-
         $document = $person->isKnown() ? $this->names->redactQuotesOf($row->body, $person, $own) : $row->body;
         $mentions = in_array($person->userId, DocumentReferences::of(new PostBody($row->body, ''))->mentionedAccountIds, true);
-        $redacted = $document !== $row->body;
-        if ($mentions || $redacted) {
-            $this->store($row, $document, $person);
-        }
 
-        return $redacted;
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $document
-     */
-    private function store(PostModel|PostRevisionModel $row, array $document, ErasedPerson $person): void
-    {
-        /** @var array<string, mixed> $document */
-        $rolls = $this->rolls->ofPost(PostId::fromString($row instanceof PostModel ? $row->id : $row->post_id));
-        $row->body = $document;
-        $row->plain_text = mb_substr(
-            $this->renderer->plainText($document, $rolls, [$person->userId => $person->anonymousName]),
-            0,
-            PostBody::MAX_PLAIN_TEXT_LENGTH,
-        );
-        // Not an edit: nothing in the post says it changed. Saved through the model, so the search is told
-        $row->timestamps = false;
-        $row->save();
+        return $mentions || $document !== $row->body ? $document : null;
     }
 
     /**

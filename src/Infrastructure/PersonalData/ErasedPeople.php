@@ -19,7 +19,14 @@ final readonly class ErasedPeople
 
     public function find(string $userId): ErasedPerson
     {
-        $user = UserModel::query()->withTrashed()->find($userId);
+        return $this->describe($userId, UserModel::query()->withTrashed()->find($userId));
+    }
+
+    /**
+     * The same for an account already read.
+     */
+    public function describe(string $userId, ?UserModel $user): ErasedPerson
+    {
         $name = $this->settings->get('anonymized_user_name', 'Anónimo');
         $anonymous = is_string($name) && trim($name) !== '' ? $name : 'Anónimo';
 

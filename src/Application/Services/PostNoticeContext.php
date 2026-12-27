@@ -12,7 +12,6 @@ use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
 use Modules\Forum\Application\Contracts\OwnNamesInterface;
-use Modules\Forum\Application\DTOs\NoticeTitleDTO;
 use Modules\Forum\Application\DTOs\PostNoticeDTO;
 use Modules\Forum\Application\DTOs\PostWriterDTO;
 use Modules\Forum\Application\DTOs\WriterNameDTO;
@@ -33,13 +32,15 @@ use Modules\Forum\Domain\ValueObjects\PostId;
  * that can be reached (neither deactivated, anonymized nor the system account), a post still
  * visible and a discussion the person may read now. Every answer fails closed.
  *
- * Which of the accounts it names are erased is asked before anything that may name them is read
- * (forum#198). One erased later is still declared, and the core does not keep the notice. So is whoever names
- * themselves: in the title of their discussion, or in what they write as a character (forum#202).
+ * Which of the accounts it names are erased is asked once their words are read, and those words are read
+ * again when any is (forum#198). One erased later is still declared, and the core does not keep the notice. So
+ * is whoever names themselves: in the title of their discussion, in what they write as a character or in what
+ * somebody quotes of them (forum#202).
  *
  * A quotation is a copy: the names in it are plain text and stay when somebody is erased. So whoever
- * the quoted posts mention counts too, and when one of them is erased already, or it cannot be told
- * whom a quoted post mentioned, the excerpt goes without the quotations.
+ * the quoted posts mention counts too, and when one of them is erased already, or whoever wrote what is
+ * quoted inside a quotation, or it cannot be told whom a quoted post mentioned, the excerpt goes without
+ * the quotations.
  */
 final readonly class PostNoticeContext
 {
@@ -58,7 +59,6 @@ final readonly class PostNoticeContext
         private CharacterRepositoryInterface $characters,
         private CharacterWriterNames $writerNames,
         private PostRenderer $renderer,
-        private NoticeTitles $titles,
         private OwnNamesInterface $names,
     ) {}
 
@@ -73,21 +73,23 @@ final readonly class PostNoticeContext
         }
 
         $post = $this->posts->find($postId);
+        $discussion = $post instanceof Post ? $this->discussionOf($post) : null;
         $mentioned = $post instanceof Post ? DocumentReferences::of($post->body())->mentionedAccountIds : [];
-        $quoted = $post instanceof Post ? $this->mentionedInQuotes($post) : [];
-        $erased = $this->accounts->anonymizedAmong([...$mentioned, ...($quoted ?? []), ...($post?->authorId() === null ? [] : [$post->authorId()])]);
-        $isAuthor = $this->names->of($post?->authorId());
-        // It may have been read before an erasure ended, with what was taken out of it
-        $post = $post instanceof Post ? $this->posts->find($postId) : null;
+        ['mentioned' => $quoted, 'authors' => $quotedAuthors, 'inside' => $quotedInside] = $post instanceof Post ? $this->peopleInQuotes($post) : ['mentioned' => [], 'authors' => [], 'inside' => []];
+        $names = $this->names->among([...$mentioned, ...($quoted ?? []), ...$quotedAuthors, $post?->authorId(), $discussion?->authorId()]);
+        $erased = $names->erased;
+        if ($erased !== []) {
+            // They may have been read before the erasure ended, with what was taken out of them
+            $post = $this->posts->find($postId);
+            $discussion = $post instanceof Post ? $this->discussionOf($post) : null;
+        }
         $number = $post?->number()?->value;
         if (! $post instanceof Post || ! $post->isVisible() || $number === null) {
             return null;
         }
 
-        $title = $this->titles->of($post->discussionId());
-        $discussion = $title?->discussion;
         $category = $discussion instanceof Discussion ? $this->categories->find($discussion->categoryId()) : null;
-        if (! $title instanceof NoticeTitleDTO || ! $discussion instanceof Discussion || ! $category instanceof Category || ! $this->access->canRead($notifiable, $discussion)) {
+        if (! $discussion instanceof Discussion || ! $category instanceof Category || ! $this->access->canRead($notifiable, $discussion)) {
             return null;
         }
 
@@ -100,7 +102,7 @@ final readonly class PostNoticeContext
         $inCharacter = $shared instanceof Character ? null : ($this->writerNames->namesFor([new PostWriterDTO($authorId, $post->characterId()?->value, $post->spokeAsRemovedCharacter())], $notifiable)[0] ?? null);
         $unnamed = $inCharacter instanceof WriterNameDTO && ! $inCharacter->isPublicName;
 
-        $withQuotes = $quoted !== null && array_intersect($quoted, $erased) === [];
+        $withQuotes = $quoted !== null && array_intersect([...$quoted, ...$quotedInside], $erased) === [];
         $text = $withQuotes ? ($this->renderer->textsNow([$post])[$postId->value] ?? '') : $this->renderer->textWithoutQuotes($post);
 
         $name = match (true) {
@@ -125,10 +127,13 @@ final readonly class PostNoticeContext
             anonymousAuthor: $anonymous || in_array(strtolower((string) $authorId), $erased, true),
             mentionedAccountIds: [
                 ...array_values(array_diff(array_unique([...$mentioned, ...($withQuotes ? $quoted : [])]), $erased)),
-                ...($anonymous && $authorId !== null && $isAuthor($text) ? [$authorId] : []),
+                ...array_values(array_filter(
+                    array_unique([...$quotedAuthors, ...($anonymous && $authorId !== null ? [$authorId] : [])]),
+                    static fn (string $id): bool => $names->isNamed($id, $text),
+                )),
             ],
-            titleNamesAuthor: $title->namesAuthor,
-            namesItsAuthor: $anonymous && $isAuthor('', $name),
+            titleNamesAuthor: NoticeTitles::read($discussion, $names)->namesAuthor,
+            namesItsAuthor: $anonymous && $names->isNamed($authorId, '', $name),
         );
     }
 
@@ -143,30 +148,41 @@ final readonly class PostNoticeContext
     }
 
     /**
-     * Whom the posts it quotes mention, and the ones those quote. Null when it cannot be told: one of
-     * them is gone, was emptied or was edited after it was quoted (the copy may name somebody it no longer
-     * mentions), or there are too many inside one another.
+     * Who wrote the posts it quotes, and the ones those quote, and whom they mention: null when it cannot be
+     * told, since one of them is gone, was emptied or was edited after it was quoted (the copy may name
+     * somebody it no longer mentions), or there are too many inside one another.
      *
-     * @return list<string>|null
+     * `inside` are the authors of what is quoted inside a quotation: that copy is plain text, which their
+     * erasure does not find.
+     *
+     * @return array{mentioned: list<string>|null, authors: list<string>, inside: list<string>}
      */
-    private function mentionedInQuotes(Post $post): ?array
+    private function peopleInQuotes(Post $post): array
     {
+        // The excerpt goes without the quotations then: nothing of their authors is shown
+        $untold = ['mentioned' => null, 'authors' => [], 'inside' => []];
         $mentioned = [];
+        $authors = [];
+        $insideOnes = [];
         $pending = DocumentReferences::of($post->body())->quotedPostIds;
         $quotedAt = $post->createdAt();
         for ($depth = 0; $pending !== []; $depth++) {
             $quoted = $depth < self::QUOTED_DEPTH ? $this->posts->findMany(array_map(PostId::fromString(...), $pending)) : [];
             if (count($quoted) !== count($pending)) {
-                return null;
+                return $untold;
             }
 
             $inside = [];
             foreach ($quoted as $source) {
                 if ($source->contentPurgedAt() instanceof DateTimeInterface || $source->editedAt() >= $quotedAt) {
-                    return null;
+                    return $untold;
                 }
                 $references = DocumentReferences::of($source->body());
                 $mentioned = [...$mentioned, ...$references->mentionedAccountIds];
+                $authors[] = $source->authorId();
+                if ($depth > 0) {
+                    $insideOnes[] = $source->authorId();
+                }
                 $inside = [...$inside, ...$references->quotedPostIds];
             }
             // The earliest of them: what they quote was copied then, or later. One already looked at is looked
@@ -175,7 +191,16 @@ final readonly class PostNoticeContext
             $pending = array_values(array_unique($inside));
         }
 
-        return array_values(array_unique($mentioned));
+        return ['mentioned' => array_values(array_unique($mentioned)), 'authors' => $this->distinct($authors), 'inside' => $this->distinct($insideOnes)];
+    }
+
+    /**
+     * @param  list<string|null>  $ids
+     * @return list<string>
+     */
+    private function distinct(array $ids): array
+    {
+        return array_values(array_unique(array_filter($ids, is_string(...))));
     }
 
     private function discussionOf(Post $post): ?Discussion

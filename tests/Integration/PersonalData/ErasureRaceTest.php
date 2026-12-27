@@ -93,7 +93,7 @@ final class ErasureRaceTest extends ModuleTestCase
             }
             $second->table('forum_moderation_log')->where('discussion_id', $this->discussion)->delete();
             $second->table('forum_categories')->where('id', $this->category)->update(['last_post_id' => null]);
-            $second->table('forum_discussions')->where('id', $this->discussion)->delete();
+            $second->table('forum_discussions')->where('category_id', $this->category)->delete();
             $second->table('forum_categories')->where('id', $this->category)->delete();
             $second->table('users')->whereIn('id', [$this->person, $this->writer])->delete();
             DB::purge(self::SECOND);
@@ -112,6 +112,38 @@ final class ErasureRaceTest extends ModuleTestCase
         $this->second()->commit();
         DB::transaction($erase);
         $this->assertSame('Soy [dato retirado]', DB::table('forum_posts')->where('id', $this->post)->value('plain_text'));
+    }
+
+    /**
+     * Opening the dialog to delete an account goes over all of this: whoever writes where the person is only
+     * quoted, without their name, does not wait for it (forum#202).
+     */
+    public function test_an_erasure_does_not_wait_for_a_discussion_where_nothing_changes(): void
+    {
+        $quote = static fn (string $words): string => (string) json_encode(['type' => 'doc', 'content' => [['type' => 'postQuote', 'attrs' => ['postId' => 'POST'], 'content' => self::aBody($words)->document['content']]]]);
+        $elsewhere = (string) Str::uuid();
+        $quoting = (string) Str::uuid();
+        $at = '2026-11-10 10:00:00';
+        $this->second()->table('forum_discussions')->insert(['id' => $elsewhere, 'category_id' => $this->category, 'author_id' => $this->writer, 'number' => random_int(1_000_000, 9_000_000), 'title' => 'Aparte', 'status' => 'open', 'created_at' => $at, 'updated_at' => $at]);
+        $this->second()->table('forum_posts')->insert(['id' => $quoting, 'discussion_id' => $elsewhere, 'number' => 1, 'author_id' => $this->writer, 'status' => 'visible', 'body' => str_replace('POST', $this->post, $quote('Traed dados')), 'plain_text' => '> Traed dados', 'published_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+        $this->second()->table('forum_post_references')->insert(['source_post_id' => $quoting, 'target_post_id' => $this->post, 'kind' => 'quote']);
+        $erase = fn (): mixed => $this->app->make(PostsPersonalDataSource::class)->eraseFor(PersonalDataSubject::forAccount($this->person));
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_discussions')->where('id', $elsewhere)->lockForUpdate()->get();
+
+        DB::transaction(static function () use ($erase): void {
+            DB::statement("SET LOCAL lock_timeout = '300ms'");
+            $erase();
+        });
+        $this->assertSame('Soy [dato retirado]', DB::table('forum_posts')->where('id', $this->post)->value('plain_text'));
+        $this->assertSame('> Traed dados', DB::table('forum_posts')->where('id', $quoting)->value('plain_text'));
+
+        // With their name in it, it does
+        $this->second()->table('forum_posts')->where('id', $quoting)->update(['body' => str_replace('POST', $this->post, $quote('Soy Ana Pérez'))]);
+        $this->second()->commit();
+        $this->second()->beginTransaction();
+        $this->second()->table('forum_discussions')->where('id', $elsewhere)->lockForUpdate()->get();
+        $this->assertWaits($erase);
     }
 
     public function test_a_post_that_mentions_the_person_is_written_again_only_once_they_are_erased(): void
@@ -271,6 +303,9 @@ final class ErasureRaceTest extends ModuleTestCase
         yield 'merge, a follow' => [...$follow, $merge];
         yield 'merge, a read' => [...$read, $merge];
         yield 'merge, a post awaiting approval' => ['forum_posts', ['status' => 'pending', 'number' => null, 'published_at' => null], $merge];
+        // Whoever wrote the first of the posts that leave starts the new discussion, with a title that may name them
+        $split = static fn (self $test, UserModel $moderator, DiscussionId $id): Closure => static fn (): mixed => $test->app->make(ForumModeration::class)->split($moderator, $id, [2], 'Mesa de Ana Pérez', CategoryId::fromString($test->category));
+        yield 'split, the first post' => ['forum_posts', ['status' => 'visible', 'number' => 2], $split];
         yield 'delete, a follow' => [...$follow, $delete];
         yield 'delete, a like' => ['forum_post_likes', ['created_at' => '2026-11-10 11:00:00'], $delete];
         yield 'delete, a report' => ['forum_reports', ['reason' => 'spam', 'created_at' => '2026-11-10 11:00:00'], $delete];

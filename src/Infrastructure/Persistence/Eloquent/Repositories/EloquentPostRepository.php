@@ -217,6 +217,16 @@ final readonly class EloquentPostRepository implements PostRepositoryInterface
             ->all());
     }
 
+    public function idsIn(DiscussionId $discussionId): array
+    {
+        return array_values(PostModel::query()
+            ->where('discussion_id', $discussionId->value)
+            ->orderBy('id')
+            ->pluck('id')
+            ->map(static fn (mixed $id): PostId => PostId::fromString(is_string($id) ? $id : ''))
+            ->all());
+    }
+
     public function deletedAwaitingPurge(DateTimeImmutable $deletedBefore, int $limit): array
     {
         return array_values(PostModel::query()

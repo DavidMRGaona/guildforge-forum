@@ -48,6 +48,7 @@ final class PostApprovedNotification extends PostNotification
             url: $notice->path,
             body: $notice->excerpt === '' ? null : $notice->excerpt,
             icon: 'circle-check',
+            namedPeople: $notice->namedPeople(),
         );
     }
 }

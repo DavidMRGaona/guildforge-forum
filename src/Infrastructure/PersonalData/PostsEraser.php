@@ -39,6 +39,8 @@ use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostRevisionModel;
  *   The numbering keeps its place. The title of a hidden discussion of theirs goes too.
  * - The plain text of whoever mentions them is written again. The core renames the account after
  *   this, so the anonymous name is given here instead of read from the account.
+ * - The notices that show an excerpt of a post that changes go: they hold what it said before, and one
+ *   of a post written as a character may name no account the core could find it by (forum#197).
  *
  * The posts that stay as they are are only read, however many. The discussions of the ones that
  * change are held in id order, as whoever writes in them does, and never their categories: nothing
@@ -92,14 +94,18 @@ final readonly class PostsEraser
         foreach ($hiddenTitles as $id) {
             $this->retitle($id, static fn (string $title): string => isset($hidden[strtolower($id)]) ? self::removedTitle() : $person->redact($title));
         }
+        $rewritten = [];
         foreach ($others['posts'] as $id) {
-            $this->rewriteOthers(PostModel::query()->find($id), $person, $own);
+            if ($this->rewriteOthers(PostModel::query()->find($id), $person, $own)) {
+                $rewritten[] = $id;
+            }
         }
         foreach ($others['revisions'] as $id) {
             $this->rewriteOthers(PostRevisionModel::query()->find($id), $person, $own);
         }
         $this->unnameRolls($person);
         $this->unnameCards($person, $cards);
+        $this->notices->forgetPosts(array_map(PostId::fromString(...), [...$changing, ...$rewritten]));
 
         // Deleted once everything commits, and only the ones no post shows any more
         $this->uploads->release($images);
@@ -363,24 +369,25 @@ final readonly class PostsEraser
 
     /**
      * @param  array<string, true>  $own
+     * @return bool whether it says something else now. Going over an erased account again changes nothing
      */
-    private function rewriteOthers(PostModel|PostRevisionModel|null $row, ErasedPerson $person, array $own): void
+    private function rewriteOthers(PostModel|PostRevisionModel|null $row, ErasedPerson $person, array $own): bool
     {
         if ($row === null) {
-            return;
+            return false;
         }
 
         $document = $person->isKnown() ? $this->names->redactQuotesOf($row->body, $person, $own) : $row->body;
         $mentions = in_array($person->userId, DocumentReferences::of(new PostBody($row->body, ''))->mentionedAccountIds, true);
-        if ($mentions || $document !== $row->body) {
-            $this->store($row, $document, $person);
-        }
+
+        return ($mentions || $document !== $row->body) && $this->store($row, $document, $person);
     }
 
     /**
      * @param  array<array-key, mixed>  $document
+     * @return bool whether anything changed
      */
-    private function store(PostModel|PostRevisionModel $row, array $document, ErasedPerson $person): void
+    private function store(PostModel|PostRevisionModel $row, array $document, ErasedPerson $person): bool
     {
         /** @var array<string, mixed> $document */
         $rolls = $this->rolls->ofPost(PostId::fromString($row instanceof PostModel ? $row->id : $row->post_id));
@@ -393,6 +400,8 @@ final readonly class PostsEraser
         // Not an edit: nothing in the post says it changed. Saved through the model, so the search is told
         $row->timestamps = false;
         $row->save();
+
+        return $row->wasChanged();
     }
 
     /**

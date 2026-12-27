@@ -199,6 +199,7 @@ final readonly class ForumWriter
             $post = $this->posts->findOrFail($postId);
             $change($post);
             $this->posts->save($post);
+            $this->forgetIfWithdrawn($post);
 
             $this->refresh($discussion->id(), [$discussion->categoryId()]);
             $this->live->postChanged($post);
@@ -220,6 +221,7 @@ final readonly class ForumWriter
             $discussion = $this->lockDiscussion($post->discussionId());
 
             $this->posts->save($post);
+            $this->forgetIfWithdrawn($post);
 
             $this->refresh($discussion->id(), [$discussion->categoryId()]);
             $this->live->postChanged($post);
@@ -325,6 +327,7 @@ final readonly class ForumWriter
             $post = $this->posts->findOrFail($postId);
             $post->deleteByAuthor($at);
             $this->posts->save($post);
+            $this->forgetIfWithdrawn($post);
 
             $this->refresh($discussion->id(), [$discussion->categoryId()]);
             $this->live->postChanged($post);
@@ -352,6 +355,7 @@ final readonly class ForumWriter
             $this->revisions->deleteOfPost($postId);
             $this->rolls->forget($postId);
             $this->posts->save($post);
+            $this->forgetIfWithdrawn($post);
             $this->indexReferences($post);
             $this->live->postChanged($post);
             $this->uploads->release($images);
@@ -381,6 +385,7 @@ final readonly class ForumWriter
             $this->revisions->deleteOfPost($postId);
             $this->rolls->forget($postId);
             $this->posts->save($post);
+            $this->forgetIfWithdrawn($post);
             $this->indexReferences($post);
 
             $this->refresh($discussion->id(), [$discussion->categoryId()]);
@@ -438,8 +443,10 @@ final readonly class ForumWriter
                 $categories[] = $discussion->categoryId();
             }
 
+            $wasHidden = $discussion->isHidden();
             $change($discussion);
             $this->discussions->save($discussion);
+            $this->forgetIfHidden($discussion, $wasHidden);
 
             $this->refresh($discussionId, $categories);
             $this->live->discussionChanged($discussionId);
@@ -468,6 +475,7 @@ final readonly class ForumWriter
             }
 
             $this->discussions->save($discussion);
+            $this->forgetIfHidden($discussion, $locked->isHidden());
 
             $this->refresh($discussion->id(), $categories);
             $this->live->discussionChanged($discussion->id());
@@ -486,6 +494,8 @@ final readonly class ForumWriter
         $deleted = DB::transaction(function () use ($discussionId): Discussion {
             $discussion = $this->lockDiscussion($discussionId);
 
+            // The notice that it was opened is about its category, so forgetDiscussion() leaves it
+            $this->notices->forgetPosts($this->posts->idsIn($discussionId));
             $this->discussions->delete($discussionId);
 
             $this->counters->refreshCategory($discussion->categoryId());
@@ -625,6 +635,10 @@ final readonly class ForumWriter
                 $post->moveTo($intoId, null);
                 $this->posts->save($post);
             }
+            // Joined to a hidden one, its posts are hidden with it
+            if ($into->isHidden()) {
+                $this->notices->forgetPosts(array_map(static fn (Post $post): PostId => $post->id(), $all));
+            }
 
             $this->redirects->recordMovedPosts($absorbedId, $moved, $at);
             $this->carryOver->afterMerge($absorbedId, $intoId, $map, $intoHighest, $at);
@@ -694,6 +708,27 @@ final readonly class ForumWriter
         }
 
         return $post;
+    }
+
+    /**
+     * A post readers do not see takes its notices with it: they show what it said. Asked for each time
+     * it is written so, since a notice on its way may have been stored after the last one (forum#197).
+     */
+    private function forgetIfWithdrawn(Post $post): void
+    {
+        if (! $post->isVisible()) {
+            $this->notices->forgetPosts([$post->id()]);
+        }
+    }
+
+    /**
+     * The same for every post of a discussion that is hidden now and was not before.
+     */
+    private function forgetIfHidden(Discussion $discussion, bool $wasHidden): void
+    {
+        if ($discussion->isHidden() && ! $wasHidden) {
+            $this->notices->forgetPosts($this->posts->idsIn($discussion->id()));
+        }
     }
 
     /**

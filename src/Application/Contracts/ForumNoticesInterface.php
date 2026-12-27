@@ -39,6 +39,17 @@ interface ForumNoticesInterface
     public function addedToSpace(CategoryId $spaceId, string $accountId): void;
 
     /**
+     * Readers no longer see these posts, or their words were taken out: the notices that show an
+     * excerpt of any of them go, for everybody, and the lines about them waiting for the daily digest.
+     * A group goes whole. What moderation told their authors stays. In the caller's transaction: when
+     * it fails, what the caller was doing fails too, never leaving the excerpt behind (forum#197).
+     * Whoever loses the only line the digest had for a discussion gets one for the next reply.
+     *
+     * @param  list<PostId>  $postIds
+     */
+    public function forgetPosts(array $postIds): void;
+
+    /**
      * A discussion was deleted: its mutes and its notices go, for everybody.
      */
     public function forgetDiscussion(DiscussionId $discussionId): void;

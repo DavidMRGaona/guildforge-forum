@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Forum\Tests\Integration\Notices;
 
 use App\Application\Mail\Services\MailPreferenceServiceInterface;
+use App\Application\Services\UserServiceInterface;
 use App\Domain\Mail\Enums\MailDelivery;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
@@ -181,18 +182,10 @@ final class NoticesDuringAnErasureTest extends ModuleTestCase
         return $this->queries;
     }
 
-    /** What her erasure leaves, all at once as others see it */
+    /** Her whole erasure, as she would ask for it: all of it committed before the next query of the delivery */
     private function endErasure(): void
     {
-        DB::table('users')->where('id', $this->ana->id)->update(['name' => 'Anónimo', 'display_name' => null, 'anonymized_at' => now()]);
-        DB::table('forum_discussions')->where('title', 'Mesa de Ana Pérez')->update(['title' => 'Mesa de [dato retirado]']);
-        DB::table('forum_characters')->where('name', 'Ana Pérez')->update(['name' => 'Personaje sin nombre']);
-        foreach (DB::table('forum_posts')->where('plain_text', 'like', '%Ana Pérez%')->get(['id', 'body', 'plain_text']) as $post) {
-            DB::table('forum_posts')->where('id', $post->id)->update([
-                'plain_text' => str_replace('Ana Pérez', '[dato retirado]', $post->plain_text),
-                'body' => str_replace(['Ana Pérez', trim((string) json_encode('Ana Pérez'), '"')], '[dato retirado]', $post->body),
-            ]);
-        }
+        $this->app->make(UserServiceInterface::class)->anonymize((string) $this->ana->id);
     }
 
     private function naming(): int
@@ -212,7 +205,8 @@ final class NoticesDuringAnErasureTest extends ModuleTestCase
     {
         $words = $quoted->body()->plainText;
         $body = new PostBody(['type' => 'doc', 'content' => [
-            ['type' => 'postQuote', 'attrs' => ['postId' => $quoted->id()->value], 'content' => $quoted->body()->document['content']],
+            // The editor copies the plain text, also of what the quoted post quotes
+            ['type' => 'postQuote', 'attrs' => ['postId' => $quoted->id()->value], 'content' => self::aBody($words)->document['content']],
             ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Vale']]],
         ]], "> {$words}\nVale");
 

@@ -38,8 +38,9 @@ use Modules\Forum\Domain\ValueObjects\PostId;
  * somebody quotes of them (forum#202).
  *
  * A quotation is a copy: the names in it are plain text and stay when somebody is erased. So whoever
- * the quoted posts mention counts too, and when one of them is erased already, or it cannot be told
- * whom a quoted post mentioned, the excerpt goes without the quotations.
+ * the quoted posts mention counts too, and when one of them is erased already, or whoever wrote what is
+ * quoted inside a quotation, or it cannot be told whom a quoted post mentioned, the excerpt goes without
+ * the quotations.
  */
 final readonly class PostNoticeContext
 {
@@ -74,7 +75,7 @@ final readonly class PostNoticeContext
         $post = $this->posts->find($postId);
         $discussion = $post instanceof Post ? $this->discussionOf($post) : null;
         $mentioned = $post instanceof Post ? DocumentReferences::of($post->body())->mentionedAccountIds : [];
-        ['mentioned' => $quoted, 'authors' => $quotedAuthors] = $post instanceof Post ? $this->peopleInQuotes($post) : ['mentioned' => [], 'authors' => []];
+        ['mentioned' => $quoted, 'authors' => $quotedAuthors, 'inside' => $quotedInside] = $post instanceof Post ? $this->peopleInQuotes($post) : ['mentioned' => [], 'authors' => [], 'inside' => []];
         $names = $this->names->among([...$mentioned, ...($quoted ?? []), ...$quotedAuthors, $post?->authorId(), $discussion?->authorId()]);
         $erased = $names->erased;
         if ($erased !== []) {
@@ -101,7 +102,7 @@ final readonly class PostNoticeContext
         $inCharacter = $shared instanceof Character ? null : ($this->writerNames->namesFor([new PostWriterDTO($authorId, $post->characterId()?->value, $post->spokeAsRemovedCharacter())], $notifiable)[0] ?? null);
         $unnamed = $inCharacter instanceof WriterNameDTO && ! $inCharacter->isPublicName;
 
-        $withQuotes = $quoted !== null && array_intersect($quoted, $erased) === [];
+        $withQuotes = $quoted !== null && array_intersect([...$quoted, ...$quotedInside], $erased) === [];
         $text = $withQuotes ? ($this->renderer->textsNow([$post])[$postId->value] ?? '') : $this->renderer->textWithoutQuotes($post);
 
         $name = match (true) {
@@ -151,14 +152,18 @@ final readonly class PostNoticeContext
      * told, since one of them is gone, was emptied or was edited after it was quoted (the copy may name
      * somebody it no longer mentions), or there are too many inside one another.
      *
-     * @return array{mentioned: list<string>|null, authors: list<string>}
+     * `inside` are the authors of what is quoted inside a quotation: that copy is plain text, which their
+     * erasure does not find.
+     *
+     * @return array{mentioned: list<string>|null, authors: list<string>, inside: list<string>}
      */
     private function peopleInQuotes(Post $post): array
     {
         // The excerpt goes without the quotations then: nothing of their authors is shown
-        $untold = ['mentioned' => null, 'authors' => []];
+        $untold = ['mentioned' => null, 'authors' => [], 'inside' => []];
         $mentioned = [];
         $authors = [];
+        $insideOnes = [];
         $pending = DocumentReferences::of($post->body())->quotedPostIds;
         $quotedAt = $post->createdAt();
         for ($depth = 0; $pending !== []; $depth++) {
@@ -175,6 +180,9 @@ final readonly class PostNoticeContext
                 $references = DocumentReferences::of($source->body());
                 $mentioned = [...$mentioned, ...$references->mentionedAccountIds];
                 $authors[] = $source->authorId();
+                if ($depth > 0) {
+                    $insideOnes[] = $source->authorId();
+                }
                 $inside = [...$inside, ...$references->quotedPostIds];
             }
             // The earliest of them: what they quote was copied then, or later. One already looked at is looked
@@ -183,7 +191,16 @@ final readonly class PostNoticeContext
             $pending = array_values(array_unique($inside));
         }
 
-        return ['mentioned' => array_values(array_unique($mentioned)), 'authors' => array_values(array_unique(array_filter($authors, is_string(...))))];
+        return ['mentioned' => array_values(array_unique($mentioned)), 'authors' => $this->distinct($authors), 'inside' => $this->distinct($insideOnes)];
+    }
+
+    /**
+     * @param  list<string|null>  $ids
+     * @return list<string>
+     */
+    private function distinct(array $ids): array
+    {
+        return array_values(array_unique(array_filter($ids, is_string(...))));
     }
 
     private function discussionOf(Post $post): ?Discussion

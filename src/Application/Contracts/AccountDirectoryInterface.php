@@ -42,6 +42,15 @@ interface AccountDirectoryInterface
     public function mentionable(array $accountIds): array;
 
     /**
+     * Those of the ids whose account is anonymized: what is said of them now names nobody. An account
+     * that does not exist is not among them. Lower-case ids, in no particular order.
+     *
+     * @param  list<string>  $accountIds
+     * @return list<string>
+     */
+    public function anonymizedAmong(array $accountIds): array;
+
+    /**
      * Those of the ids whose account exists, is not anonymized and has a public name
      * (`display_name`): the only people the forum puts in front of others by name when someone
      * writes, mentions or chooses them. Lower-case ids, in no particular order.

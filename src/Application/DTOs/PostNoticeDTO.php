@@ -22,6 +22,10 @@ final readonly class PostNoticeDTO
      */
     public const string EXCERPT = 'forum.post-excerpt';
 
+    /**
+     * @param  bool  $anonymousAuthor  whether authorName is nobody's account: a character's, or the generic one of an erased account
+     * @param  list<string>  $mentionedAccountIds  whom the excerpt may name, erased accounts left out
+     */
     public function __construct(
         public Post $post,
         public Discussion $discussion,
@@ -32,11 +36,13 @@ final readonly class PostNoticeDTO
         public string $path,
         public string $url,
         public bool $anonymousAuthor = false,
+        public array $mentionedAccountIds = [],
     ) {}
 
     /**
      * Who the notice is about, for grouping and muting: nobody when the post speaks as a shared
-     * character (its author is not shown, and authorName is the character's).
+     * character (its author is not shown, and authorName is the character's), nor once its author is
+     * erased: the text no longer names them, and with the account the core would not keep the notice.
      */
     public function actorId(): ?string
     {
@@ -44,11 +50,23 @@ final readonly class PostNoticeDTO
     }
 
     /**
-     * What the notice is found by when it has to be forgotten, besides its actor.
+     * What a notice with the excerpt is found by when it has to be forgotten, besides its actor: its
+     * post and everybody the post mentions, also past the end of the excerpt (forum#198). The name of a
+     * character is not declared: posts keep it too.
      *
      * @return list<PersonReference>
      */
     public function namedPeople(): array
+    {
+        return [...$this->namedInLine(), ...array_map(PersonReference::account(...), $this->mentionedAccountIds)];
+    }
+
+    /**
+     * The same for a line of the digest, which has no excerpt and names nobody but its actor.
+     *
+     * @return list<PersonReference>
+     */
+    public function namedInLine(): array
     {
         return [PersonReference::of(self::EXCERPT, $this->post->id()->value)];
     }

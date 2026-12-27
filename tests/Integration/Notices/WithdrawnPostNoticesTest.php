@@ -232,7 +232,7 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
         $this->assertSame(1, $this->toldOf($other, $this->follower)[1]);
     }
 
-    public function test_the_digest_passes_over_the_replies_of_an_erased_account(): void
+    public function test_the_digest_tells_the_reply_of_an_erased_account_without_its_name(): void
     {
         $gone = $this->anAccount();
         $reply = $this->replyBy($this->author, 'Se retira');
@@ -242,8 +242,9 @@ final class WithdrawnPostNoticesTest extends ModuleTestCase
 
         $this->moderation()->hidePost($this->moderator, $reply->id(), 'Spam');
 
-        $this->assertSame(0, $this->toldOf($ofGone, $this->follower)[1]);
-        $this->assertSame(1, $this->toldOf($other, $this->follower)[1]);
+        $this->assertSame(1, $this->toldOf($ofGone, $this->follower)[1]);
+        $this->assertSame(0, $this->toldOf($other, $this->follower)[1]);
+        $this->assertSame('Anónimo ha respondido en "La tumba"', DB::table('user_mail_digest_items')->where('category', ForumMailCategories::REPLIES)->value('line'));
     }
 
     public function test_the_line_is_given_when_it_is_tried_again_after_a_failure(): void

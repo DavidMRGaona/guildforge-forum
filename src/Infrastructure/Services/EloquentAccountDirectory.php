@@ -122,6 +122,19 @@ final readonly class EloquentAccountDirectory implements AccountDirectoryInterfa
         ));
     }
 
+    public function anonymizedAmong(array $accountIds): array
+    {
+        $ids = $this->valid($accountIds);
+        if ($ids === []) {
+            return [];
+        }
+
+        return array_values(array_map(
+            static fn (mixed $id): string => strtolower(is_scalar($id) ? (string) $id : ''),
+            UserModel::query()->withTrashed()->whereKey($ids)->whereNotNull('anonymized_at')->pluck('id')->all(),
+        ));
+    }
+
     public function withPublicName(array $accountIds): array
     {
         $ids = $this->valid($accountIds);

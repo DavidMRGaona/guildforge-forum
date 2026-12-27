@@ -6,6 +6,7 @@ namespace Modules\Forum\Application\Services;
 
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
+use Modules\Forum\Application\Content\DocumentReferences;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\ForumUrlsInterface;
@@ -28,6 +29,9 @@ use Modules\Forum\Domain\ValueObjects\PostId;
  * when it was queued, since access, the post and the account may change meanwhile): an account
  * that can be reached (neither deactivated, anonymized nor the system account), a post still
  * visible and a discussion the person may read now. Every answer fails closed.
+ *
+ * Which of the accounts it names are erased is asked before anything that may name them is read
+ * (forum#198). One erased later is still declared, and the core does not keep the notice.
  */
 final readonly class PostNoticeContext
 {
@@ -42,6 +46,7 @@ final readonly class PostNoticeContext
         private ForumUrlsInterface $urls,
         private CharacterRepositoryInterface $characters,
         private CharacterWriterNames $writerNames,
+        private PostRenderer $renderer,
     ) {}
 
     /**
@@ -55,6 +60,12 @@ final readonly class PostNoticeContext
         }
 
         $post = $this->posts->find($postId);
+        $mentioned = $post instanceof Post ? DocumentReferences::of($post->body())->mentionedAccountIds : [];
+        $erased = $this->accounts->anonymizedAmong([...$mentioned, ...($post?->authorId() === null ? [] : [$post->authorId()])]);
+        if ($erased !== []) {
+            // It may have been read before the erasure ended, with what was taken out of it
+            $post = $this->posts->find($postId);
+        }
         $number = $post?->number()?->value;
         if (! $post instanceof Post || ! $post->isVisible() || $number === null) {
             return null;
@@ -85,10 +96,11 @@ final readonly class PostNoticeContext
                 $unnamed => $inCharacter->seenCharacter instanceof Character ? $inCharacter->name : null,
                 default => $authorId === null ? null : ($this->accounts->namesOf([$authorId])[$authorId] ?? null),
             },
-            excerpt: Str::limit(trim((string) preg_replace('/\s+/u', ' ', $post->body()->plainText)), self::EXCERPT_LENGTH),
+            excerpt: Str::limit(trim((string) preg_replace('/\s+/u', ' ', $this->renderer->textsNow([$post])[$postId->value] ?? '')), self::EXCERPT_LENGTH),
             path: $this->urls->discussion($discussion, $number),
             url: $this->urls->discussion($discussion, $number, absolute: true),
-            anonymousAuthor: $shared instanceof Character || $unnamed,
+            anonymousAuthor: $shared instanceof Character || $unnamed || in_array(strtolower((string) $authorId), $erased, true),
+            mentionedAccountIds: array_values(array_diff($mentioned, $erased)),
         );
     }
 

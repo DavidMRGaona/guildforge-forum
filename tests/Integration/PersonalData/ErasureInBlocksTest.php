@@ -120,7 +120,7 @@ final class ErasureInBlocksTest extends ModuleTestCase
         $this->erase();
 
         $this->assertNull($this->meanwhile);
-        $this->assertSame(['> Soy [dato retirado]\nVale', '@Anónimo'], DB::table('forum_post_revisions')->orderBy('plain_text')->pluck('plain_text')->map(static fn (mixed $text): string => str_replace("\n", '\n', (string) $text))->all());
+        $this->assertEqualsCanonicalizing(['> Soy [dato retirado]\nVale', '@Anónimo'], DB::table('forum_post_revisions')->pluck('plain_text')->map(static fn (mixed $text): string => str_replace("\n", '\n', (string) $text))->all());
         $this->assertSame(0, DB::table('forum_post_revisions')->whereRaw('CAST(body AS TEXT) LIKE ?', ['%Ana P%'])->count());
         $this->assertSame('Nada', $this->textOf($quoting));
     }

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Modules\Forum\Infrastructure\Services;
 
 use App\Application\Mail\Services\MailSubjectMuteServiceInterface;
+use App\Application\SiteNotifications\Services\NoticesNamingPeopleInterface;
+use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\Forum\Application\Contracts\ForumNoticesInterface;
+use Modules\Forum\Application\DTOs\PostNoticeDTO;
 use Modules\Forum\Application\Services\ForumMailSubjects;
 use Modules\Forum\Domain\Entities\Post;
 use Modules\Forum\Domain\Repositories\PostRepositoryInterface;
@@ -29,6 +32,7 @@ final readonly class QueuedForumNotices implements ForumNoticesInterface
     public function __construct(
         private PostRepositoryInterface $posts,
         private MailSubjectMuteServiceInterface $mutes,
+        private NoticesNamingPeopleInterface $named,
     ) {}
 
     public function postPublished(PostId $postId): void
@@ -53,6 +57,11 @@ final readonly class QueuedForumNotices implements ForumNoticesInterface
     public function addedToSpace(CategoryId $spaceId, string $accountId): void
     {
         UserModel::query()->find($accountId)?->notify(new SpaceOpenedNotification($spaceId->value));
+    }
+
+    public function forgetPosts(array $postIds): void
+    {
+        $this->named->forget(array_map(static fn (PostId $id): PersonReference => PersonReference::of(PostNoticeDTO::EXCERPT, $id->value), $postIds));
     }
 
     public function forgetDiscussion(DiscussionId $discussionId): void

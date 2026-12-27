@@ -71,6 +71,7 @@ final class PostLikedNotification extends PostNotification
                 max(1, $group->otherActors),
                 ['liker' => $liker, 'count' => max(1, $group->otherActors), 'discussion' => $title],
             ),
+            namedPeople: $notice->namedPeople(),
         );
     }
 

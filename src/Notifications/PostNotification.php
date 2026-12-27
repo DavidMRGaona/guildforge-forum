@@ -116,6 +116,7 @@ abstract class PostNotification extends Notification implements HasMailCategory,
             body: $notice->excerpt === '' ? null : $notice->excerpt,
             icon: $this->icon(),
             actorId: $notice->actorId(),
+            namedPeople: $notice->namedPeople(),
         );
     }
 

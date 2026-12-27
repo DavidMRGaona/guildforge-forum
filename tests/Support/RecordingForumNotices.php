@@ -50,6 +50,13 @@ final class RecordingForumNotices implements ForumNoticesInterface
         $this->addedToSpace[] = [$spaceId->value, $accountId];
     }
 
+    public function forgetPosts(array $postIds): void
+    {
+        foreach ($postIds as $postId) {
+            $this->forgotten[] = 'post:'.$postId->value;
+        }
+    }
+
     public function forgetDiscussion(DiscussionId $discussionId): void
     {
         $this->forgotten[] = 'discussion:'.$discussionId->value;

@@ -139,6 +139,11 @@ Las funciones propias del foro (dados, personajes, apartes fuera de personaje, m
 - Todo pasa por la cola: `ForumWriter` entrega cada mensaje que recibe número (respuestas, temas nuevos, aprobaciones y los mensajes de la cuenta del sistema) a `DeliverPostNoticesJob`, que decide a quién avisar (`PostNoticePlanner`), y cada aviso vuelve a comprobar al entregarse (`PostNoticeContext`) que la persona puede leer el tema en ese momento (`ForumAccessInterface`), que el mensaje sigue visible y que la cuenta está activa.
 - Nunca se avisa a quien escribió el mensaje, a cuentas desactivadas o anonimizadas, ni a la cuenta del sistema.
 - Los avisos tratan del tema (los de temas nuevos y espacios, de la categoría), así que silenciarlo desde el correo los calla también en la web. Al borrar un tema o una categoría se llama a `forgetSubject()`, que borra sus silencios y sus avisos.
+- **Un mensaje que deja de verse se lleva sus avisos** (forum#197), porque enseñan un extracto. Cada aviso y cada línea del resumen declaran su mensaje (`forum.post-excerpt:<id>`, `PostNoticeDTO::EXCERPT`), y `ForumNoticesInterface::forgetPosts()` los borra a todas las personas.
+  - Lo llama `ForumWriter`, en la misma transacción, cuando un mensaje se oculta, lo borra su autor, se purga o se vacía, y con todos los mensajes de un tema que se oculta, se borra o se une a uno oculto. Si no se pueden borrar los avisos, tampoco se retira el mensaje.
+  - Un grupo de la campana desaparece entero aunque lleve otros mensajes. Al volver a mostrar el mensaje, sus avisos no vuelven.
+  - Los de decisiones de la moderación al autor se quedan: declaran `forum.post`, que solo se olvida al vaciar el mensaje.
+  - No llega a los avisos guardados por versiones anteriores, que no declaran el mensaje, ni a uno que se esté guardando en el mismo instante en que se retira. Los dos duran lo que diga el core: 90 días si se leyeron y 180 si no.
 - El nombre que tiene ahora una categoría silenciada lo da `CategoryMailSubjectTitleSource` (core#1229), solo a quien puede leerla. El de un tema lo da su fuente de actividad.
 - Los nombres que van al correo pasan por `EscapesMarkdown`.
 - **Avisos de moderación** (`NotifyPostAuthorOfApproval`, `NotifyUserOfSuspension`, `NotifyAuthorsOfModeration` y `NotifyModeratorsOfReport`, oyentes en cola de los eventos de la moderación):
@@ -574,7 +579,7 @@ Lo que el foro guarda de una persona lo exporta y lo borra el core a través de 
 - **Cuentas anonimizadas antes de esta versión**: el foro ya no conoce su nombre ni su correo, así que no puede quitarlos de los mensajes que siguen a la vista.
 - **Denuncias abiertas**: el comentario sobre un mensaje de la persona espera a que la denuncia se resuelva.
 - **Lo que no se detecta**: lo que otras personas escribieron a mano sobre ella, un nombre público de una sola palabra, un apodo o un teléfono dentro de un mensaje que se queda. Si escribió el nombre de otra persona que contiene el suyo («Ana Pérez García» para Ana Pérez), queda «[dato retirado] García». Para eso está «Vaciar para siempre» ([Moderación](#moderación)) o editar el mensaje.
-- **Copias que no son del foro**: las que el foro guardó de imágenes de otros sitios las comparten todos los mensajes que ponen la misma dirección, así que se quedan. Los avisos de la campana y los resúmenes por correo de otras personas son del core.
+- **Copias que no son del foro**: las que el foro guardó de imágenes de otros sitios las comparten todos los mensajes que ponen la misma dirección, así que se quedan. Los avisos de la campana y los resúmenes por correo de otras personas son del core, que borra los que causó la cuenta. El foro borra además los de cada mensaje que el borrado vacía o vuelve a escribir.
 - `tests/Integration/Persistence/AccountDataCoverageTest.php` falla si hay una tabla o una columna sin decidir en `tests/Support/ErasedTables.php`.
 
 ### Política de privacidad

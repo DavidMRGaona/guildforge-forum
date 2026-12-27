@@ -52,6 +52,7 @@ Si te llegan demasiados avisos, tienes tres palancas, de más a menos fina:
 
 - Nunca recibes avisos de tus propios mensajes.
 - No te avisa de temas o mensajes que ya no puedes ver (porque se ocultaron o cambió su categoría). El foro lo comprueba al entregar cada aviso.
+- Si un mensaje se oculta o se borra, sus avisos desaparecen de tu campana y del resumen diario que aún no ha salido. Si estaba agrupado con otros, desaparece el grupo entero. Aunque el mensaje vuelva a verse, sus avisos no vuelven.
 
 ## Si algo no sale bien
 

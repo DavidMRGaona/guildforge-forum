@@ -121,6 +121,13 @@ interface PostRepositoryInterface
     public function authorsIn(DiscussionId $discussionId, PostStatus ...$statuses): array;
 
     /**
+     * Every post of a discussion, whatever its status, without reading what they say.
+     *
+     * @return list<PostId>
+     */
+    public function idsIn(DiscussionId $discussionId): array;
+
+    /**
      * Posts their authors deleted before the given time whose content is still kept, oldest
      * deletion first.
      *

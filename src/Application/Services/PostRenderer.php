@@ -17,6 +17,7 @@ use Modules\Forum\Application\Content\Rendering\QuoteSource;
 use Modules\Forum\Application\Content\Rendering\ReferenceView;
 use Modules\Forum\Application\Content\Rendering\RenderContext;
 use Modules\Forum\Application\Content\Rendering\RollView;
+use Modules\Forum\Application\Content\WithoutQuotes;
 use Modules\Forum\Application\Contracts\AccountDirectoryInterface;
 use Modules\Forum\Application\Contracts\ForumAccessInterface;
 use Modules\Forum\Application\Contracts\PostImageStorageInterface;
@@ -122,6 +123,17 @@ final readonly class PostRenderer
         }
 
         return $this->renderer->toText($document, new RenderContext(accountNames: [...$this->accounts->namesOf($this->mentionedIn($document)), ...$names], rolls: $views));
+    }
+
+    /**
+     * What a stored post says of its own, without what it quotes, with the names of now.
+     */
+    public function textWithoutQuotes(Post $post): string
+    {
+        /** @var array<string, mixed> $document */
+        $document = WithoutQuotes::of($post->body()->document);
+
+        return trim($this->plainText($document, $this->diceRolls->ofPosts([$post->id()->value])[$post->id()->value] ?? []));
     }
 
     /**

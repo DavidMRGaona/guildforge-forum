@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Forum\Application\Services;
 
+use DateTimeInterface;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Support\Str;
 use Modules\Forum\Application\Content\DocumentReferences;
@@ -32,10 +33,17 @@ use Modules\Forum\Domain\ValueObjects\PostId;
  *
  * Which of the accounts it names are erased is asked before anything that may name them is read
  * (forum#198). One erased later is still declared, and the core does not keep the notice.
+ *
+ * A quotation is a copy: the names in it are plain text and stay when somebody is erased. So whoever
+ * the quoted posts mention counts too, and when one of them is erased already, or it cannot be told
+ * whom a quoted post mentioned, the excerpt goes without the quotations.
  */
 final readonly class PostNoticeContext
 {
     public const int EXCERPT_LENGTH = 200;
+
+    /** How many quotations inside one another are followed; past them, it cannot be told whom they name */
+    private const int QUOTED_DEPTH = 5;
 
     public function __construct(
         private PostRepositoryInterface $posts,
@@ -61,7 +69,8 @@ final readonly class PostNoticeContext
 
         $post = $this->posts->find($postId);
         $mentioned = $post instanceof Post ? DocumentReferences::of($post->body())->mentionedAccountIds : [];
-        $erased = $this->accounts->anonymizedAmong([...$mentioned, ...($post?->authorId() === null ? [] : [$post->authorId()])]);
+        $quoted = $post instanceof Post ? $this->mentionedInQuotes($post) : [];
+        $erased = $this->accounts->anonymizedAmong([...$mentioned, ...($quoted ?? []), ...($post?->authorId() === null ? [] : [$post->authorId()])]);
         if ($erased !== []) {
             // It may have been read before the erasure ended, with what was taken out of it
             $post = $this->posts->find($postId);
@@ -86,6 +95,9 @@ final readonly class PostNoticeContext
         $inCharacter = $shared instanceof Character ? null : ($this->writerNames->namesFor([new PostWriterDTO($authorId, $post->characterId()?->value, $post->spokeAsRemovedCharacter())], $notifiable)[0] ?? null);
         $unnamed = $inCharacter instanceof WriterNameDTO && ! $inCharacter->isPublicName;
 
+        $withQuotes = $quoted !== null && array_intersect($quoted, $erased) === [];
+        $text = $withQuotes ? ($this->renderer->textsNow([$post])[$postId->value] ?? '') : $this->renderer->textWithoutQuotes($post);
+
         return new PostNoticeDTO(
             post: $post,
             discussion: $discussion,
@@ -96,11 +108,11 @@ final readonly class PostNoticeContext
                 $unnamed => $inCharacter->seenCharacter instanceof Character ? $inCharacter->name : null,
                 default => $authorId === null ? null : ($this->accounts->namesOf([$authorId])[$authorId] ?? null),
             },
-            excerpt: Str::limit(trim((string) preg_replace('/\s+/u', ' ', $this->renderer->textsNow([$post])[$postId->value] ?? '')), self::EXCERPT_LENGTH),
+            excerpt: Str::limit(trim((string) preg_replace('/\s+/u', ' ', $text)), self::EXCERPT_LENGTH),
             path: $this->urls->discussion($discussion, $number),
             url: $this->urls->discussion($discussion, $number, absolute: true),
             anonymousAuthor: $shared instanceof Character || $unnamed || in_array(strtolower((string) $authorId), $erased, true),
-            mentionedAccountIds: array_values(array_diff($mentioned, $erased)),
+            mentionedAccountIds: array_values(array_diff(array_unique([...$mentioned, ...($withQuotes ? $quoted : [])]), $erased)),
         );
     }
 
@@ -112,6 +124,39 @@ final readonly class PostNoticeContext
         $post = $this->posts->find($postId);
 
         return $post instanceof Post ? $this->discussionOf($post) : null;
+    }
+
+    /**
+     * Whom the posts it quotes mention, and the ones those quote. Null when it cannot be told: one of
+     * them is gone or was emptied, or there are too many inside one another.
+     *
+     * @return list<string>|null
+     */
+    private function mentionedInQuotes(Post $post): ?array
+    {
+        $mentioned = [];
+        $seen = [];
+        $pending = DocumentReferences::of($post->body())->quotedPostIds;
+        for ($depth = 0; $pending !== []; $depth++) {
+            $quoted = $depth < self::QUOTED_DEPTH ? $this->posts->findMany(array_map(PostId::fromString(...), $pending)) : [];
+            if (count($quoted) !== count($pending)) {
+                return null;
+            }
+
+            $seen = [...$seen, ...$pending];
+            $inside = [];
+            foreach ($quoted as $source) {
+                if ($source->contentPurgedAt() instanceof DateTimeInterface) {
+                    return null;
+                }
+                $references = DocumentReferences::of($source->body());
+                $mentioned = [...$mentioned, ...$references->mentionedAccountIds];
+                $inside = [...$inside, ...$references->quotedPostIds];
+            }
+            $pending = array_values(array_diff(array_unique($inside), $seen));
+        }
+
+        return array_values(array_unique($mentioned));
     }
 
     private function discussionOf(Post $post): ?Discussion

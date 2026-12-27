@@ -51,7 +51,7 @@ final readonly class PostNoticeDTO
 
     /**
      * What a notice with the excerpt is found by when it has to be forgotten, besides its actor: its
-     * post and everybody the post mentions, also past the end of the excerpt (forum#198). The name of a
+     * post and everybody the post, or what it quotes, mentions, also past the end of the excerpt (forum#198). The name of a
      * character is not declared: posts keep it too.
      *
      * @return list<PersonReference>

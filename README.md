@@ -148,14 +148,16 @@ Las funciones propias del foro (dados, personajes, apartes fuera de personaje, m
       - La cola falla tras confirmarse la retirada, al encolar el trabajo o en sus tres intentos.
       - El mensaje se publicó justo antes de la hora de envío y su línea se guardó justo después.
       - El mensaje se retira cuando ya es la hora de envío y el resumen todavía no ha salido (el core lo lanza a y cinco) o se quedó para la siguiente pasada por el cupo de correo.
-- **A quién nombra un aviso** (forum#198): el extracto puede mencionar a otras personas, así que el aviso de la campana declara la cuenta de cada una (`PostNoticeDTO::namedPeople()`). Si una borra sus datos, el core borra los avisos que la mencionan, y con ellos su grupo entero.
-  - Se declaran todas las menciones del mensaje, aunque caigan fuera del extracto. El nombre de un personaje no se declara: los mensajes también lo conservan.
-  - La línea del resumen no lleva extracto, así que solo declara a quien escribió y el mensaje.
-  - El extracto sale con los nombres de ahora (`PostRenderer::textsNow()`). Lo que escribió una cuenta ya borrada, o la menciona, se avisa con el nombre anónimo y sin declararla, porque el core descartaría el aviso.
-  - `PostNoticeContext` pregunta qué cuentas están borradas antes de leer los textos. Si una se borra después, sigue declarada y el core no guarda el aviso.
-  - No cubre los nombres escritos a mano, sin mención, ni los avisos guardados por versiones anteriores.
+      - Se borra la cuenta que escribió la respuesta de esa línea: el core quita la línea, pero la reserva se queda.
   - Al autor se le quedan los avisos de lo que la moderación ocultó, borró o volvió a mostrar, con su motivo: declaran `forum.post`, que solo se olvida al vaciar el mensaje. «Tu mensaje se ha publicado» sí desaparece, porque lleva extracto.
   - No llega a los avisos guardados por versiones anteriores, que no declaran el mensaje, ni a uno que se esté guardando en el mismo instante en que se retira. Si el mensaje lo borró su autor, ese último se va con la purga de los 30 días. Si lo ocultó la moderación, no lo recoge nada. Los que quedan duran lo que diga el core: 90 días si se leyeron y 180 si no.
+- **A quién nombra un aviso** (forum#198): el extracto puede mencionar a otras personas, así que el aviso de la campana declara la cuenta de cada una (`PostNoticeDTO::namedPeople()`). Si una borra sus datos, el core borra los avisos que la mencionan, y con ellos su grupo entero.
+  - Se declaran todas las menciones del mensaje, aunque caigan fuera del extracto, y las de los mensajes que cita, porque una cita copia los nombres como texto. El extracto no dice de quién es la cita, así que su autor no se declara. El nombre de un personaje tampoco: los mensajes también lo conservan.
+  - El extracto sale sin las citas (`WithoutQuotes`) cuando lo citado menciona a una cuenta ya borrada, o cuando no se puede saber a quién mencionaba: el mensaje citado ya no existe, está vaciado o hay más de cinco citas unas dentro de otras.
+  - La línea del resumen no lleva extracto, así que solo declara a quien escribió y el mensaje.
+  - El extracto sale con los nombres de ahora (`PostRenderer::textsNow()`). Lo que escribió una cuenta ya borrada, o la menciona, se avisa con el nombre anónimo y sin declararla: con ella, el core descartaría el aviso.
+  - `PostNoticeContext` pregunta qué cuentas están borradas antes de leer los textos. Si el autor que nombra el aviso o alguien mencionado se borra después, sigue declarado y el core no guarda el aviso. Quien escribe como personaje sin nombre público no se declara, así que lo que él mismo escribió sobre sí podría quedarse si se borra en ese instante.
+  - No cubre los nombres escritos a mano, sin mención, los de una mención que se quitó del mensaje citado después de citarlo, ni los avisos guardados por versiones anteriores.
 - El nombre que tiene ahora una categoría silenciada lo da `CategoryMailSubjectTitleSource` (core#1229), solo a quien puede leerla. El de un tema lo da su fuente de actividad.
 - Los nombres que van al correo pasan por `EscapesMarkdown`.
 - **Avisos de moderación** (`NotifyPostAuthorOfApproval`, `NotifyUserOfSuspension`, `NotifyAuthorsOfModeration` y `NotifyModeratorsOfReport`, oyentes en cola de los eventos de la moderación):

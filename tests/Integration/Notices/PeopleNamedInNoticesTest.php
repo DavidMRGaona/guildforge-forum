@@ -12,7 +12,9 @@ use App\Domain\PersonalData\ValueObjects\PersonReference;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Carbon\CarbonImmutable;
 use Closure;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Modules\Forum\Application\Contracts\FollowsInterface;
 use Modules\Forum\Application\DTOs\PostNoticeDTO;
 use Modules\Forum\Application\Services\ForumWriter;
@@ -36,6 +38,7 @@ use Modules\Forum\Notifications\ReplyPostedNotification;
 use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\SiteNotifications\AssertsNamedPeople;
 use Tests\Support\Time\UsesUtcStorage;
@@ -65,6 +68,9 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
     private UserModel $follower;
 
     private Discussion $discussion;
+
+    /** Whether it was asked already which accounts are erased */
+    private bool $asked = false;
 
     protected function setUp(): void
     {
@@ -189,6 +195,108 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $this->assertNull($told->actorId);
     }
 
+    public function test_whoever_a_quotation_names_is_declared_and_the_notice_goes_with_their_data(): void
+    {
+        $quoted = $this->reply('Trae los dados', mentions: [$this->mentioned]);
+        $this->forgetTold();
+
+        $post = $this->reply('Vale', quoting: $quoted, words: 'Trae los dados @Luis');
+
+        $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
+        $this->assertSame('> Trae los dados @Luis Vale', $told?->body);
+        $this->assertContainsEquals(PersonReference::account($this->id($this->mentioned)), $told->namedPeople);
+        $this->assertSame([1, 1], $this->told());
+        $this->app->make(UserServiceInterface::class)->anonymize((string) $this->mentioned->id);
+        $this->assertSame([0, 1], $this->told());
+    }
+
+    public function test_a_quotation_inside_the_quoted_post_counts_too(): void
+    {
+        $first = $this->reply('Trae los dados', mentions: [$this->mentioned]);
+        $second = $this->reply('Vale', quoting: $first, words: 'Trae los dados @Luis');
+        $post = $this->reply('Bien', quoting: $second, words: 'Trae los dados @Luis Vale');
+
+        $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
+
+        $this->assertContainsEquals(PersonReference::account($this->id($this->mentioned)), $told->namedPeople ?? []);
+    }
+
+    public function test_the_excerpt_leaves_the_quotations_out_when_they_may_name_an_erased_account(): void
+    {
+        $quoted = $this->reply('Trae los dados', mentions: [$this->mentioned]);
+        $post = $this->reply('Vale', mentions: [$this->author], quoting: $quoted, words: 'Trae los dados @Luis');
+        $this->forgetTold();
+        $this->markErased($this->mentioned);
+
+        $this->follower->notify(new ReplyPostedNotification($post->id()->value));
+
+        $this->assertSame([1, 1], $this->told());
+        $this->assertSame('Vale @Ana', DB::table('site_notifications')->value('body'));
+        $this->assertNoNoticeNames(PersonReference::account($this->id($this->mentioned)));
+    }
+
+    public function test_the_excerpt_leaves_the_quotations_out_when_the_quoted_post_says_nothing_any_more(): void
+    {
+        $quoted = $this->reply('Trae los dados', mentions: [$this->mentioned]);
+        $post = $this->reply('Vale', quoting: $quoted, words: 'Trae los dados @Luis');
+        $this->app->make(ForumWriter::class)->emptyPost($quoted->id(), CarbonImmutable::now());
+
+        $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
+
+        $this->assertSame('Vale', $told?->body);
+        $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value), PersonReference::account($this->id($this->author))], $told);
+    }
+
+    public function test_a_mention_past_the_end_of_the_excerpt_is_declared(): void
+    {
+        $post = $this->reply(str_repeat('dados ', 50), mentions: [$this->mentioned]);
+
+        $told = (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower);
+
+        $this->assertStringNotContainsString('@Luis', (string) $told?->body);
+        $this->assertContainsEquals(PersonReference::account($this->id($this->mentioned)), $told->namedPeople ?? []);
+    }
+
+    public function test_a_group_goes_whole_with_the_data_of_whoever_one_of_its_posts_mentions(): void
+    {
+        $this->reply('Hola', mentions: [$this->mentioned]);
+        $this->reply('Otra cosa');
+        $this->assertSame(2, (int) DB::table('site_notifications')->where('user_id', $this->id($this->follower))->value('count'));
+
+        $this->app->make(UserServiceInterface::class)->anonymize((string) $this->mentioned->id);
+
+        $this->assertSame(0, $this->told()[0]);
+    }
+
+    /**
+     * The core keeps nothing that declares them (its share lock on the account decides it).
+     */
+    #[TestWith(['mentioned', 1])]
+    #[TestWith(['author', 0])]
+    public function test_somebody_erased_after_it_was_asked_is_still_declared(string $who, int $lines): void
+    {
+        $post = $this->reply('Hola', mentions: [$this->mentioned]);
+        $this->forgetTold();
+        DB::listen(function (QueryExecuted $query) use ($who): void {
+            if (! $this->asked && str_contains($query->sql, '"anonymized_at" is not null')) {
+                $this->asked = true;
+                $this->markErased($who === 'author' ? $this->author : $this->mentioned);
+            }
+        });
+
+        // Each channel reads on its own, as each has a job of its own in the queue
+        Notification::sendNow($this->follower, new ReplyPostedNotification($post->id()->value), ['site']);
+        $this->assertAsked();
+        $this->assertSame(0, $this->told()[0]);
+
+        DB::table('users')->where('id', ($who === 'author' ? $this->author : $this->mentioned)->id)->update(['anonymized_at' => null]);
+        $this->asked = false;
+        Notification::sendNow($this->follower, new ReplyPostedNotification($post->id()->value), ['mail']);
+        $this->assertAsked();
+        // The line names who replied, never who the post mentions
+        $this->assertSame($lines, $this->told()[1]);
+    }
+
     public function test_a_character_is_not_declared(): void
     {
         $shared = $this->aSharedCharacterIn($this->category, 'Mercader');
@@ -198,6 +306,11 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
 
         $this->assertSame('Mercader ha respondido en "La tumba"', $told?->title);
         $this->assertNoticeNames([PersonReference::of(PostNoticeDTO::EXCERPT, $post->id()->value)], $told);
+    }
+
+    private function assertAsked(): void
+    {
+        $this->assertTrue($this->asked, 'It was never asked which accounts are erased.');
     }
 
     private function markErased(UserModel $user): void
@@ -227,15 +340,19 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
 
     /**
      * @param  list<UserModel>  $mentions
+     * @param  string  $words  what it copies of the post it quotes, as the editor does: plain text
      */
-    private function reply(string $text, array $mentions = [], ?CharacterId $as = null): Post
+    private function reply(string $text, array $mentions = [], ?CharacterId $as = null, ?Post $quoting = null, string $words = ''): Post
     {
         $inline = [['type' => 'text', 'text' => $mentions === [] ? $text : $text.' ']];
         foreach ($mentions as $user) {
             $inline[] = ['type' => 'mention', 'attrs' => ['id' => $this->id($user)]];
             $text .= ' @'.$user->display_name;
         }
-        $body = new PostBody(['type' => 'doc', 'content' => [['type' => 'paragraph', 'content' => $inline]]], $text);
+        $quote = $quoting instanceof Post
+            ? [['type' => 'postQuote', 'attrs' => ['postId' => $quoting->id()->value], 'content' => [['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => $words]]]]]]
+            : [];
+        $body = new PostBody(['type' => 'doc', 'content' => [...$quote, ['type' => 'paragraph', 'content' => $inline]]], ($quote === [] ? '' : "> {$words}\n").$text);
 
         return $this->app->make(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), $this->id($this->author), $body, CarbonImmutable::now(), needsApproval: false, characterId: $as);
     }

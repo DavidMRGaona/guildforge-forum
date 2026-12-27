@@ -258,6 +258,20 @@ final class PeopleNamedInNoticesTest extends ModuleTestCase
         $this->assertSame('Vale', $told?->body);
     }
 
+    public function test_a_post_quoted_twice_is_looked_at_as_it_was_each_time(): void
+    {
+        $first = $this->reply('Trae los dados', mentions: [$this->mentioned]);
+        $second = $this->reply('Vale', quoting: $first, words: 'Trae los dados @Luis');
+        $this->travel(1)->minutes();
+        $this->app->make(ForumWriter::class)->editPost($first->id(), self::aBody('Nada'), $this->id($this->author), CarbonImmutable::now());
+        $this->travel(1)->minutes();
+        $quotes = array_map(static fn (Post $quoted, string $words): array => ['type' => 'postQuote', 'attrs' => ['postId' => $quoted->id()->value], 'content' => self::aBody($words)->document['content']], [$first, $second], ['Nada', 'Trae los dados @Luis Vale']);
+        $body = new PostBody(['type' => 'doc', 'content' => [...$quotes, ['type' => 'paragraph', 'content' => [['type' => 'text', 'text' => 'Bien']]]]], "> Nada\n> Trae los dados @Luis Vale\nBien");
+        $post = $this->app->make(ForumWriter::class)->reply($this->discussion->id(), PostId::generate(), $this->id($this->author), $body, CarbonImmutable::now(), needsApproval: false);
+
+        $this->assertSame('Bien', (new ReplyPostedNotification($post->id()->value))->toSiteNotification($this->follower)?->body);
+    }
+
     public function test_a_mention_past_the_end_of_the_excerpt_is_declared(): void
     {
         $post = $this->reply(str_repeat('dados ', 50), mentions: [$this->mentioned]);

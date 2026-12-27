@@ -136,7 +136,6 @@ final readonly class PostNoticeContext
     private function mentionedInQuotes(Post $post): ?array
     {
         $mentioned = [];
-        $seen = [];
         $pending = DocumentReferences::of($post->body())->quotedPostIds;
         $quotedAt = $post->createdAt();
         for ($depth = 0; $pending !== []; $depth++) {
@@ -145,7 +144,6 @@ final readonly class PostNoticeContext
                 return null;
             }
 
-            $seen = [...$seen, ...$pending];
             $inside = [];
             foreach ($quoted as $source) {
                 if ($source->contentPurgedAt() instanceof DateTimeInterface || $source->editedAt() >= $quotedAt) {
@@ -155,9 +153,10 @@ final readonly class PostNoticeContext
                 $mentioned = [...$mentioned, ...$references->mentionedAccountIds];
                 $inside = [...$inside, ...$references->quotedPostIds];
             }
-            // The earliest of them: what they quote was copied then, or later
+            // The earliest of them: what they quote was copied then, or later. One already looked at is looked
+            // at again, since it may have been copied at another time
             $quotedAt = min(array_map(static fn (Post $source): DateTimeInterface => $source->createdAt(), $quoted));
-            $pending = array_values(array_diff(array_unique($inside), $seen));
+            $pending = array_values(array_unique($inside));
         }
 
         return array_values(array_unique($mentioned));

@@ -153,8 +153,10 @@ final class PostNoticesTest extends ModuleTestCase
         $this->assertSame('Anita ha respondido en "La tumba"', $this->latest($this->follower)->title);
     }
 
-    public function test_a_reply_line_of_the_digest_names_who_wrote_and_goes_when_that_account_is_anonymized(): void
+    public function test_a_reply_line_of_the_digest_names_who_wrote_and_is_written_again_without_them_when_that_account_is_anonymized(): void
     {
+        // Far from the hour the digest goes out
+        $this->travelTo(CarbonImmutable::now()->addDay()->setTime(12, 0));
         app(MailPreferenceServiceInterface::class)->update($this->follower, [ForumMailCategories::REPLIES => MailDelivery::Digest]);
 
         $this->replyBy($this->author, 'Nos vemos el viernes');
@@ -165,7 +167,12 @@ final class PostNoticesTest extends ModuleTestCase
 
         app(UserServiceInterface::class)->anonymize((string) $this->author->id);
 
-        $this->assertSame(0, DB::table('user_mail_digest_items')->where('user_id', $this->follower->id)->count());
+        $again = DB::table('user_mail_digest_items')->where('user_id', $this->follower->id)->sole();
+        $this->assertNotSame($line->id, $again->id);
+        $this->assertNull($again->actor_id);
+        $this->assertStringNotContainsString('Ana', $again->line);
+        $this->assertStringContainsString('La tumba', $again->line);
+        $this->assertSame([], $this->mailsTo($this->follower));
     }
 
     public function test_a_new_discussion_line_of_the_digest_names_who_opened_it_and_goes_when_that_account_is_anonymized(): void

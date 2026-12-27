@@ -127,7 +127,7 @@ Las funciones propias del foro (dados, personajes, apartes fuera de personaje, m
 
 | Categoría | Qué avisa | Correo |
 |---|---|---|
-| `forum.replies` | Respuestas en temas que sigues (en la web, agrupadas por tema mientras no se lean) | Uno por tema hasta que se vuelve a leer; admite el resumen diario (la línea lleva a quien escribió: si esa cuenta se anonimiza, el core la borra) |
+| `forum.replies` | Respuestas en temas que sigues (en la web, agrupadas por tema mientras no se lean) | Uno por tema hasta que se vuelve a leer; admite el resumen diario (la línea lleva a quien escribió: si esa cuenta se anonimiza, el core la borra y el foro la vuelve a escribir sin su nombre si aún no había salido) |
 | `forum.discussions` | Temas nuevos en categorías que sigues y espacios de campaña en los que puedes entrar | Admite el resumen diario, con la línea ligada a quien abrió el tema (el aviso del espacio va solo en la web) |
 | `forum.mentions` | Menciones y citas de un mensaje tuyo | Al momento |
 | `forum.likes` | «Me gusta» de tus mensajes (agrupados por mensaje) | Nunca: solo en la web |

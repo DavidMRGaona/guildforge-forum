@@ -32,6 +32,7 @@ use Modules\Forum\Domain\ValueObjects\CategorySlug;
 use Modules\Forum\Domain\ValueObjects\CategorySubject;
 use Modules\Forum\Domain\ValueObjects\CharacterId;
 use Modules\Forum\Domain\ValueObjects\PostId;
+use Modules\Forum\Infrastructure\Activity\PostActivitySource;
 use Modules\Forum\Infrastructure\PeriodTotals\ForumPeriodTotalsSource;
 use Modules\Forum\Tests\Support\BuildsCharacters;
 use Modules\Forum\Tests\Support\BuildsForumContent;
@@ -295,6 +296,38 @@ final class ForumPeriodTotalsRulesTest extends ModuleTestCase
         $this->assertTotals(1, 1);
     }
 
+    /**
+     * PostgreSQL compares UUIDs whatever their case; SQLite compares their text.
+     */
+    public function test_the_system_account_is_recognised_however_its_id_was_stored(): void
+    {
+        $old = $this->aBareAccount();
+        app(SettingsServiceInterface::class)->set('forum_system_account_id', strtoupper($old));
+
+        $this->aDiscussion($this->general, authorId: $old);
+
+        $this->assertTotals(0, 0);
+    }
+
+    /**
+     * A known limit, the same one the activity contract has: once the core refuses to adopt the
+     * account the forum wrote with, the setting names the new bot and nothing tells the old one from
+     * a person.
+     */
+    public function test_an_old_system_account_the_core_refused_to_adopt_counts_as_a_person(): void
+    {
+        $old = $this->aBareAccount();
+        DB::table('users')->where('id', $old)->update(['email_verified_at' => now()]);
+        app(SettingsServiceInterface::class)->set('forum_system_account_id', $old);
+        [, $opening] = $this->aDiscussion($this->general, authorId: $old);
+        $this->assertTotals(0, 0);
+
+        $this->assertNotSame($old, app(SystemAccountInterface::class)->id());
+
+        $this->assertTotals(1, 1);
+        $this->assertCount(1, app(PostActivitySource::class)->facts($opening->id()->value));
+    }
+
     public function test_moving_a_discussion_changes_nothing(): void
     {
         $members = $this->aCategoryFor(CategoryAudience::associationMembers(), 'socios');
@@ -329,6 +362,24 @@ final class ForumPeriodTotalsRulesTest extends ModuleTestCase
 
         $this->assertTotals(1, 2);
         $this->assertTotals(0, 0, 2027);
+    }
+
+    public function test_each_figure_is_counted_in_the_database_without_reading_any_row(): void
+    {
+        [$discussion] = $this->aDiscussion($this->general, authorId: $this->anaId());
+        $this->replyBy($discussion, $this->anaId());
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->assertTotals(1, 2);
+        $queries = array_column(DB::getQueryLog(), 'query');
+        DB::disableQueryLog();
+
+        foreach (['forum_discussions', 'forum_posts'] as $table) {
+            $asked = array_values(array_filter($queries, static fn (string $query): bool => str_contains($query, "from \"{$table}\"")));
+            $this->assertCount(1, $asked, $table);
+            $this->assertStringStartsWith('select count(*) ', $asked[0]);
+        }
     }
 
     public function test_what_cannot_be_counted_throws_and_the_core_reads_no_figure(): void

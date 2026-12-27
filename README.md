@@ -456,6 +456,8 @@ Del módulo solo salen esas dos cifras, con claves y nombres fijos (`forum::mess
 - **"Acceso al foro" no influye**: lo escrito en vista previa cuenta si sigue visible. El foro no guarda cuándo se abrió, y volver a la vista previa dejaría a cero años que ya se contaron.
 - **La cifra es la de lo que hay hoy**, así que la de un periodo antiguo puede cambiar al leerla otra vez. Baja cuando alguien borra un mensaje suyo o la moderación oculta o borra algo, y sube cuando se vuelve a mostrar o se aprueba lo que esperaba. Nada se borra solo por antigüedad: a los 30 días se vacía lo que borró su autor, que ya no contaba.
 
+**Límite conocido.** Si el core no acepta adoptar como bot la cuenta con la que el foro escribía antes (ver [Temas automáticos](#temas-automáticos)), el ajuste pasa a nombrar al bot nuevo y lo que escribió la antigua cuenta como de una persona, igual que en [Actividad](#actividad).
+
 Se cuenta en la base de datos, con una consulta por total y otra para saber cuál es la cuenta del foro. La respuesta es la misma para cualquiera: no pregunta a las reglas de acceso ni a la sesión. Si algo no se puede leer, lanza la excepción y el core lo da por no leído, nunca por 0.
 
 ## Analítica de uso

@@ -170,15 +170,20 @@ final class ErasureInBlocksTest extends ModuleTestCase
         $edited = $this->replyBy($this->luis, 'Vale', quoting: $unnamed);
         $this->app->make(ForumWriter::class)->editPost($edited->id(), self::aBody('Nada'), strtolower((string) $this->luis->id), CarbonImmutable::now());
         $held = [];
-        DB::listen(static function (QueryExecuted $query) use (&$held): void {
+        $readBefore = [];
+        DB::listen(static function (QueryExecuted $query) use (&$held, &$readBefore): void {
             if (preg_match(self::HOLDS, $query->sql) === 1) {
                 $held = [...$held, ...$query->bindings];
+            } elseif ($held === [] && str_starts_with($query->sql, 'select * from "forum_posts" where "forum_posts"."id" in')) {
+                $readBefore = [...$readBefore, ...$query->bindings];
             }
         });
 
         $this->erase();
 
+        $this->assertContains($mentioning->id()->value, $readBefore);
         $this->assertSame($isSpent, in_array($elsewhere->id()->value, $held, true));
+        $this->assertSame(! $isSpent, in_array($named->id()->value, $readBefore, true));
         $this->assertSame(['Soy [dato retirado]', '@Anónimo', 'Nada'], array_map($this->textOf(...), [$named, $mentioning, $edited]));
         $this->assertSame(["> Traed dados\nVale"], DB::table('forum_post_revisions')->pluck('plain_text')->all());
     }

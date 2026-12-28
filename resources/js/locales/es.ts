@@ -322,6 +322,8 @@ export default {
             },
             errors: {
                 generic: 'No se ha podido hacer. Recarga la página e inténtalo de nuevo.',
+                splitTitleAgain:
+                    'La cuenta de quien escribió el primer mensaje elegido se ha anonimizado. Escribe un título nuevo que no lleve su nombre.',
             },
         },
         references: {

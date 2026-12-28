@@ -8,6 +8,8 @@ export interface JsonAnswer<T> {
     /** The server's message, or a field's first error, when it refused */
     message: string | null;
     errors: Record<string, string[]>;
+    /** The server's stable key for why it refused, when it gives one */
+    reason?: string | null;
     /** Where the discussion went, when it answered 410 because it was merged into another */
     mergedInto?: ForumMergedInto | null;
 }
@@ -88,6 +90,7 @@ async function readAnswer<T>(response: Response): Promise<JsonAnswer<T>> {
         data: response.ok ? (payload as T) : null,
         message: typeof record.message === 'string' ? record.message : null,
         errors,
+        reason: !response.ok && typeof record.reason === 'string' ? record.reason : null,
         mergedInto,
     };
 }

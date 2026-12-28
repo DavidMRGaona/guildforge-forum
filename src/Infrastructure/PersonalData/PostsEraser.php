@@ -54,6 +54,9 @@ final readonly class PostsEraser
 {
     private const int CHUNK = 500;
 
+    /** How much text is prepared at most, of all that is written */
+    public const int MAX_PREPARED = 24 * 1024 * 1024;
+
     /** A line of the digest waits a day at most: older posts have none to write again */
     private const int DIGEST_DAYS = 2;
 
@@ -65,6 +68,7 @@ final readonly class PostsEraser
         private PostUploads $uploads,
         private HiddenByModeration $hidden,
         private ForumCountersInterface $counters,
+        private int $preparedAtMost = self::MAX_PREPARED,
     ) {}
 
     public function erase(ErasedPerson $person): void
@@ -82,13 +86,15 @@ final readonly class PostsEraser
         // (also of what nobody sees now, since moderation may show it again while its discussion is waited for)
         $ownText = fn (PostModel|PostRevisionModel $post): array => $this->names->redact($post->body, $person);
         $othersText = fn (PostModel|PostRevisionModel $row): ?array => $this->withoutPerson($row, $person, $own);
-        $ownTexts = $this->texts->prepare(PostModel::class, $changing, $ownText, $person);
+        $room = new PreparedRoom($this->preparedAtMost);
         // Most quotations of the person name nobody. Whoever mentions or quotes them from now on waits for their
         // account (FreshBody), so what does not change by now never will, and nobody has to wait for it
-        $othersTexts = $this->texts->prepare(PostModel::class, $others['posts'], $othersText, $person);
+        $othersTexts = $this->texts->prepare(PostModel::class, $others['posts'], $othersText, $person, $room);
         $othersPosts = $this->changing($others['posts'], $othersTexts);
-        $revisionTexts = $this->texts->prepare(PostRevisionModel::class, array_keys($others['revisions']), $othersText, $person);
+        $revisionTexts = $this->texts->prepare(PostRevisionModel::class, array_keys($others['revisions']), $othersText, $person, $room);
         $othersRevisions = $this->changing(array_keys($others['revisions']), $revisionTexts);
+        // Last, with the room that is left: their discussions are held anyway, prepared or not
+        $ownTexts = $this->texts->prepare(PostModel::class, $changing, $ownText, $person, $room);
 
         $changed = $this->discussionsOf($changing);
         $this->hold([...$unopened, ...$titles, ...$hiddenTitles, ...$changed, ...$this->discussionsOf([...$othersPosts, ...array_values(array_intersect_key($others['revisions'], array_fill_keys($othersRevisions, true)))])]);

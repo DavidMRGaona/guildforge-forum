@@ -321,6 +321,8 @@ export default {
             },
             errors: {
                 generic: 'It could not be done. Reload the page and try again.',
+                splitTitleAgain:
+                    'The account of whoever wrote the first chosen post has been anonymized. Write a new title that does not include their name.',
             },
         },
         references: {

@@ -36,6 +36,8 @@ const props = withDefaults(
         initialTitle?: string;
         titleMin?: number;
         titleMax?: number;
+        /** Why the title written cannot stay: it is emptied, and asked for again */
+        titleError?: string | null;
         moveTargets?: ForumMoveTarget[];
         /** The category field's label («Mover a» by default) and the one it starts on */
         categoryLabel?: string | null;
@@ -56,6 +58,7 @@ const props = withDefaults(
         initialTitle: '',
         titleMin: 3,
         titleMax: 120,
+        titleError: null,
         moveTargets: () => [],
         categoryLabel: null,
         initialCategory: '',
@@ -77,6 +80,7 @@ const dialog = ref<HTMLDialogElement | null>(null);
 const reason = ref('');
 const usualReason = ref('');
 const newTitle = ref('');
+const titleField = ref<HTMLInputElement | null>(null);
 const category = ref('');
 const confirmed = ref(false);
 const uid = Math.random().toString(36).slice(2, 10);
@@ -133,6 +137,11 @@ function chooseUsualReason(value: string | number | null): void {
 function chooseCategory(value: string | number | null): void {
     category.value = value === null ? '' : String(value);
 }
+const titleDescribedBy = computed(() =>
+    props.titleError === null
+        ? `moderation-title-help-${uid}`
+        : `moderation-title-error-${uid} moderation-title-help-${uid}`
+);
 const titleLength = computed(() => newTitle.value.trim().replace(/\s+/g, ' ').length);
 
 const valid = computed(
@@ -159,6 +168,18 @@ watch(
             dialog.value?.close();
         }
     }
+);
+
+// Once the reason is there to be read out with the field
+watch(
+    () => props.titleError,
+    (why) => {
+        if (why !== null) {
+            newTitle.value = '';
+            titleField.value?.focus();
+        }
+    },
+    { flush: 'post' }
 );
 
 function cancel(): void {
@@ -203,14 +224,25 @@ function submit(): void {
                     </label>
                     <input
                         :id="`moderation-title-${uid}`"
+                        ref="titleField"
                         v-model="newTitle"
                         type="text"
                         :maxlength="titleMax"
                         required
                         class="mt-1 block w-full rounded-md border border-default bg-surface px-3 py-2 text-base-primary"
-                        :aria-describedby="`moderation-title-help-${uid}`"
+                        :aria-describedby="titleDescribedBy"
+                        :aria-invalid="titleError !== null"
                         data-testid="moderation-title"
                     />
+                    <p
+                        v-if="titleError"
+                        :id="`moderation-title-error-${uid}`"
+                        role="alert"
+                        class="mt-1 text-sm text-[--theme(--color-red-600)] dark:text-[--theme(--color-red-400)]"
+                        data-testid="moderation-title-error"
+                    >
+                        {{ titleError }}
+                    </p>
                     <p :id="`moderation-title-help-${uid}`" class="mt-1 text-xs text-base-muted">
                         {{
                             t('forum.moderation.fields.titleHelp', { min: titleMin, max: titleMax })

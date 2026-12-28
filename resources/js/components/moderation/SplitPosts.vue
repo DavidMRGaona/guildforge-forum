@@ -12,7 +12,8 @@ import ModerationDialog, { type ModerationDialogFields } from './ModerationDialo
 /**
  * While a moderator chooses posts to split off: a bar fixed at the bottom of the screen with how
  * many are chosen, and the dialog that asks the new discussion's title and category, a reason
- * and a box to tick before anything moves. Once split, the new discussion opens.
+ * and a box to tick before anything moves. Once split, the new discussion opens. When whoever
+ * starts it was erased meanwhile, another title is asked for: the one written may name them.
  */
 const props = defineProps<{
     moderation: ForumDiscussionModeration;
@@ -29,9 +30,15 @@ const reportMerged = useMergedDiscussion();
 const dialogOpen = ref(false);
 const busy = ref(false);
 const error = ref<string | null>(null);
+const titleError = ref<string | null>(null);
 
 const tooMany = computed(() => props.numbers.length > props.moderation.limits.splitMax);
 const ownCategory = computed(() => props.moderation.splitCategories[0]?.id ?? '');
+
+function open(): void {
+    titleError.value = null;
+    dialogOpen.value = true;
+}
 
 async function split(fields: ModerationDialogFields): Promise<void> {
     if (props.moderation.splitUrl === null) {
@@ -39,6 +46,7 @@ async function split(fields: ModerationDialogFields): Promise<void> {
     }
     busy.value = true;
     error.value = null;
+    titleError.value = null;
     const answer = await sendJson<{ url: string }>(props.moderation.splitUrl, 'POST', {
         numbers: props.numbers,
         title: fields.title,
@@ -50,6 +58,11 @@ async function split(fields: ModerationDialogFields): Promise<void> {
 
     if (!answer.ok || answer.data === null) {
         reportMerged(answer.mergedInto);
+        if (answer.reason === 'title_changed') {
+            titleError.value = t('forum.moderation.errors.splitTitleAgain');
+
+            return;
+        }
         error.value = answer.message ?? t('forum.moderation.errors.generic');
 
         return;
@@ -88,7 +101,7 @@ async function split(fields: ModerationDialogFields): Promise<void> {
                     type="button"
                     :disabled="numbers.length === 0 || tooMany || busy"
                     data-testid="split-continue"
-                    @click="dialogOpen = true"
+                    @click="open"
                 >
                     {{ t('forum.moderation.discussion.splitContinue') }}
                 </BaseButton>
@@ -107,6 +120,7 @@ async function split(fields: ModerationDialogFields): Promise<void> {
             :title-label="t('forum.moderation.fields.splitTitle')"
             :title-min="moderation.limits.titleMin"
             :title-max="moderation.limits.titleMax"
+            :title-error="titleError"
             :move-targets="moderation.splitCategories"
             :category-label="t('forum.moderation.fields.splitCategory')"
             :initial-category="ownCategory"

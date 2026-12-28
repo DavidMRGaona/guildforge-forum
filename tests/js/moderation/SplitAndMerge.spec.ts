@@ -127,6 +127,21 @@ describe('MovedPostsNotice', () => {
 });
 
 describe('SplitPosts', () => {
+    async function fillIn(wrapper: ReturnType<typeof mount>, title: string): Promise<void> {
+        element<HTMLButtonElement>('split-continue').click();
+        await nextTick();
+        await nextTick();
+        type('moderation-title', title);
+        type('moderation-reason', 'Se desvió');
+        wrapper.getComponent(FormSelect).vm.$emit('update:modelValue', 'c-other');
+        element('moderation-confirmation').querySelector('input')?.click();
+        await nextTick();
+    }
+
+    function submit(): void {
+        element('moderation-submit').closest('form')?.dispatchEvent(new Event('submit'));
+    }
+
     it('asks for the box and sends the chosen posts to the new discussion', async () => {
         const fetch = vi.fn().mockResolvedValue(answer({ url: '/foro/t/2-otro-asunto' }));
         vi.stubGlobal('fetch', fetch);
@@ -167,6 +182,74 @@ describe('SplitPosts', () => {
             })
         );
         expect(wrapper.emitted('done')).toHaveLength(1);
+    });
+
+    it('asks for another title when whoever starts the new discussion was erased meanwhile', async () => {
+        const fetch = vi
+            .fn()
+            .mockResolvedValueOnce(
+                answer({ message: 'Recarga la página', reason: 'title_changed' }, 409)
+            )
+            .mockResolvedValueOnce(answer({ url: '/foro/t/2-aparte' }));
+        vi.stubGlobal('fetch', fetch);
+        const wrapper = mount(SplitPosts, {
+            props: { moderation, numbers: [3] },
+            attachTo: document.body,
+        });
+        await fillIn(wrapper, 'Mesa de Ana Pérez');
+        submit();
+
+        const title = element<HTMLInputElement>('moderation-title');
+        await vi.waitFor(() => expect(title.value).toBe(''));
+        await nextTick();
+
+        // Beside the field, which is where one is taken, and not the server's: nothing needs reloading
+        const why = element('moderation-title-error');
+        expect(why.getAttribute('role')).toBe('alert');
+        expect(why.textContent?.trim()).toBe(
+            'La cuenta de quien escribió el primer mensaje elegido se ha anonimizado. Escribe un título nuevo que no lleve su nombre.'
+        );
+        expect(document.body.textContent).not.toContain('Recarga la página');
+        expect(document.activeElement).toBe(title);
+        expect(title.getAttribute('aria-invalid')).toBe('true');
+        expect(title.getAttribute('aria-describedby')?.split(' ')).toContain(why.id);
+        // Nothing goes again until there is another title, and the rest stays as it was
+        expect(element<HTMLButtonElement>('moderation-submit').disabled).toBe(true);
+        expect(element<HTMLTextAreaElement>('moderation-reason').value).toBe('Se desvió');
+        expect(wrapper.getComponent(FormSelect).props('modelValue')).toBe('c-other');
+
+        type('moderation-title', 'Aparte');
+        await nextTick();
+        submit();
+        await vi.waitFor(() => expect(router.visit).toHaveBeenCalledWith('/foro/t/2-aparte'));
+        expect(JSON.parse(fetch.mock.calls[1]?.[1].body)).toEqual({
+            numbers: [3],
+            title: 'Aparte',
+            category: 'c-other',
+            reason: 'Se desvió',
+            confirmed: true,
+        });
+    });
+
+    it('keeps the title when it was refused for something else', async () => {
+        vi.stubGlobal(
+            'fetch',
+            vi
+                .fn()
+                .mockResolvedValue(
+                    answer({ message: 'Elige otros mensajes', reason: 'split_selection' }, 422)
+                )
+        );
+        const wrapper = mount(SplitPosts, {
+            props: { moderation, numbers: [3] },
+            attachTo: document.body,
+        });
+        await fillIn(wrapper, 'Otro asunto');
+        submit();
+        await vi.waitFor(() => expect(document.body.textContent).toContain('Elige otros mensajes'));
+
+        expect(element<HTMLInputElement>('moderation-title').value).toBe('Otro asunto');
+        expect(document.body.querySelector('[data-testid="moderation-title-error"]')).toBeNull();
     });
 
     it('keeps its text and buttons clear of a floating button in the bottom left corner', () => {

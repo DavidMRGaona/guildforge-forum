@@ -23,6 +23,7 @@ use Modules\Forum\Domain\ValueObjects\CategoryAudience;
 use Modules\Forum\Domain\ValueObjects\PostBody;
 use Modules\Forum\Domain\ValueObjects\PostId;
 use Modules\Forum\Infrastructure\Persistence\Eloquent\Models\PostModel;
+use Modules\Forum\Infrastructure\PersonalData\PostsEraser;
 use Modules\Forum\Infrastructure\PersonalData\PostsPersonalDataSource;
 use Modules\Forum\Tests\Support\BuildsForumContent;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -149,6 +150,37 @@ final class ErasureInBlocksTest extends ModuleTestCase
         $this->assertSame(0, DB::table('forum_posts')->whereRaw('CAST(body AS TEXT) LIKE ?', ['%Ana P%'])->count());
         $this->assertCount($many * 3, $this->told);
         $this->assertSame([1], array_values(array_unique(array_map(count(...), $this->told))));
+    }
+
+    /**
+     * The posts of others, their earlier versions and her own posts share one limit (forum#240): what the first
+     * ones take is not there for the rest, which are looked at once their discussions are held.
+     */
+    #[TestWith([1, true])]
+    #[TestWith([PostsEraser::MAX_PREPARED, false])]
+    public function test_what_is_prepared_has_one_limit_for_everything(int $limit, bool $isSpent): void
+    {
+        $this->app->when(PostsEraser::class)->needs('$preparedAtMost')->give(static fn (): int => $limit);
+        $named = $this->replyBy($this->ana, 'Soy Ana Pérez');
+        $unnamed = $this->replyBy($this->ana, 'Traed dados');
+        $mentioning = $this->replyBy($this->luis, mentions: [$this->ana]);
+        // An earlier version that quotes her without her name: nothing to write, which is only known once worked out
+        [$elsewhere] = $this->aDiscussion($this->category, authorId: $this->luis->id, title: 'Aparte');
+        $this->discussion = $elsewhere;
+        $edited = $this->replyBy($this->luis, 'Vale', quoting: $unnamed);
+        $this->app->make(ForumWriter::class)->editPost($edited->id(), self::aBody('Nada'), strtolower((string) $this->luis->id), CarbonImmutable::now());
+        $held = [];
+        DB::listen(static function (QueryExecuted $query) use (&$held): void {
+            if (preg_match(self::HOLDS, $query->sql) === 1) {
+                $held = [...$held, ...$query->bindings];
+            }
+        });
+
+        $this->erase();
+
+        $this->assertSame($isSpent, in_array($elsewhere->id()->value, $held, true));
+        $this->assertSame(['Soy [dato retirado]', '@Anónimo', 'Nada'], array_map($this->textOf(...), [$named, $mentioning, $edited]));
+        $this->assertSame(["> Traed dados\nVale"], DB::table('forum_post_revisions')->pluck('plain_text')->all());
     }
 
     public function test_one_that_cannot_be_told_does_not_leave_the_rest_untold(): void
